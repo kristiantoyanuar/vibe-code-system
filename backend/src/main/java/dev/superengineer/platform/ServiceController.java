@@ -34,11 +34,13 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/services")
 class ServiceController {
 
-    record NewService(String name, List<String> actions) {}
+    record NewService(String name, List<String> actions, String reason) {}
 
-    record ServiceFile(String path, String content) {}
+    record ServiceFile(String path, String content, String reason) {}
 
     record Deployment(String note) {}
+
+    record Removal(String reason) {}
 
     record Empty() {}
 
@@ -53,9 +55,11 @@ class ServiceController {
     private final ServiceHost host;
     private final ServiceCompiler compiler;
     private final ObjectMapper json;
+    private final ChangeLog changes;
 
     ServiceController(JdbcTemplate jdbc, PlatformTransactionManager transactions, ServiceHost host,
-            ServiceCompiler compiler, ObjectMapper json) {
+            ServiceCompiler compiler, ObjectMapper json, ChangeLog changes) {
+        this.changes = changes;
         this.jdbc = jdbc;
         this.transaction = new TransactionTemplate(transactions);
         this.host = host;
@@ -114,7 +118,7 @@ class ServiceController {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "there is already a service called '" + name + "'");
         }
         Map<String, String> files = ServiceShell.files(name, actions);
-        transaction.executeWithoutResult(status -> {
+        record(request.reason(), () -> {
             jdbc.update("insert into adm_service (name) values (?)", name);
             files.forEach((path, content) -> write(name, path, content));
         });
@@ -131,9 +135,11 @@ class ServiceController {
             throw bad("path is a Java file name such as JournalApi.java, or README.md, without folders");
         }
         if (content == null || content.isEmpty()) {
-            if (jdbc.update("delete from adm_service_file where service = ? and path = ?", name, path) == 0) {
-                throw notFound("the draft has no file " + path);
-            }
+            record(request.reason(), () -> {
+                if (jdbc.update("delete from adm_service_file where service = ? and path = ?", name, path) == 0) {
+                    throw notFound("the draft has no file " + path);
+                }
+            });
         } else {
             if (content.length() > MAX_CONTENT || content.indexOf('\0') >= 0) {
                 throw bad("a file is up to " + MAX_CONTENT + " characters");
@@ -142,7 +148,7 @@ class ServiceController {
             if (!files.containsKey(path) && files.size() >= MAX_FILES) {
                 throw bad("a service has at most " + MAX_FILES + " files");
             }
-            write(name, path, content);
+            record(request.reason(), () -> write(name, path, content));
         }
         return Map.of("name", name, "files", List.copyOf(draft(name).keySet()));
     }
@@ -205,7 +211,7 @@ class ServiceController {
                 dropped.removeAll(next.actions);
                 keepNeeded(dropped);
             }
-            transaction.executeWithoutResult(status -> {
+            record(request.note(), () -> {
                 jdbc.update("insert into adm_service_version (service, version, files, note) values (?, ?, ?::jsonb, ?)",
                         name, version, write(files), request.note());
                 jdbc.update("update adm_service set live_version = ? where name = ?", version, name);
@@ -222,11 +228,11 @@ class ServiceController {
 
     /** Unplugs a running service, keeping its versions and draft. One never deployed is deleted. */
     @PostMapping(path = "/{name}/remove", consumes = MediaType.APPLICATION_JSON_VALUE)
-    synchronized Map<String, Object> remove(@PathVariable String name, @RequestBody Empty ignored) {
+    synchronized Map<String, Object> remove(@PathVariable String name, @RequestBody Removal request) {
         Map<String, Object> service = service(name);
         if (service.get("live_version") == null) {
             if (jdbc.queryForList("select 1 from adm_service_version where service = ?", name).isEmpty()) {
-                jdbc.update("delete from adm_service where name = ?", name);
+                record(request.reason(), () -> jdbc.update("delete from adm_service where name = ?", name));
                 return Map.of("name", name, "result", "deleted; it had never been deployed");
             }
             throw new ResponseStatusException(HttpStatus.CONFLICT, "service '" + name + "' is not running");
@@ -235,9 +241,17 @@ class ServiceController {
         if (running != null) {
             keepNeeded(running.actions);
         }
-        jdbc.update("update adm_service set live_version = null where name = ?", name);
+        record(request.reason(), () -> jdbc.update("update adm_service set live_version = null where name = ?", name));
         host.remove(name);
         return Map.of("name", name, "result", "removed; its versions and draft are kept");
+    }
+
+    /** Makes a change in one transaction, with the reason the change record will keep. */
+    private void record(String reason, Runnable change) {
+        transaction.executeWithoutResult(status -> {
+            changes.reason(reason);
+            change.run();
+        });
     }
 
     /** Refuses to take away an action that a waiting run may still call. */

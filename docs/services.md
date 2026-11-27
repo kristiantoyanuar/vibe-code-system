@@ -26,6 +26,13 @@ Each service has a `README.md` beside its Java files (not compiled, versioned wi
 codes, APIs, process actions and tables. The admin app's **Services** tab shows it with the running APIs, the code and
 the versions. Deploy does not require it.
 
+## Change record
+
+Services are in the change record with requirements (`V10`), written by triggers: creation and deletion, every draft
+file as it was and as it became, and which version runs. `service_create`, `service_file_save` and `service_remove`
+need a reason; deploy uses its note. The admin app's **Changes** tab shows them, with the changed lines of a file on
+request. `change_list` lists a file only by its number of lines.
+
 ## Rules
 
 - REST addresses are under `/api/s/<name>`.

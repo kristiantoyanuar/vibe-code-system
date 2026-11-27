@@ -17,14 +17,18 @@ class ChangeTools {
     }
 
     @McpTool(name = "change_list",
-            description = "Changes to requirements, links and modules, newest first: reason, time and each old and new "
-                    + "value. When filtered, a change lists only the matching entries.",
+            description = "Changes to requirements, links, modules and services, newest first: reason, time and each old "
+                    + "and new value (for a service's file only its number of lines). When filtered, a change lists "
+                    + "only the matching entries.",
             annotations = @McpTool.McpAnnotations(
                     readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
     String list(
             @McpToolParam(description = "Item code; includes changes to its links", required = false) String code,
             @McpToolParam(description = "Module code, including the modules under it", required = false)
             String module,
+            @McpToolParam(description = "Service name", required = false) String service,
+            @McpToolParam(description = "'services' or 'requirements' to leave out the other", required = false)
+            String kind,
             @McpToolParam(description = "From this time, such as 2026-11-27T00:00:00+07:00", required = false)
             String since,
             @McpToolParam(description = "Before this time", required = false) String until,
@@ -35,6 +39,8 @@ class ChangeTools {
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("code", code);
         values.put("module", module);
+        values.put("service", service);
+        values.put("kind", kind);
         values.put("since", since);
         values.put("until", until);
         values.put("before", before);

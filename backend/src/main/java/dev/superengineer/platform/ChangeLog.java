@@ -20,8 +20,16 @@ class ChangeLog {
 
     private static final String ENTRIES = """
             select c.id, c.reason, c.created_at::text as created_at,
-                   e.entity, e.field, e.old_value, e.new_value,
-                   coalesce(i.code, f.code || ' ' || l.relation || ' ' || t.code, m.code, r.code) as code
+                   e.entity, e.field,
+                   -- A service's file can be long: only its size is listed. The whole of it is read by entry number.
+                   case when e.entity = 'service' and e.field like '%.%' then e.id end as entry,
+                   case when e.entity = 'service' and e.field like '%.%' and e.old_value is not null
+                        then (length(rtrim(e.old_value, E'\\n')) - length(replace(rtrim(e.old_value, E'\\n'), E'\\n', ''))
+                              + 1) || ' lines' else e.old_value end as old_value,
+                   case when e.entity = 'service' and e.field like '%.%' and e.new_value is not null
+                        then (length(rtrim(e.new_value, E'\\n')) - length(replace(rtrim(e.new_value, E'\\n'), E'\\n', ''))
+                              + 1) || ' lines' else e.new_value end as new_value,
+                   coalesce(i.code, f.code || ' ' || l.relation || ' ' || t.code, m.code, r.code, e.service) as code
             from req_change c
             join req_change_entry e on e.change_id = c.id
             left join req_item i on i.id = e.item_id
@@ -53,10 +61,30 @@ class ChangeLog {
                 itemId, itemId, itemId));
     }
 
+    /** One entry with its whole old and new value. */
+    Map<String, Object> entry(long id) {
+        return jdbc.queryForList("""
+                select e.entity, coalesce(e.service, '') as service, e.field, e.old_value, e.new_value
+                from req_change_entry e where e.id = ?""", id)
+                .stream().findFirst().orElseThrow(() -> notFound("no such entry"));
+    }
+
     /** Changes newest first. When filtered, each change lists only the entries that match. */
-    List<Map<String, Object>> find(String code, String module, String since, String until, Long before, int limit) {
+    List<Map<String, Object>> find(String code, String module, String service, String kind, String since, String until,
+            Long before, int limit) {
         StringBuilder where = new StringBuilder("where true");
         List<Object> args = new ArrayList<>();
+        if (service != null && !service.isBlank()) {
+            where.append(" and e.service = ?");
+            args.add(service);
+        }
+        if (kind != null && !kind.isBlank()) {
+            where.append(switch (kind) {
+                case "services" -> " and e.entity = 'service'";
+                case "requirements" -> " and e.entity <> 'service'";
+                default -> throw bad("kind is services or requirements");
+            });
+        }
         if (code != null && !code.isBlank()) {
             Long item = jdbc.queryForList("select id from req_item where code = ?", Long.class, code)
                     .stream().findFirst().orElseThrow(() -> notFound("no such item: " + code));
@@ -126,7 +154,7 @@ class ChangeLog {
                 return created;
             });
             Map<String, Object> entry = new LinkedHashMap<>();
-            for (String key : List.of("entity", "code", "field", "old_value", "new_value")) {
+            for (String key : List.of("entity", "code", "field", "old_value", "new_value", "entry")) {
                 entry.put(key, row.get(key));
             }
             @SuppressWarnings("unchecked")

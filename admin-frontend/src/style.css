@@ -43,6 +43,12 @@ ul.changes { list-style: none; padding: 0; }
 ul.changes li { margin-bottom: 0.35rem; }
 ul.changes tr { cursor: auto; }
 ul.changes del { opacity: 0.6; }
+button.link { background: none; border: 0; padding: 0; color: LinkText; font: inherit; text-decoration: underline; cursor: pointer; }
+pre.diff { margin: 0.3rem 0; font-size: 12px; white-space: pre; overflow: auto; max-height: 24rem; border: 1px solid var(--line); padding: 0.4rem 0; }
+pre.diff span { display: block; padding: 0 0.6rem; }
+pre.diff .add { background: color-mix(in srgb, #2e9e4f 22%, transparent); }
+pre.diff .del { background: color-mix(in srgb, #d64545 22%, transparent); }
+pre.diff .gap { opacity: 0.5; }
 .diagram { overflow: auto; margin-bottom: 1rem; }
 .diagram svg { display: block; font-size: 13px; }
 .diagram polyline { fill: none; stroke: currentColor; stroke-width: 1.2; opacity: 0.7; }

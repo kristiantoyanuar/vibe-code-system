@@ -10,11 +10,13 @@ export function Changes({ params, refresh }: { params: URLSearchParams; refresh:
   const module = params.get("module") ?? "";
   const code = params.get("code") ?? "";
   const before = params.get("before") ?? "";
+  const kind = params.get("kind") ?? "";
 
   const query = new URLSearchParams({ limit: String(PAGE) });
   if (module && module !== "SHARED") query.set("module", module);
   if (code) query.set("code", code);
   if (before) query.set("before", before);
+  if (kind) query.set("kind", kind);
   const { data, error } = useApi<Change[]>(`/api/changes?${query}`, refresh);
 
   const set = (changes: Record<string, string>) => {
@@ -27,6 +29,11 @@ export function Changes({ params, refresh }: { params: URLSearchParams; refresh:
   return (
     <>
       <div className="filters">
+        <select value={kind} onChange={(e) => set({ kind: e.target.value, before: "" })} aria-label="What changed">
+          <option value="">All changes</option>
+          <option value="requirements">Requirements</option>
+          <option value="services">Services</option>
+        </select>
         <ModuleSelect modules={modules} value={module} onChange={(value) => set({ module: value, before: "" })} shared={false} />
         <input type="search" placeholder="Item code, such as FR-08" value={code}
                onChange={(e) => set({ code: e.target.value.trim().toUpperCase(), before: "" })} />
@@ -34,8 +41,8 @@ export function Changes({ params, refresh }: { params: URLSearchParams; refresh:
         {data?.length === PAGE && <button onClick={() => set({ before: String(data[data.length - 1].change) })}>Older</button>}
       </div>
       <p className="muted">
-        Every change to requirements, links, modules and releases, newest first. When filtered, a change lists only
-        the matching entries. Who made it is not recorded.
+        Every change to requirements, links, modules, releases and services, newest first. When filtered, a change
+        lists only the matching entries. Who made it is not recorded.
       </p>
       {!data || data.length === 0 ? (
         // A code that is still being typed is simply not found yet.

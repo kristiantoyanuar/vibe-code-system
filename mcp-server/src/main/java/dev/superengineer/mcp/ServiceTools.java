@@ -13,6 +13,8 @@ class ServiceTools {
 
     private static final String NAME = "Service name: lower case letters and digits, such as 'journal'";
 
+    private static final String REASON = "Why, in words that will make sense later; the change record keeps it";
+
     private final MainApi api;
 
     ServiceTools(MainApi api) {
@@ -47,10 +49,12 @@ class ServiceTools {
     String create(
             @McpToolParam(description = NAME) String name,
             @McpToolParam(description = "Process actions the service provides, such as PostJournal", required = false)
-                    List<String> actions) {
+                    List<String> actions,
+            @McpToolParam(description = REASON) String reason) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("name", name);
         body.put("actions", actions);
+        body.put("reason", reason);
         return api.post(body, uri -> uri.path("/api/services").build());
     }
 
@@ -75,8 +79,9 @@ class ServiceTools {
     String saveFile(
             @McpToolParam(description = NAME) String name,
             @McpToolParam(description = "File name, such as JournalApi.java or README.md") String path,
-            @McpToolParam(description = "The complete file, or empty to remove it") String content) {
-        return api.post(Map.of("path", path, "content", content == null ? "" : content),
+            @McpToolParam(description = "The complete file, or empty to remove it") String content,
+            @McpToolParam(description = REASON) String reason) {
+        return api.post(Map.of("path", path, "content", content == null ? "" : content, "reason", reason),
                 uri -> uri.path("/api/services/{name}/files").build(name));
     }
 
@@ -108,7 +113,8 @@ class ServiceTools {
                     + "Refused while waiting process runs may call its actions. Ask the user first.",
             annotations = @McpTool.McpAnnotations(
                     readOnlyHint = false, destructiveHint = true, idempotentHint = false, openWorldHint = false))
-    String remove(@McpToolParam(description = NAME) String name) {
-        return api.post(Map.of(), uri -> uri.path("/api/services/{name}/remove").build(name));
+    String remove(@McpToolParam(description = NAME) String name,
+            @McpToolParam(description = REASON) String reason) {
+        return api.post(Map.of("reason", reason), uri -> uri.path("/api/services/{name}/remove").build(name));
     }
 }

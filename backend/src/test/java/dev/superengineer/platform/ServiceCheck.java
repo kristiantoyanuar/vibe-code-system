@@ -60,25 +60,25 @@ final class ServiceCheck {
                 + "posted_by int)");
 
         // The shell.
-        expect(post("/api/services", Map.of("name", "Journal")), 400, "name must be");
-        expect(post("/api/services", Map.of("name", "class")), 400, "Java word");
-        expect(post("/api/services", Map.of("name", "journal", "actions", List.of("PostJournal", "ReturnToDraft"))),
+        expect(post("/api/services", Map.of("name", "Journal", "reason", "check")), 400, "name must be");
+        expect(post("/api/services", Map.of("name", "class", "reason", "check")), 400, "Java word");
+        expect(post("/api/services", Map.of("name", "journal", "actions", List.of("PostJournal", "ReturnToDraft"), "reason", "start")),
                 201, "README.md");
-        expect(post("/api/services", Map.of("name", "journal")), 409, "already");
+        expect(post("/api/services", Map.of("name", "journal", "reason", "check")), 409, "already");
         expect(post("/api/services/journal/check", Map.of()), 200, "\"ok\":true");
         expect(get("/api/s/journal/ping"), 404, "no service called 'journal' is deployed");
         check(list().get(0).get("liveVersion").isNull(), "a new service does not run");
 
         // Compile errors, and files that are not allowed.
-        expect(post("/api/services/journal/files", Map.of("path", "../X.java", "content", "x")), 400, "file name");
+        expect(post("/api/services/journal/files", Map.of("path", "../X.java", "content", "x", "reason", "check")), 400, "file name");
         expect(post("/api/services/journal/files", Map.of("path", "Bad.java",
-                "content", "package service.journal;\nclass Bad {\n    int x = \"no\";\n}\n")), 200, "Bad.java");
+                "content", "package service.journal;\nclass Bad {\n    int x = \"no\";\n}\n", "reason", "mistake")), 200, "Bad.java");
         expect(post("/api/services/journal/check", Map.of()), 200, "\"line\":3");
         expect(post("/api/services/journal/deploy", Map.of("note", "broken")), 400, "nothing was changed");
         expect(post("/api/services/journal/files", Map.of("path", "Bad.java",
-                "content", "package dev.superengineer.platform;\nclass Bad {}\n")), 200, "");
+                "content", "package dev.superengineer.platform;\nclass Bad {}\n", "reason", "other package")), 200, "");
         expect(post("/api/services/journal/check", Map.of()), 200, "package service.journal;");
-        expect(post("/api/services/journal/files", Map.of("path", "Bad.java", "content", "")), 200, "");
+        expect(post("/api/services/journal/files", Map.of("path", "Bad.java", "content", "", "reason", "take it out")), 200, "");
         expect(post("/api/services/journal/deploy", Map.of("note", " ")), 400, "note is required");
         check(count("adm_service_version") == 0, "nothing deployed yet");
 
@@ -110,19 +110,19 @@ final class ServiceCheck {
                 public class Broken {
                     public Broken() { throw new IllegalStateException("cannot start here"); }
                 }
-                """)), 200, "");
+                """, "reason", "cannot start")), 200, "");
         expect(post("/api/services/journal/check", Map.of()), 200, "\"ok\":true");
         expect(post("/api/services/journal/deploy", Map.of("note", "broken")), 400, "cannot start here");
         expect(get("/api/s/journal/ping"), 200, "{\"version\":2}");
-        expect(post("/api/services/journal/files", Map.of("path", "Broken.java", "content", "")), 200, "");
+        expect(post("/api/services/journal/files", Map.of("path", "Broken.java", "content", "", "reason", "take it out")), 200, "");
 
         // Waiting runs need the actions: they cannot be taken away.
-        expect(post("/api/services/journal/remove", Map.of()), 409, "waiting");
+        expect(post("/api/services/journal/remove", Map.of("reason", "unplug")), 409, "waiting");
 
         // Another service may not offer the same action.
-        expect(post("/api/services", Map.of("name", "other", "actions", List.of("PostJournal"))), 201, "");
+        expect(post("/api/services", Map.of("name", "other", "actions", List.of("PostJournal"), "reason", "clash")), 201, "");
         expect(post("/api/services/other/deploy", Map.of("note", "clash")), 400, "already offered by 'journal'");
-        expect(post("/api/services/other/remove", Map.of()), 200, "never been deployed");
+        expect(post("/api/services/other/remove", Map.of("reason", "unplug")), 200, "never been deployed");
 
         // Swap while requests arrive. A request that started before the swap ends on its version.
         fill(3);
@@ -158,6 +158,8 @@ final class ServiceCheck {
         expect(post("/api/s/journal/journals/" + second + "/approve", Map.of()), 200, "");
         check(journal(second).equals("posted 3"), "a journal from before the swap is posted by 3: " + journal(second));
 
+        changesRecorded();
+
         // Versions are kept as they were.
         kept("update adm_service_version set note = 'x'");
         kept("delete from adm_service_version");
@@ -165,6 +167,32 @@ final class ServiceCheck {
         expect(get("/api/services/journal?version=2"), 200, "Approves journals");
         expect(get("/api/health"), 200, "\"services\":{\"live\":{\"journal\":3},\"broken\":[]}");
         jdbc.update("update check_journal set status = 'kept' where id = ?", waiting);
+    }
+
+    private static void changesRecorded() throws Exception {
+        expect(post("/api/services/journal/files", Map.of("path", "Note.java", "content", "x")), 400, "reason is required");
+        check(count("adm_service_file where path = 'Note.java'") == 0, "nothing saved without a reason");
+
+        JsonNode all = json.readTree(get("/api/changes?kind=services&limit=500").body());
+        String text = all.toString();
+        for (String wanted : List.of("\"start\"", "\"created\"", "\"journals\"", "\"running version\"", "\"mistake\"",
+                "\"take it out\"", "never deployed")) {
+            check(text.contains(wanted), "recorded: " + wanted);
+        }
+        check(!text.contains("package service"), "file contents are not listed");
+
+        // A saved file lists its sizes, and its whole text is read by entry number.
+        int before = all.size();
+        file("README.md", "one\ntwo\n");
+        file("README.md", "one\ntwo\n");
+        JsonNode newest = json.readTree(get("/api/changes?service=journal&limit=500").body());
+        check(json.readTree(get("/api/changes?kind=services&limit=500").body()).size() == before + 1,
+                "saving the same text again records nothing");
+        JsonNode entry = newest.get(0).get("entries").get(0);
+        check(entry.get("field").asText().equals("README.md") && entry.get("new_value").asText().equals("2 lines"),
+                "listed by size: " + entry);
+        expect(get("/api/changes/entries/" + entry.get("entry").asLong()), 200, "one\\ntwo\\n");
+        check(!get("/api/changes?kind=requirements").body().contains("\"service\""), "services can be left out");
     }
 
     private static void restarted() throws Exception {
@@ -175,9 +203,9 @@ final class ServiceCheck {
         check(journal(waiting).equals("posted 3"), "after a restart: " + journal(waiting));
         check(count("process_instances") == 0, "all runs ended");
         // Nothing waits now, so the service can be unplugged, and put back.
-        expect(post("/api/services/journal/remove", Map.of()), 200, "kept");
+        expect(post("/api/services/journal/remove", Map.of("reason", "unplug")), 200, "kept");
         expect(get("/api/s/journal/ping"), 404, "is deployed");
-        expect(post("/api/services/journal/remove", Map.of()), 409, "not running");
+        expect(post("/api/services/journal/remove", Map.of("reason", "unplug")), 409, "not running");
         expect(post("/api/services/journal/deploy", Map.of("note", "again")), 201, "\"version\":4");
         expect(get("/api/s/journal/ping"), 200, "{\"version\":3}");
     }
@@ -294,7 +322,7 @@ final class ServiceCheck {
     }
 
     private static void file(String path, String content) throws Exception {
-        expect(post("/api/services/journal/files", Map.of("path", path, "content", content)), 200, "");
+        expect(post("/api/services/journal/files", Map.of("path", path, "content", content, "reason", "fill " + path)), 200, "");
     }
 
     private static int submit() throws Exception {

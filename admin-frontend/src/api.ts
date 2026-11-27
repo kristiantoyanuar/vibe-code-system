@@ -19,7 +19,15 @@ export type Change = {
   change: number;
   created_at: string;
   reason: string;
-  entries: { entity: string; code: string; field: string; old_value: string | null; new_value: string | null }[];
+  entries: {
+    entity: string;
+    code: string;
+    field: string;
+    old_value: string | null;
+    new_value: string | null;
+    /** Set for a service's file: the values here are sizes, and this number reads the whole texts. */
+    entry: number | null;
+  }[];
 };
 
 export type Link = {
