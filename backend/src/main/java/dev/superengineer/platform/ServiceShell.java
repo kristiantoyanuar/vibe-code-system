@@ -67,7 +67,10 @@ final class ServiceShell {
 
                 import org.springframework.web.bind.annotation.RestController;
 
-                /** REST. Addresses here are under /api/s/%1$s, so @GetMapping("/x") is /api/s/%1$s/x. */
+                /**
+                 * REST. Addresses here are under /api/s/%1$s, so @GetMapping("/x") is /api/s/%1$s/x. Every request has a
+                 * signed-in user: inject dev.superengineer.api.Users and check current().roles() before acting.
+                 */
                 @RestController
                 public class %2$sApi {
 

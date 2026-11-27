@@ -40,7 +40,8 @@ request. `change_list` lists a file only by its number of lines.
 
 ## Rules
 
-- REST addresses are under `/api/s/<name>`.
+- REST addresses are under `/api/s/<name>`. All need a signed-in user; the service checks the roles itself,
+  with `dev.superengineer.api.Users`. See `users-and-sign-in.md`.
 - Only the application's own libraries. No new ones without rebuilding the box.
 - Process actions are beans of type `dev.superengineer.api.Action`, named after the action. Runs are started and
   completed with `dev.superengineer.api.Processes`, inside a transaction.
@@ -56,7 +57,7 @@ PostgreSQL accepts local connections without a password, so code could log in as
 records that are otherwise protected, or run commands as the database's system user. Reviewing the code before
 `service_deploy` is the only protection. Passwords for the database logins would narrow this; not done.
 
-Because the API can now deploy code and has no sign-in, nginx accepts only the names `127.0.0.1` and `localhost`.
+Because the platform API can deploy code and has no sign-in, nginx accepts only the names `127.0.0.1` and `localhost`.
 
 ## Where it lives
 

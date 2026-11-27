@@ -29,6 +29,7 @@ final class ServiceCheck {
     private static ConfigurableApplicationContext app;
     private static JdbcTemplate jdbc;
     private static String base;
+    private static String token;
 
     public static void main(String[] args) {
         try {
@@ -37,6 +38,7 @@ final class ServiceCheck {
             jdbc = app.getBean(JdbcTemplate.class);
             base = "http://127.0.0.1:" + app.getEnvironment().getProperty("local.server.port");
             TestRequirement.create(app);
+            token = TestUser.token(app);
             if (args[0].equals("first")) {
                 first();
             } else {
@@ -406,7 +408,8 @@ final class ServiceCheck {
     }
 
     private static HttpRequest.Builder request(String path) {
-        return HttpRequest.newBuilder(URI.create(base + path)).header("Content-Type", "application/json");
+        return HttpRequest.newBuilder(URI.create(base + path)).header("Content-Type", "application/json")
+                .header("Authorization", "Bearer " + token);
     }
 
     private static HttpResponse<String> get(String path) throws Exception {

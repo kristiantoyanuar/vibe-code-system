@@ -145,3 +145,14 @@ export type RequirementProgress = {
   links: ImplementationLink[];
 };
 export type ProgressRow = { code: string; progress: string; links: number };
+
+export type User = {
+  username: string;
+  displayName: string;
+  roles: string[];
+  active: boolean;
+  mustChangePassword: boolean;
+  locked: boolean;
+  lastLoginAt: string | null;
+  createdAt: string;
+};

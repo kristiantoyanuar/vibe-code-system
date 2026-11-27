@@ -30,10 +30,13 @@ and the data model, so check recent changes before restarting the box.
   swapped without restart (`docs/services.md`). Not in `backend/`. Service code has all rights: review before deploy.
 - Publishing (`migration_apply`, `process_save`, `service_deploy`) must name requirement codes; see
   `docs/implementations.md`.
+- Sign-in protects only `/api/s/...` (user decision 2026-11-27; admin app, platform API and MCP stay open).
+  Roles are role requirement codes plus `ADMIN`. Services take the user from `dev.superengineer.api.Users`.
+  See `docs/users-and-sign-in.md`.
 - Platform tables: Flyway files in `backend/src/main/resources/platform-migrations/`. Add new ones, never edit
   applied ones. The user's real requirements are in the database: back up before upgrading.
 - Requirements are grouped in modules (two levels; roles have none). Tables and processes are not grouped yet.
-- The MCP server is kept separate from the main app. No token at this stage (user decision)
+- The MCP server is kept separate from the main app. No MCP token at this stage (user decision)
 - Today jBPM compiles BPMN at build time. Such a BPMN file's `drools:packageName` must be under `dev.superengineer`,
   otherwise the application fails to start.
 

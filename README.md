@@ -40,6 +40,7 @@ The box holds one application. Requirements are grouped in modules, two levels a
 | `release_list`, `release_save` | Releases and their order, with a reason |
 | `change_list` | What changed, when and why, by item, module or time |
 | `requirement_save` | Add or change requirements and links, with a reason |
+| `role_list`, `user_list`, `user_save`, `user_password_reset` | The application's users and their roles; see `docs/users-and-sign-in.md` |
 | `process_list`, `process_get`, `process_save`, `process_versions` | BPMN process documents |
 | `db_schema`, `migration_list`, `migration_check`, `migration_apply` | The application's real tables (schema `app`) and the SQL migrations that change them; see `docs/db-migration-design.md` |
 
@@ -66,7 +67,7 @@ and time (not who: there is no sign-in). Database triggers write the record and 
 
 ## Admin app
 
-<http://127.0.0.1:8400/admin/> shows requirements, role permissions, the data model (a diagram and a table list of the application's real tables), processes and changes. A saved
+<http://127.0.0.1:8400/admin/> shows requirements, role permissions, users, the data model (a diagram and a table list of the application's real tables), processes and changes. A saved
 process is drawn as a diagram with every route listed, from what the application reads (`GET
 /api/definitions/bpmn/{name}/flow`), not from any layout in the file. It
 only reads. Requirements are a tree (module, business requirement, function, then rules, tests and questions)
@@ -97,7 +98,9 @@ docker compose down -v     # delete the database
 
 ## Limits
 
-- No authentication anywhere, including the MCP server. It rejects requests from web pages.
+- Sign-in protects only the application's services (`/api/s/...`). The admin app, the platform API (including
+  user management) and the MCP server need none; they rely on being reachable from this Mac only. The MCP server
+  rejects requests from web pages.
 - No TLS or backups. Local use only.
 - If the main app or the MCP server exits, the whole box stops.
 - The main web app is still empty.
