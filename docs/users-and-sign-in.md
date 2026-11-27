@@ -51,6 +51,12 @@ Without a user a service answers `401`; with a temporary password `403`.
 - The cookie is `HttpOnly` and `SameSite=Strict`. A change made with it is refused if the browser says it comes
   from another address. It is not `Secure`: the box has no TLS.
 
+## In the main app
+
+`frontend/` (at `/`) has the sign-in page. It uses the cookie and never keeps the token. A user with a temporary
+password can only replace it or sign out. It asks `/api/auth/me` again when the page or the window changes, so an
+ended session or changed roles show. It shows role titles from `/api/roles`, which needs no sign-in today.
+
 ## In service code
 
 ```java
@@ -69,4 +75,4 @@ Tables `sec_user`, `sec_user_role`, `sec_session` (`V12`). `AuthController`, `Us
 ## Not built
 
 A record of who changed users and roles (they are not in the change record), a record of who changed
-requirements, sign-in for the platform API and MCP, a sign-in page, and enforcing the `can` links.
+requirements, sign-in for the platform API and MCP, and enforcing the `can` links.

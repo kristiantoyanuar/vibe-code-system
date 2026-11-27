@@ -3,8 +3,8 @@
 AI-native platform for creating, running and evolving business applications through natural language.
 MCP is the interface, BPMN is the behaviour backbone, React renders metadata-driven UI.
 
-Status (2026-11-26): one Docker box with Java 21, Spring Boot 3.5, jBPM 10.2.0, PostgreSQL 17, nginx and an
-empty React app, plus a separate MCP server. The box holds one application. Tools cover health, versioned requirement items
+Status (2026-11-26): one Docker box with Java 21, Spring Boot 3.5, jBPM 10.2.0, PostgreSQL 17, nginx and a
+React app (shell with sign-in only, Carbon Design System, 2026-11-28), plus a separate MCP server. The box holds one application. Tools cover health, versioned requirement items
 and links (`req_*` tables), and BPMN documents. The data model is the real tables in
 schema `app` (the data model document feature was removed on 2026-11-27). Tool names are area first, then action
 (`requirement_list`, `process_save`). The main app owns the
@@ -23,7 +23,7 @@ and the data model, so check recent changes before restarting the box.
 
 - Run: `docker compose up -d --build --wait`, then http://127.0.0.1:8400
 - Layout: `box/` (Dockerfile, nginx, start script), `backend/` (main app), `mcp-server/` (separate Java project,
-  `/mcp`), `frontend/` (main app UI, `/`), `admin-frontend/` (read-only admin UI, `/admin/`, separate on purpose)
+  `/mcp`), `frontend/` (main app UI, `/`, Carbon; menu entries are added with each real screen, user decision), `admin-frontend/` (read-only admin UI, `/admin/`, separate on purpose)
 - Application tables are in schema `app`, changed only through the MCP migration tools (user decision; see
   `docs/db-migration-design.md`). Never run that SQL on the application's own or the superuser connection.
 - Application Java code is in **services**, written through the `service_*` MCP tools, stored in the database and

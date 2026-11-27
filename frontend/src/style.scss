@@ -1,0 +1,89 @@
+// The font files come with the app, not from a server of IBM's.
+@use "@carbon/react" with (
+  $font-path: "@ibm/plex"
+);
+@use "@carbon/react/scss/spacing" as *;
+@use "@carbon/react/scss/theme" as *;
+@use "@carbon/react/scss/type" as *;
+
+.centered {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: $spacing-05;
+}
+
+.centered__box {
+  width: 100%;
+  max-width: 25rem;
+  padding: $spacing-07;
+
+  // Fields stand out from the tile they are on.
+  .cds--text-input {
+    background: $field-02;
+  }
+}
+
+.centered__product {
+  @include type-style("label-01");
+  color: $text-secondary;
+}
+
+.centered__title {
+  @include type-style("heading-05");
+  margin-bottom: $spacing-06;
+}
+
+.centered__note {
+  margin-bottom: $spacing-06;
+}
+
+.header-user {
+  @include type-style("body-compact-01");
+  align-self: center;
+  padding: 0 $spacing-03;
+  color: $text-secondary;
+
+  @media (max-width: 42rem) {
+    display: none;
+  }
+}
+
+.account {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  padding: $spacing-03 $spacing-05;
+  color: #f4f4f4; // the panel is in the dark header
+}
+
+.cds--header-panel .cds--switcher__item-link svg {
+  vertical-align: text-bottom;
+  margin-right: $spacing-03;
+}
+
+.page-title {
+  @include type-style("heading-05");
+  margin-bottom: $spacing-06;
+}
+
+.page-subtitle {
+  @include type-style("heading-compact-01");
+  margin-bottom: $spacing-04;
+}
+
+.page-tile,
+.page-form {
+  max-width: 30rem;
+}
+
+// On a wide screen the menu is always open, so the page starts beside it. Narrower, the menu lies over the page.
+#main-content.cds--content {
+  margin-inline-start: 0;
+  outline: none; // focused only to move past the header and menu
+
+  @media (min-width: 66rem) {
+    margin-inline-start: 16rem;
+  }
+}

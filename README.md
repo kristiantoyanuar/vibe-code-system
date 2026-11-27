@@ -1,8 +1,7 @@
 # Super Engineer MCP
 
-An empty box: one Docker container with Java 21, jBPM 10.2.0 (embedded in a Spring Boot app),
-PostgreSQL 17, nginx and an empty React frontend. A separate Java app, the MCP server, runs in the
-same box.
+One Docker container with Java 21, jBPM 10.2.0 (embedded in a Spring Boot app), PostgreSQL 17, nginx and
+a React app. A separate Java app, the MCP server, runs in the same box.
 
 ## Run
 
@@ -11,6 +10,11 @@ docker compose up -d --build --wait
 ```
 
 Open <http://127.0.0.1:8400>. It is reachable only from this Mac.
+
+The main app (`frontend/`, React with IBM's Carbon Design System) is a shell so far: sign in, replace a temporary
+password, change the password, sign out, a side menu and a Home page with the user's roles. Users are made with the
+MCP tools (see `docs/users-and-sign-in.md`). Carbon's packages report usage to IBM from an install script, so
+`frontend/.npmrc` turns install scripts off; keep it that way.
 
 ## Check
 
@@ -103,7 +107,7 @@ docker compose down -v     # delete the database
   rejects requests from web pages.
 - No TLS or backups. Local use only.
 - If the main app or the MCP server exits, the whole box stops.
-- The main web app is still empty.
+- The main web app has no business screens yet.
 - BPMN saved with `process_save` is loaded while the box runs. A BPMN file put in `backend/src/main/resources`
   is still compiled into the application when the image is built, and needs a `drools:packageName` under
   `dev.superengineer`.

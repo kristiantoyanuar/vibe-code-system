@@ -1,6 +1,8 @@
 FROM node:24-slim AS frontend
 WORKDIR /src
-COPY frontend/package.json frontend/package-lock.json ./
+# Carbon packages report usage to IBM from an install script: .npmrc stops install scripts.
+ENV IBM_TELEMETRY_DISABLED=true
+COPY frontend/package.json frontend/package-lock.json frontend/.npmrc ./
 RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
 RUN npm run build
