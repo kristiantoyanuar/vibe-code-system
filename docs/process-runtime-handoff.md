@@ -24,6 +24,11 @@ There is no data model document any more: the tables are the data model. The des
 migrations. They are in
 the database schema `app`; Java reads and writes them as `app_runtime`. See `db-migration-design.md`.
 
+## Services (added 27 November 2026)
+
+Step 4 code is no longer part of the platform: write it as a service with the `service_*` tools (`services.md`).
+A service supplies `PostJournal` and `ReturnToDraft` and uses `dev.superengineer.api.Processes`.
+
 ## Step 3 as built
 
 - `ProcessRegistry`: `newest(name)` is for a new submission, `get(name, version)` for an existing run. Both refuse

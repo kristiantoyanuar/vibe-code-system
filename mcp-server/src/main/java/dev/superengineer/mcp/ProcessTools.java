@@ -4,7 +4,7 @@ import org.springaicommunity.mcp.annotation.McpTool;
 import org.springaicommunity.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Component;
 
-/** BPMN processes. The main app checks and loads them when saved; nothing starts a run yet. */
+/** BPMN processes. The main app checks and loads them when saved; services start and move runs. */
 @Component
 class ProcessTools {
 
@@ -36,7 +36,7 @@ class ProcessTools {
     @McpTool(name = "process_save",
             description = "Save a process as a new version. Earlier versions are kept. Send the whole BPMN 2.0 XML. "
                     + "It is checked and refused with the reason if wrong, otherwise loaded at once, without a restart; "
-                    + "nothing can start a run yet. Show the user the change and ask before saving, because a saved version "
+                    + "only service code starts runs. Show the user the change and ask before saving, because a saved version "
                     + "cannot be edited or deleted and is the one new runs will use. Only processes the "
                     + "application has code for can be saved. Now: journal-approval, with waiting steps first-approval and "
                     + "second-approval (userTask id), actions PostJournal and ReturnToDraft (task with drools:taskName, "

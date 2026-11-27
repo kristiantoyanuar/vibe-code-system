@@ -16,22 +16,24 @@ FROM maven:3.9-eclipse-temurin-21 AS backend
 WORKDIR /src
 COPY backend/ ./
 RUN --mount=type=cache,target=/root/.m2 mvn -B -q package -DskipTests
+# Libraries as separate files, so that the compiler can read them when a service is compiled.
+RUN java -Djarmode=tools -jar target/platform.jar extract --destination /out
+# The whole JDK, for its compiler, without the parts nothing here uses.
+RUN cp -a /opt/java/openjdk /jdk && rm -rf /jdk/jmods /jdk/lib/src.zip /jdk/man
 
 FROM maven:3.9-eclipse-temurin-21 AS mcp
 WORKDIR /src
 COPY mcp-server/ ./
 RUN --mount=type=cache,target=/root/.m2 mvn -B -q package -DskipTests
 
-FROM eclipse-temurin:21-jre AS jre
-
 FROM postgres:17
 RUN apt-get update && apt-get install -y --no-install-recommends nginx && rm -rf /var/lib/apt/lists/*
-COPY --from=jre /opt/java/openjdk /opt/java
+COPY --from=backend /jdk /opt/java
 ENV PATH="/opt/java/bin:${PATH}" \
     POSTGRES_DB=platform \
     POSTGRES_USER=platform \
     POSTGRES_HOST_AUTH_METHOD=trust
-COPY --from=backend /src/target/platform.jar /opt/platform/platform.jar
+COPY --from=backend /out /opt/platform/app
 COPY --from=mcp /src/target/mcp-server.jar /opt/platform/mcp-server.jar
 COPY --from=frontend /src/dist /srv/frontend
 COPY --from=admin /src/dist /srv/admin

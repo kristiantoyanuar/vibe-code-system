@@ -63,7 +63,11 @@ class ProcessRegistry implements SmartInitializingSingleton {
     private final DataSource inTransaction;
     private final Map<String, ProcessAction> actions;
 
-    ProcessRegistry(JdbcTemplate jdbc, DataSource dataSource, ObjectProvider<ProcessAction> actions) {
+    private final ServiceHost services;
+
+    ProcessRegistry(JdbcTemplate jdbc, DataSource dataSource, ObjectProvider<ProcessAction> actions,
+            ServiceHost services) {
+        this.services = services;
         this.jdbc = jdbc;
         // So the engine writes on the connection of the surrounding transaction, and commits or rolls back with it.
         this.inTransaction = new TransactionAwareDataSourceProxy(dataSource);
@@ -167,11 +171,13 @@ class ProcessRegistry implements SmartInitializingSingleton {
             @Override
             public Optional<WorkItemTransition> activateWorkItemHandler(KogitoWorkItemManager manager,
                     KogitoWorkItemHandler handler, KogitoWorkItem item, WorkItemTransition transition) {
+                // Built into the application, or else offered by a deployed service.
                 ProcessAction action = actions.get(name);
-                if (action == null) {
+                if (action != null) {
+                    action.run(item);
+                } else if (!services.run(name, item.getProcessInstanceStringId())) {
                     throw new IllegalStateException("the application has no code yet for the action " + name);
                 }
-                action.run(item);
                 return Optional.of(handler.completeTransition(item.getPhaseStatus(), Map.of()));
             }
         };

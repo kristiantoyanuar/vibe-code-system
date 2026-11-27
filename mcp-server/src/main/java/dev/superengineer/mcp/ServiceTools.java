@@ -1,0 +1,111 @@
+package dev.superengineer.mcp;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.springaicommunity.mcp.annotation.McpTool;
+import org.springaicommunity.mcp.annotation.McpToolParam;
+import org.springframework.stereotype.Component;
+
+/** Services: the application's Java code, written as a draft and swapped in while the application runs. */
+@Component
+class ServiceTools {
+
+    private static final String NAME = "Service name: lower case letters and digits, such as 'journal'";
+
+    private final MainApi api;
+
+    ServiceTools(MainApi api) {
+        this.api = api;
+    }
+
+    @McpTool(name = "service_list",
+            description = "The services: live version, whether the draft differs from it, and any problem.",
+            annotations = @McpTool.McpAnnotations(
+                    readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
+    String list() {
+        return api.get(uri -> uri.path("/api/services").build());
+    }
+
+    @McpTool(name = "service_get",
+            description = "One service: the files of its draft (or of a deployed version), its versions, and the APIs "
+                    + "and process actions of what runs now.",
+            annotations = @McpTool.McpAnnotations(
+                    readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
+    String get(
+            @McpToolParam(description = NAME) String name,
+            @McpToolParam(description = "Deployed version whose files to read", required = false) Integer version) {
+        return api.get(uri -> version == null ? uri.path("/api/services/{name}").build(name)
+                : uri.path("/api/services/{name}").queryParam("version", version).build(name));
+    }
+
+    @McpTool(name = "service_create",
+            description = "Make the empty shell of a new service as a draft: ServiceConfig, a REST controller and a "
+                    + "service class, which compile and start. Nothing runs until service_deploy.",
+            annotations = @McpTool.McpAnnotations(
+                    readOnlyHint = false, destructiveHint = false, idempotentHint = false, openWorldHint = false))
+    String create(
+            @McpToolParam(description = NAME) String name,
+            @McpToolParam(description = "Process actions the service provides, such as PostJournal", required = false)
+                    List<String> actions) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("name", name);
+        body.put("actions", actions);
+        return api.post(body, uri -> uri.path("/api/services").build());
+    }
+
+    @McpTool(name = "service_file_save",
+            description = "Add or replace one file of a service's draft; empty content removes it. Send the whole file. "
+                    + "Rules: Java 21; every file starts with 'package service.<name>;' and there are no sub-packages; "
+                    + "only the libraries the application has (Java, Spring MVC, Spring JDBC, Jackson), no new ones. "
+                    + "Classes are found by Spring annotations (@RestController, @Service, @Component, @Configuration). "
+                    + "REST addresses are put under /api/s/<name> automatically. Use JdbcTemplate for the database; "
+                    + "the application's tables are in schema app, so write app.<table>. Use @Transactional for writes, "
+                    + "and BigDecimal for money. A process action is a bean of type dev.superengineer.api.Action named "
+                    + "after the action. To start and move process runs, inject dev.superengineer.api.Processes: "
+                    + "String start(process, Map values); Optional<String> waitingAt(process, runId); "
+                    + "Optional<String> complete(process, runId, step, Map answer). Call them inside @Transactional, "
+                    + "and lock your own row with 'for update' before complete. Close anything you open (clients, "
+                    + "threads) in a @PreDestroy or AutoCloseable bean, or old versions stay in memory.",
+            annotations = @McpTool.McpAnnotations(
+                    readOnlyHint = false, destructiveHint = false, idempotentHint = true, openWorldHint = false))
+    String saveFile(
+            @McpToolParam(description = NAME) String name,
+            @McpToolParam(description = "File name, such as JournalApi.java") String path,
+            @McpToolParam(description = "The complete file, or empty to remove it") String content) {
+        return api.post(Map.of("path", path, "content", content == null ? "" : content),
+                uri -> uri.path("/api/services/{name}/files").build(name));
+    }
+
+    @McpTool(name = "service_check",
+            description = "Compile a service's draft and report errors by file and line. None of the code runs, so "
+                    + "mistakes in wiring or addresses only show at service_deploy.",
+            annotations = @McpTool.McpAnnotations(
+                    readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
+    String check(@McpToolParam(description = NAME) String name) {
+        return api.post(Map.of(), uri -> uri.path("/api/services/{name}/check").build(name));
+    }
+
+    @McpTool(name = "service_deploy",
+            description = "Start the draft, save it as the next version and switch to it without a restart. If it "
+                    + "does not start, nothing changes. This runs new code with all the application's rights on the "
+                    + "real application: first run service_check, show the user the changes, and deploy only after "
+                    + "the user agrees. Versions cannot be edited or deleted. Requests already running finish on the "
+                    + "old version, so change tables by adding first and removing later.",
+            annotations = @McpTool.McpAnnotations(
+                    readOnlyHint = false, destructiveHint = true, idempotentHint = false, openWorldHint = false))
+    String deploy(
+            @McpToolParam(description = NAME) String name,
+            @McpToolParam(description = "What changed and why") String note) {
+        return api.post(Map.of("note", note), uri -> uri.path("/api/services/{name}/deploy").build(name));
+    }
+
+    @McpTool(name = "service_remove",
+            description = "Unplug a running service, keeping its versions and draft; one never deployed is deleted. "
+                    + "Refused while waiting process runs may call its actions. Ask the user first.",
+            annotations = @McpTool.McpAnnotations(
+                    readOnlyHint = false, destructiveHint = true, idempotentHint = false, openWorldHint = false))
+    String remove(@McpToolParam(description = NAME) String name) {
+        return api.post(Map.of(), uri -> uri.path("/api/services/{name}/remove").build(name));
+    }
+}

@@ -26,6 +26,8 @@ and the data model, so check recent changes before restarting the box.
   `/mcp`), `frontend/` (main app UI, `/`), `admin-frontend/` (read-only admin UI, `/admin/`, separate on purpose)
 - Application tables are in schema `app`, changed only through the MCP migration tools (user decision; see
   `docs/db-migration-design.md`). Never run that SQL on the application's own or the superuser connection.
+- Application Java code is in **services**, written through the `service_*` MCP tools, stored in the database and
+  swapped without restart (`docs/services.md`). Not in `backend/`. Service code has all rights: review before deploy.
 - Platform tables: Flyway files in `backend/src/main/resources/platform-migrations/`. Add new ones, never edit
   applied ones. The user's real requirements are in the database: back up before upgrading.
 - Requirements are grouped in modules (two levels; roles have none). Tables and processes are not grouped yet.

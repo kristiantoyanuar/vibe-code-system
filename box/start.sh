@@ -20,7 +20,7 @@ until pg_isready -q -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"; do
   sleep 1
 done
 
-gosu nobody java -XX:MaxRAMPercentage=40 -jar /opt/platform/platform.jar &
+gosu nobody java -XX:MaxRAMPercentage=40 -jar /opt/platform/app/platform.jar &
 java_pid=$!
 
 gosu nobody java -Xmx128m -jar /opt/platform/mcp-server.jar &

@@ -60,7 +60,7 @@ class DatabaseSetup implements ApplicationListener<ApplicationEnvironmentPrepare
             for (String table : ENGINE_TABLES) {
                 statement.execute("alter table if exists public." + table + " owner to app_runtime");
             }
-            // The grants above are too wide for these two. On the very first start V7 does the same.
+            // The grants above are too wide for these. On the very first start their migrations do the same.
             statement.execute("""
                     do $$ begin
                         if to_regclass('public.platform_schema_history') is not null then
@@ -68,6 +68,9 @@ class DatabaseSetup implements ApplicationListener<ApplicationEnvironmentPrepare
                         end if;
                         if to_regclass('public.adm_migration') is not null then
                             revoke insert, update, delete on public.adm_migration from app_runtime;
+                        end if;
+                        if to_regclass('public.adm_service_version') is not null then
+                            revoke update, delete on public.adm_service_version from app_runtime;
                         end if;
                     end $$""");
 
