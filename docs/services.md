@@ -26,6 +26,11 @@ Each service has a `README.md` beside its Java files (not compiled, versioned wi
 codes, APIs, process actions and tables. The admin app's **Services** tab shows it with the running APIs, the code and
 the versions. Deploy does not require it.
 
+## Requirements
+
+`migration_apply`, `process_save` and `service_deploy` must name the requirement codes they implement. See
+`implementations.md`.
+
 ## Change record
 
 Services are in the change record with requirements (`V10`), written by triggers: creation and deletion, every draft

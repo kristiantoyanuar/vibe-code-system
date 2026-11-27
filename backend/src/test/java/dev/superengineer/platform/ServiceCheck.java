@@ -36,6 +36,7 @@ final class ServiceCheck {
                     .run("--server.port=0", "--spring.datasource.url=" + args[1]);
             jdbc = app.getBean(JdbcTemplate.class);
             base = "http://127.0.0.1:" + app.getEnvironment().getProperty("local.server.port");
+            TestRequirement.create(app);
             if (args[0].equals("first")) {
                 first();
             } else {
@@ -55,7 +56,7 @@ final class ServiceCheck {
         try (var in = ServiceCheck.class.getResourceAsStream("/journal-approval.bpmn")) {
             bpmn = new String(in.readAllBytes());
         }
-        expect(post("/api/definitions/bpmn/journal-approval", Map.of("content", bpmn, "note", "check")), 201, "");
+        expect(post("/api/definitions/bpmn/journal-approval", Map.of("content", bpmn, "note", "check", "requirements", List.of("FR-01"))), 201, "");
         jdbc.execute("create table check_journal (id serial primary key, status text not null, run_id text, "
                 + "posted_by int)");
 
@@ -74,21 +75,21 @@ final class ServiceCheck {
         expect(post("/api/services/journal/files", Map.of("path", "Bad.java",
                 "content", "package service.journal;\nclass Bad {\n    int x = \"no\";\n}\n", "reason", "mistake")), 200, "Bad.java");
         expect(post("/api/services/journal/check", Map.of()), 200, "\"line\":3");
-        expect(post("/api/services/journal/deploy", Map.of("note", "broken")), 400, "nothing was changed");
+        expect(post("/api/services/journal/deploy", Map.of("note", "broken", "requirements", List.of("FR-01"))), 400, "nothing was changed");
         expect(post("/api/services/journal/files", Map.of("path", "Bad.java",
                 "content", "package dev.superengineer.platform;\nclass Bad {}\n", "reason", "other package")), 200, "");
         expect(post("/api/services/journal/check", Map.of()), 200, "package service.journal;");
         expect(post("/api/services/journal/files", Map.of("path", "Bad.java", "content", "", "reason", "take it out")), 200, "");
-        expect(post("/api/services/journal/deploy", Map.of("note", " ")), 400, "note is required");
+        expect(post("/api/services/journal/deploy", Map.of("note", " ", "requirements", List.of("FR-01"))), 400, "note is required");
         check(count("adm_service_version") == 0, "nothing deployed yet");
 
         // The untouched shell deploys, and says what is not written.
-        expect(post("/api/services/journal/deploy", Map.of("note", "shell")), 201, "PostJournal");
+        expect(post("/api/services/journal/deploy", Map.of("note", "shell", "requirements", List.of("FR-01"))), 201, "PostJournal");
 
         // Fill it. The documentation is a file like the others, and is not compiled.
         file("README.md", "# journal\nApproves journals {not Java}");
         fill(2);
-        HttpResponse<String> two = post("/api/services/journal/deploy", Map.of("note", "journals"));
+        HttpResponse<String> two = post("/api/services/journal/deploy", Map.of("note", "journals", "requirements", List.of("FR-01")));
         expect(two, 201, "POST /api/s/journal/journals");
         expect(get("/api/s/journal/ping"), 200, "{\"version\":2}");
         expect(get("/api/services/journal"), 200, "\"liveVersion\":2");
@@ -112,7 +113,7 @@ final class ServiceCheck {
                 }
                 """, "reason", "cannot start")), 200, "");
         expect(post("/api/services/journal/check", Map.of()), 200, "\"ok\":true");
-        expect(post("/api/services/journal/deploy", Map.of("note", "broken")), 400, "cannot start here");
+        expect(post("/api/services/journal/deploy", Map.of("note", "broken", "requirements", List.of("FR-01"))), 400, "cannot start here");
         expect(get("/api/s/journal/ping"), 200, "{\"version\":2}");
         expect(post("/api/services/journal/files", Map.of("path", "Broken.java", "content", "", "reason", "take it out")), 200, "");
 
@@ -121,7 +122,7 @@ final class ServiceCheck {
 
         // Another service may not offer the same action.
         expect(post("/api/services", Map.of("name", "other", "actions", List.of("PostJournal"), "reason", "clash")), 201, "");
-        expect(post("/api/services/other/deploy", Map.of("note", "clash")), 400, "already offered by 'journal'");
+        expect(post("/api/services/other/deploy", Map.of("note", "clash", "requirements", List.of("FR-01"))), 400, "already offered by 'journal'");
         expect(post("/api/services/other/remove", Map.of("reason", "unplug")), 200, "never been deployed");
 
         // Swap while requests arrive. A request that started before the swap ends on its version.
@@ -147,7 +148,7 @@ final class ServiceCheck {
             }));
         }
         Thread.sleep(500);
-        expect(post("/api/services/journal/deploy", Map.of("note", "three")), 201, "");
+        expect(post("/api/services/journal/deploy", Map.of("note", "three", "requirements", List.of("FR-01"))), 201, "");
         expect(get("/api/s/journal/ping"), 200, "{\"version\":3}");
         check(slow.join().body().equals("{\"version\":2}"), "the running request ends on 2: " + slow.join().body());
         stop.set(true);
@@ -160,6 +161,8 @@ final class ServiceCheck {
 
         changesRecorded();
 
+        implementations();
+
         // Versions are kept as they were.
         kept("update adm_service_version set note = 'x'");
         kept("delete from adm_service_version");
@@ -167,6 +170,64 @@ final class ServiceCheck {
         expect(get("/api/services/journal?version=2"), 200, "Approves journals");
         expect(get("/api/health"), 200, "\"services\":{\"live\":{\"journal\":3},\"broken\":[]}");
         jdbc.update("update check_journal set status = 'kept' where id = ?", waiting);
+    }
+
+    private static void implementations() throws Exception {
+        // Publishing without codes, or with wrong ones, publishes nothing.
+        expect(post("/api/definitions/bpmn/journal-approval", Map.of("content", "x", "note", "n")), 400,
+                "requirements is required");
+        expect(post("/api/services/journal/deploy", Map.of("note", "n")), 400, "had FR-01");
+        expect(post("/api/services/journal/deploy", Map.of("note", "n", "requirements", List.of("FR-99"))), 400, "FR-99");
+        expect(post("/api/db/migrations", Map.of("name", "unlinked", "sql", "create table u (i int)", "note", "n")), 400,
+                "requirements is required");
+        check(count("adm_migration") == 0, "nothing was applied without codes");
+        expect(post("/api/db/migrations", Map.of("name", "linked", "sql", "create table l (i int)", "note", "n",
+                "requirements", List.of("FR-01"))), 201, "linked");
+
+        String one = "/api/implementations?code=FR-01";
+        expect(get(one), 200, "\"progress\":\"in progress\"");
+        for (String kind : List.of("migration", "process", "service")) {
+            expect(get("/api/implementations?kind=" + kind), 200, "\"code\":\"FR-01\"");
+        }
+        JsonNode old = json.readTree(get("/api/implementations?kind=service&name=journal&version=1").body());
+        check(old.size() == 1 && !old.get(0).get("current").asBoolean(), "a replaced version is not current: " + old);
+
+        // Complete only by saying so, and only with something linked. A reworded requirement outdates it.
+        expect(post("/api/implementations/complete", Map.of("code", "FR-01", "complete", true, "reason", "done")), 200,
+                "\"progress\":\"complete\"");
+        reword("Test, reworded");
+        expect(get(one), 200, "\"progress\":\"outdated\"");
+        expect(post("/api/implementations/complete", Map.of("code", "FR-01", "complete", true, "reason", "again")), 400,
+                "as it reads now");
+        expect(post("/api/implementations", Map.of("requirements", List.of("FR-01"), "kind", "migration", "version", 1,
+                "reason", "still right")), 200, "linked");
+        expect(get(one), 200, "\"progress\":\"outdated\"");
+        expect(post("/api/implementations/complete", Map.of("code", "FR-01", "complete", true, "reason", "checked")), 200,
+                "\"progress\":\"complete\"");
+        expect(post("/api/implementations/complete", Map.of("code", "FR-01", "complete", false, "reason", "not yet")), 200,
+                "\"progress\":\"in progress\"");
+
+        expect(post("/api/implementations/remove", Map.of("code", "FR-01", "kind", "migration", "version", 1,
+                "reason", "wrong")), 200, "");
+        expect(post("/api/implementations", Map.of("requirements", List.of("FR-01"), "kind", "service", "name", "journal",
+                "version", 99, "reason", "x")), 404, "no such service version");
+        expect(get("/api/implementations"), 200, "\"code\":\"FR-01\"");
+
+        // Kept, and in the requirement's change record.
+        kept("delete from adm_implementation");
+        kept("update adm_implementation set artifact = 'x'");
+        kept("delete from adm_completion");
+        String record = get("/api/changes?code=FR-01&limit=500").body();
+        for (String wanted : List.of("implemented by", "service journal version 2", "migration linked (number 1)",
+                "complete at version", "not yet", "wrong")) {
+            check(record.contains(wanted), "in the change record: " + wanted);
+        }
+    }
+
+    private static void reword(String description) {
+        app.getBean(RequirementService.class).save(new RequirementService.SaveRequest("reword", List.of(
+                new RequirementService.ItemChange(null, "FR-01", null, null, description, null, null, null, null, null)),
+                null));
     }
 
     private static void changesRecorded() throws Exception {
@@ -206,7 +267,7 @@ final class ServiceCheck {
         expect(post("/api/services/journal/remove", Map.of("reason", "unplug")), 200, "kept");
         expect(get("/api/s/journal/ping"), 404, "is deployed");
         expect(post("/api/services/journal/remove", Map.of("reason", "unplug")), 409, "not running");
-        expect(post("/api/services/journal/deploy", Map.of("note", "again")), 201, "\"version\":4");
+        expect(post("/api/services/journal/deploy", Map.of("note", "again", "requirements", List.of("FR-01"))), 201, "\"version\":4");
         expect(get("/api/s/journal/ping"), 200, "{\"version\":3}");
     }
 

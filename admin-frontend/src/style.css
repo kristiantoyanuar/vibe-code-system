@@ -24,7 +24,13 @@ td.can { background: color-mix(in srgb, #2e9e4f 22%, transparent); }
 td.cannot { background: color-mix(in srgb, #d64545 22%, transparent); }
 td.undecided, .muted { opacity: 0.6; }
 .status { font-size: 0.75rem; padding: 0.05rem 0.4rem; border-radius: 999px; border: 1px solid var(--line); }
-.status.agreed { border-color: #2e9e4f; color: #2e9e4f; }
+.status.agreed, .status.complete { border-color: #2e9e4f; color: #2e9e4f; }
+.status.in-progress { border-color: #2f6fd6; color: #2f6fd6; }
+.status.outdated { border-color: #d99a00; color: #d99a00; }
+.status.not-started { opacity: 0.55; }
+.status { white-space: nowrap; }
+h3 .status { margin-left: 0.4rem; font-weight: normal; }
+.codes a.tag { display: inline-block; margin-bottom: 0.3rem; text-decoration: none; }
 .status.dropped, li.dropped { text-decoration: line-through; opacity: 0.6; }
 .warning { border-left: 3px solid #d99a00; padding-left: 0.5rem; }
 .error { color: #d64545; }

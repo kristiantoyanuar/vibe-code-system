@@ -41,8 +41,9 @@ class DesignDocuments {
         });
     }
 
-    String save(String type, String name, String content, String note) {
-        return api.post(Map.of("content", content, "note", note == null ? "" : note),
+    String save(String type, String name, String content, String note, java.util.List<String> requirements) {
+        return api.post(Map.of("content", content, "note", note == null ? "" : note,
+                        "requirements", requirements == null ? java.util.List.of() : requirements),
                 uri -> uri.path("/api/definitions/{type}/{name}").build(type, name));
     }
 

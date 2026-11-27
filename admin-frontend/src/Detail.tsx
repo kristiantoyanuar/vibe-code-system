@@ -1,5 +1,6 @@
 import { type Item, type ItemDetail, useApi } from "./api";
 import { ChangeList } from "./ChangeList";
+import { ImplementedBy } from "./Implementations";
 import type { Module } from "./modules";
 import { Message, Status, TYPES } from "./ui";
 
@@ -101,6 +102,8 @@ export function Detail({ code, refresh, href, items, modules }: Props) {
           <ul>{dropped.map(row)}</ul>
         </details>
       )}
+
+      {item.type !== "role" && <ImplementedBy code={item.code} refresh={refresh} />}
 
       <h3>Timeline</h3>
       <ChangeList changes={item.timeline} href={href} />

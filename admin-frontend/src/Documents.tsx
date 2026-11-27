@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { type Document, type DocumentContent, type DocumentVersion, useApi } from "./api";
 import { FlowView } from "./FlowView";
+import { Implements } from "./Implementations";
 import { Message, when } from "./ui";
 
 /** The saved processes: each is drawn, with the saved text below. */
@@ -52,6 +53,7 @@ function Content({ path, name, refresh }: { path: string; name: string; refresh:
         </select>
         <span className="muted">{data.note}</span>
       </div>
+      <Implements kind="process" name={name} version={data.version} refresh={refresh} />
       <FlowView name={name} version={data.version} refresh={refresh} />
       <details>
         <summary>Saved BPMN text</summary>

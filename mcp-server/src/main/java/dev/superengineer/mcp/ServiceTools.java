@@ -104,8 +104,10 @@ class ServiceTools {
                     readOnlyHint = false, destructiveHint = true, idempotentHint = false, openWorldHint = false))
     String deploy(
             @McpToolParam(description = NAME) String name,
-            @McpToolParam(description = "What changed and why") String note) {
-        return api.post(Map.of("note", note), uri -> uri.path("/api/services/{name}/deploy").build(name));
+            @McpToolParam(description = "What changed and why") String note,
+            @McpToolParam(description = "Codes of all requirements this version implements, such as FR-07 or RULE-06; "
+                    + "give the full list every time, only for what the code really does") List<String> requirements) {
+        return api.post(Map.of("note", note, "requirements", requirements == null ? List.of() : requirements), uri -> uri.path("/api/services/{name}/deploy").build(name));
     }
 
     @McpTool(name = "service_remove",

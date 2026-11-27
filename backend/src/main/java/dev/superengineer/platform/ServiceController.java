@@ -38,7 +38,7 @@ class ServiceController {
 
     record ServiceFile(String path, String content, String reason) {}
 
-    record Deployment(String note) {}
+    record Deployment(String note, List<String> requirements) {}
 
     record Removal(String reason) {}
 
@@ -57,8 +57,11 @@ class ServiceController {
     private final ObjectMapper json;
     private final ChangeLog changes;
 
+    private final Implementations implementations;
+
     ServiceController(JdbcTemplate jdbc, PlatformTransactionManager transactions, ServiceHost host,
-            ServiceCompiler compiler, ObjectMapper json, ChangeLog changes) {
+            ServiceCompiler compiler, ObjectMapper json, ChangeLog changes, Implementations implementations) {
+        this.implementations = implementations;
         this.changes = changes;
         this.jdbc = jdbc;
         this.transaction = new TransactionTemplate(transactions);
@@ -191,6 +194,14 @@ class ServiceController {
         Map<String, String> files = draft(name);
         int version = jdbc.queryForObject(
                 "select coalesce(max(version), 0) + 1 from adm_service_version where service = ?", Integer.class, name);
+        if (request.requirements() == null || request.requirements().isEmpty()) {
+            List<String> before = implementations.codes("service", name, version - 1);
+            if (!before.isEmpty()) {
+                throw bad("requirements is required: all the codes this version implements. Version " + (version - 1)
+                        + " had " + String.join(", ", before));
+            }
+        }
+        var targets = implementations.targets(request.requirements());
         ServiceHost.Running next;
         try {
             next = host.start(name, version, files);
@@ -215,6 +226,7 @@ class ServiceController {
                 jdbc.update("insert into adm_service_version (service, version, files, note) values (?, ?, ?::jsonb, ?)",
                         name, version, write(files), request.note());
                 jdbc.update("update adm_service set live_version = ? where name = ?", version, name);
+                implementations.record(targets, "service", name, version, request.note());
             });
             saved = true;
         } finally {

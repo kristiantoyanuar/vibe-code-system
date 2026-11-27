@@ -10,6 +10,8 @@ import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -25,7 +27,7 @@ class DatabaseController {
 
     record Script(String sql) {}
 
-    record NewMigration(String name, String sql, String note) {}
+    record NewMigration(String name, String sql, String note, List<String> requirements) {}
 
     private static final Pattern NAME = Pattern.compile("[a-z][a-z0-9_-]{1,59}");
     private static final int MAX_SQL = 200_000;
@@ -33,7 +35,15 @@ class DatabaseController {
     private final JdbcTemplate jdbc;
     private final Migrations migrations;
 
-    DatabaseController(JdbcTemplate jdbc, Migrations migrations) {
+    private final Implementations implementations;
+    private final ChangeLog changes;
+    private final TransactionTemplate transaction;
+
+    DatabaseController(JdbcTemplate jdbc, Migrations migrations, Implementations implementations, ChangeLog changes,
+            PlatformTransactionManager transactions) {
+        this.implementations = implementations;
+        this.changes = changes;
+        this.transaction = new TransactionTemplate(transactions);
         this.jdbc = jdbc;
         this.migrations = migrations;
     }
@@ -86,11 +96,20 @@ class DatabaseController {
         if (request.note() == null || request.note().isBlank()) {
             throw bad("note is required: say what changes and why");
         }
+        // Checked before the migration, which cannot be undone.
+        var targets = implementations.targets(request.requirements());
+        Map<String, Object> applied;
         try {
-            return migrations.apply(request.name(), sql, request.note());
+            applied = migrations.apply(request.name(), sql, request.note());
         } catch (Migrations.Refused refused) {
             throw bad("nothing was changed: " + refused.getMessage());
         }
+        // The SQL ran on its own login, so the links are written after it, in a transaction of their own.
+        transaction.executeWithoutResult(status -> {
+            changes.reason(request.note());
+            implementations.record(targets, "migration", request.name(), (Integer) applied.get("number"), request.note());
+        });
+        return applied;
     }
 
     private static String script(String sql) {

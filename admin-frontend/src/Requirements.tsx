@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { type Item, type Link, type Release, useApi } from "./api";
+import { type Item, type Link, type Release, useApi, type ProgressRow } from "./api";
 import { Detail } from "./Detail";
+import { Progress } from "./Implementations";
 import { ModuleSelect, useModules } from "./modules";
 import { type Arrange, buildTree, byCode, countUnder, indexLinks, type Node, pathTo, planWarnings, PLANNED, PRIORITIES, prune } from "./tree";
 import { Message, Status, TYPES } from "./ui";
@@ -9,6 +10,9 @@ const LEVELS = ["Modules", "Business", "Functions", "Everything"];
 const FILTERS = ["module", "type", "status", "needsReview", "priority", "release", "text"];
 
 type Props = { selected?: string; params: URLSearchParams; refresh: number };
+
+/** The types whose progress is worth showing. */
+const BUILT = ["functional_requirement", "business_rule", "non_functional"];
 
 /** The view (arrangement, sorting, level and filters) is kept in the address, after "?". */
 export function Requirements({ selected, params, refresh }: Props) {
@@ -29,6 +33,7 @@ export function Requirements({ selected, params, refresh }: Props) {
 
   // Nodes that were opened or closed by hand, against what the level says.
   const [toggled, setToggled] = useState(new Set<string>());
+  const built = useApi<ProgressRow[]>("/api/implementations", refresh);
 
   const set = (changes: Record<string, string>) => {
     const next = new URLSearchParams(params);
@@ -41,12 +46,14 @@ export function Requirements({ selected, params, refresh }: Props) {
   const items = new Map((everything.data ?? []).map((item) => [item.code, item]));
   const index = indexLinks(links.data ?? []);
   const releaseList = releases.data ?? [];
+  const progress = new Map((built.data ?? []).map((row) => [row.code, row.progress]));
 
   const value: Record<string, (item: Item) => string | number> = {
     code: (item) => item.code,
     priority: (item) => (item.priority ? PRIORITIES.indexOf(item.priority) : 9),
     release: (item) => (item.release ? releaseList.findIndex((r) => r.code === item.release) : 999),
     status: (item) => item.status,
+    built: (item) => progress.get(item.code) ?? "",
     needs: (item) => index.targets(item.code, "depends_on").length,
     questions: (item) => openQuestions(item.code),
     tests: (item) => index.sources(item.code, "verifies").length,
@@ -96,7 +103,7 @@ export function Requirements({ selected, params, refresh }: Props) {
   }, [selected, ready, toggled]);
 
   const columns = [
-    ["code", "Requirement"], ["priority", "Priority"], ["release", "Release"], ["status", "Status"],
+    ["code", "Requirement"], ["priority", "Priority"], ["release", "Release"], ["status", "Status"], ["built", "Built"],
     ["needs", "Needs"], ["questions", "Open Q"], ["tests", "Tests"], ["roles", "Roles"],
   ];
 
@@ -148,6 +155,7 @@ export function Requirements({ selected, params, refresh }: Props) {
             <Status value={item.status} />
             {item.needs_review && <span title={item.review_reason}> ⚠</span>}
           </td>
+          <td>{BUILT.includes(item.type) && progress.has(item.code) && <Progress value={progress.get(item.code)!} />}</td>
           <td>
             {needs.slice(0, 3).join(", ")}{needs.length > 3 && ` +${needs.length - 3}`}
             {warnings.length > 0 && <span className="flag" title={warnings.join("; ")}> ⚠</span>}

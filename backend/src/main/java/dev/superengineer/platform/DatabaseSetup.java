@@ -69,6 +69,9 @@ class DatabaseSetup implements ApplicationListener<ApplicationEnvironmentPrepare
                         if to_regclass('public.adm_migration') is not null then
                             revoke insert, update, delete on public.adm_migration from app_runtime;
                         end if;
+                        if to_regclass('public.adm_implementation') is not null then
+                            revoke delete on public.adm_implementation, public.adm_completion from app_runtime;
+                        end if;
                         if to_regclass('public.adm_service_version') is not null then
                             revoke update, delete on public.adm_service_version from app_runtime;
                         end if;

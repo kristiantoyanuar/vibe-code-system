@@ -1,0 +1,39 @@
+# Which requirements are implemented by what
+
+27 November 2026. Requirement plan step 3.
+
+A **link** says that one version of an artifact (a migration, a process or a service) implements a requirement as it
+read at that time. It records what the builder says; **it does not prove the code works.**
+
+## Linking
+
+| How | When |
+| --- | --- |
+| `migration_apply`, `process_save`, `service_deploy` take `requirements` | Always required, at least one. A service gives the full list at every deploy |
+| `implementation_link` | For things built before, or to remove a wrong link |
+
+Unknown, dropped and role codes are refused and nothing is published. A migration's links are written right after it
+(its SQL runs on another login); the codes are checked before it runs.
+
+## Progress
+
+| Progress | Meaning |
+| --- | --- |
+| not started | Nothing in use is linked |
+| in progress | Something in use is linked |
+| complete | The user agreed it is finished (`implementation_complete`) |
+| outdated | The requirement's title or description changed after it was linked or completed |
+
+"In use" means: any migration, the newest process version, the running service version. Complete needs at least one
+link in use to the requirement as it reads now.
+
+## Where
+
+`adm_implementation`, `adm_completion` and the views `adm_implementation_current`, `adm_progress` (`V11`). Rows are
+only added or marked removed, and appear in the requirement's change record. Read with `implementation_list`. The
+admin app shows a **Built** column and **Implemented by** on requirements, and the codes on services, processes and
+the Data model tab's **Migrations** view.
+
+## Not built
+
+Tests as evidence (acceptance criteria are not run), and links for pages, which do not exist yet.

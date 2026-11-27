@@ -51,8 +51,9 @@ class ProcessTools {
     String save(
             @McpToolParam(description = NAME) String name,
             @McpToolParam(description = "The complete document") String content,
-            @McpToolParam(description = "What changed and why") String note) {
-        return documents.save(TYPE, name, content, note);
+            @McpToolParam(description = "What changed and why") String note,
+            @McpToolParam(description = "Codes of the requirements this implements, such as FR-07 or RULE-06; at least one") java.util.List<String> requirements) {
+        return documents.save(TYPE, name, content, note, requirements);
     }
 
     @McpTool(name = "process_versions", description = "List the versions of a process with their notes.",

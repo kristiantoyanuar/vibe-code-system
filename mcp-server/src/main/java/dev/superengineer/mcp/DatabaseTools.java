@@ -57,11 +57,13 @@ class DatabaseTools {
     String apply(
             @McpToolParam(description = "Short unique name, for example 'journal_tables'") String name,
             @McpToolParam(description = SQL) String sql,
-            @McpToolParam(description = "What changes and why") String note) {
+            @McpToolParam(description = "What changes and why") String note,
+            @McpToolParam(description = "Codes of the requirements this implements, such as FR-07 or RULE-06; at least one") java.util.List<String> requirements) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("name", name);
         body.put("sql", sql);
         body.put("note", note);
+        body.put("requirements", requirements);
         return api.post(body, uri -> uri.path("/api/db/migrations").build());
     }
 }

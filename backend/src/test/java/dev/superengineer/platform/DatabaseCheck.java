@@ -31,6 +31,7 @@ final class DatabaseCheck {
         app = new SpringApplication(PlatformApplication.class)
                 .run("--server.port=0", "--spring.datasource.url=" + args[1]);
         jdbc = app.getBean(JdbcTemplate.class);
+        TestRequirement.create(app);
         base = "http://127.0.0.1:" + app.getEnvironment().getProperty("local.server.port") + "/api/db";
         if (args[0].equals("first")) {
             first();
@@ -254,7 +255,7 @@ final class DatabaseCheck {
     }
 
     private static HttpResponse<String> apply(String name, String sql) throws Exception {
-        return post("/migrations", Map.of("name", name, "sql", sql, "note", "test"));
+        return post("/migrations", Map.of("name", name, "sql", sql, "note", "test", "requirements", List.of("FR-01")));
     }
 
     private static void check(boolean ok, String message) {

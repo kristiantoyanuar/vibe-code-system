@@ -122,3 +122,26 @@ export type ServiceDetail = {
   /** File name to content, of the draft or of one version. */
   files: Record<string, string>;
 };
+
+export type Migration = { number: number; name: string; note: string; applied_at: string };
+/** A link from a requirement to a version of what implements it. */
+export type ImplementationLink = {
+  code: string;
+  title: string;
+  kind: "migration" | "process" | "service";
+  name: string;
+  version: number;
+  note: string;
+  created_at: string;
+  /** What it names is still in use. */
+  current: boolean;
+  /** The requirement changed after it was linked. */
+  outdated: boolean;
+};
+export type RequirementProgress = {
+  code: string;
+  progress: string;
+  completion: { note: string; created_at: string } | null;
+  links: ImplementationLink[];
+};
+export type ProgressRow = { code: string; progress: string; links: number };

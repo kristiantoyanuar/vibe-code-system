@@ -28,6 +28,8 @@ and the data model, so check recent changes before restarting the box.
   `docs/db-migration-design.md`). Never run that SQL on the application's own or the superuser connection.
 - Application Java code is in **services**, written through the `service_*` MCP tools, stored in the database and
   swapped without restart (`docs/services.md`). Not in `backend/`. Service code has all rights: review before deploy.
+- Publishing (`migration_apply`, `process_save`, `service_deploy`) must name requirement codes; see
+  `docs/implementations.md`.
 - Platform tables: Flyway files in `backend/src/main/resources/platform-migrations/`. Add new ones, never edit
   applied ones. The user's real requirements are in the database: back up before upgrading.
 - Requirements are grouped in modules (two levels; roles have none). Tables and processes are not grouped yet.

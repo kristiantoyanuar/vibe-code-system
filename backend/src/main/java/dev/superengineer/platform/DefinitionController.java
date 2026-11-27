@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/definitions")
 class DefinitionController {
 
-    record NewDefinition(String content, String note) {}
+    record NewDefinition(String content, String note, List<String> requirements) {}
 
     private static final Pattern NAME = Pattern.compile("[a-z][a-z0-9-]{1,49}");
     private static final int MAX_CONTENT = 500_000;
@@ -37,7 +37,13 @@ class DefinitionController {
 
     private final ProcessRegistry processes;
 
-    DefinitionController(JdbcTemplate jdbc, ProcessRegistry processes) {
+    private final Implementations implementations;
+    private final ChangeLog changes;
+
+    DefinitionController(JdbcTemplate jdbc, ProcessRegistry processes, Implementations implementations,
+            ChangeLog changes) {
+        this.implementations = implementations;
+        this.changes = changes;
         this.jdbc = jdbc;
         this.processes = processes;
     }
@@ -67,6 +73,8 @@ class DefinitionController {
         if ((request.note() == null || request.note().isBlank())) {
             throw bad("note is required: say what changed and why");
         }
+        var targets = implementations.targets(request.requirements());
+        changes.reason(request.note());
         // So two saves cannot take the same version number.
         jdbc.execute("lock table adm_definition in exclusive mode");
         Integer version = jdbc.queryForObject(
@@ -80,6 +88,7 @@ class DefinitionController {
         }
         jdbc.update("insert into adm_definition (type, name, version, content, note) values (?, ?, ?, ?, ?)",
                 type, name, version, content, request.note());
+        implementations.record(targets, "process", name, version, request.note());
         // Not before: if the save rolls back, nothing may run on this version.
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override

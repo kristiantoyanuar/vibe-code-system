@@ -46,6 +46,7 @@ final class RegistryCheck {
             good = new String(in.readAllBytes());
         }
         start(args[1]);
+        TestRequirement.create(app);
         if (args[0].equals("first")) {
             first();
         } else {
@@ -100,7 +101,7 @@ final class RegistryCheck {
         // A save that rolls back is never loaded.
         DefinitionController definitions = app.getBean(DefinitionController.class);
         transaction.executeWithoutResult(status -> {
-            definitions.save("bpmn", NAME, new DefinitionController.NewDefinition(good, "rolled back"));
+            definitions.save("bpmn", NAME, new DefinitionController.NewDefinition(good, "rolled back", List.of("FR-01")));
             check(versions().equals("[1, 2, 3]"), "not loaded before the commit: " + versions());
             status.setRollbackOnly();
         });
@@ -226,7 +227,7 @@ final class RegistryCheck {
         String escaped = bpmn.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n");
         return http.send(HttpRequest.newBuilder(uri("/api/definitions/bpmn/" + NAME))
                 .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString("{\"content\":\"" + escaped + "\",\"note\":\"check\"}")).build(),
+                .POST(HttpRequest.BodyPublishers.ofString("{\"content\":\"" + escaped + "\",\"note\":\"check\",\"requirements\":[\"FR-01\"]}")).build(),
                 HttpResponse.BodyHandlers.ofString());
     }
 

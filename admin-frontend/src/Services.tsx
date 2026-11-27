@@ -1,5 +1,6 @@
 import { type Service, type ServiceDetail, useApi } from "./api";
 import { Code } from "./Code";
+import { Implements } from "./Implementations";
 import { Markdown } from "./Markdown";
 import { Message, when } from "./ui";
 
@@ -68,6 +69,8 @@ function Detail({ service, show, file, refresh }: DetailProps) {
           </select>
         </label>
       </div>
+
+      {shown !== "draft" && <Implements kind="service" name={name} version={Number(shown)} refresh={refresh} />}
 
       <h3>Documentation</h3>
       {readme ? <Markdown text={readme} /> : <p className="muted">No README.md in this {shown === "draft" ? "draft" : "version"}.</p>}
