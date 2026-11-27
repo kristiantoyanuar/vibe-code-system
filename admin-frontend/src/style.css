@@ -79,8 +79,24 @@ ul.objects { list-style: none; padding: 0; }
 .readme code, ul.api code { font-size: 0.92em; background: var(--line); border-radius: 3px; padding: 0 0.2rem; }
 .readme pre code { background: none; padding: 0; }
 summary { cursor: pointer; margin-bottom: 0.3rem; }
+.split.documents.with-code { grid-template-columns: minmax(0, 1fr) minmax(0, 2.5fr) minmax(0, 4fr); }
+.filters h2 { margin: 0; }
+.filters .close { margin-left: auto; }
+/* The panels reach the bottom of the window. In the code panel only the code scrolls, so that the file's name and
+   both scrollbars stay in view. */
+.split.documents.services .pane { box-sizing: border-box; height: calc(100vh - 6.5rem); max-height: none; }
+.split.documents.services .code-pane { display: flex; flex-direction: column; overflow: hidden; }
+.code { flex: 1; min-height: 0; overflow: auto; display: flex; align-items: flex-start; font-size: 12.5px; line-height: 1.5; }
+.code pre { margin: 0; white-space: pre; overflow-wrap: normal; }
+.code .numbers { position: sticky; left: 0; background: Canvas; padding-right: 0.9rem; text-align: right; color: GrayText; user-select: none; }
+.code .comment { color: light-dark(#6a737d, #8b949e); font-style: italic; }
+.code .string { color: light-dark(#0a6b2d, #8ddb8c); }
+.code .keyword { color: light-dark(#a626a4, #d89bf0); }
+.code .annotation { color: light-dark(#8a5a00, #e2b86b); }
+.code .number { color: light-dark(#0550ae, #79c0ff); }
+.code .type { color: light-dark(#00707a, #76d4dc); }
 ul.objects li { margin-bottom: 0.25rem; }
 @media (max-width: 800px) {
-  .split, .split.documents { grid-template-columns: minmax(0, 1fr); }
+  .split, .split.documents, .split.documents.with-code { grid-template-columns: minmax(0, 1fr); }
   .detail { border-left: 0; padding-left: 0; }
 }

@@ -1,6 +1,15 @@
 import { type Service, type ServiceDetail, useApi } from "./api";
+import { Code } from "./Code";
 import { Markdown } from "./Markdown";
 import { Message, when } from "./ui";
+
+/** The address of a service's page: which version is shown, and which file is open beside it. */
+const link = (name: string, show: string | null, file: string | null) => {
+  const query = new URLSearchParams();
+  if (show) query.set("show", show);
+  if (file) query.set("file", file);
+  return `#services/${name}${query.size ? `?${query}` : ""}`;
+};
 
 /** The services: what each is for, what it offers and its code, for the running version or the draft. */
 export function Services({ selected, params, refresh }: { selected?: string; params: URLSearchParams; refresh: number }) {
@@ -8,9 +17,10 @@ export function Services({ selected, params, refresh }: { selected?: string; par
   if (!data) return <Message error={error} />;
   if (!data.length) return <Message empty="No services yet. They appear here once service_create has been used." />;
   const service = data.find((s) => s.name === selected) ?? data[0];
+  const file = params.get("file");
 
   return (
-    <div className="split documents">
+    <div className={`split documents services${file ? " with-code" : ""}`}>
       <div className="pane">
         <ul className="objects">
           {data.map((s) => (
@@ -22,31 +32,33 @@ export function Services({ selected, params, refresh }: { selected?: string; par
           ))}
         </ul>
       </div>
-      <div className="pane detail">
-        <Detail key={service.name} service={service} show={params.get("show")} refresh={refresh} />
-      </div>
+      <Detail key={service.name} service={service} show={params.get("show")} file={file} refresh={refresh} />
     </div>
   );
 }
 
-function Detail({ service, show, refresh }: { service: Service; show: string | null; refresh: number }) {
+type DetailProps = { service: Service; show: string | null; file: string | null; refresh: number };
+
+/** The service's page and, when a file is chosen, its code in a panel of its own. */
+function Detail({ service, show, file, refresh }: DetailProps) {
   const { name, liveVersion } = service;
   // Without a choice: what runs, or the draft if nothing does.
   const shown = show ?? (liveVersion ? String(liveVersion) : "draft");
   const path = `/api/services/${encodeURIComponent(name)}`;
   const { data, error } = useApi<ServiceDetail>(shown === "draft" ? path : `${path}?version=${Number(shown)}`, refresh);
-  if (!data) return <Message error={error} />;
+  if (!data) return <div className="pane detail"><Message error={error} /></div>;
 
   const { "README.md": readme, ...java } = data.files;
 
   return (
     <>
+    <div className="pane detail">
       <h2>{name} <span className="muted">{liveVersion ? `version ${liveVersion} is running` : "not running"}</span></h2>
       {data.problem && <p className="error">Could not be started: {data.problem}</p>}
       <div className="filters">
         <label>
           Show{" "}
-          <select value={shown} onChange={(e) => (location.hash = `services/${name}?show=${e.target.value}`)}>
+          <select value={shown} onChange={(e) => (location.hash = link(name, e.target.value, file))}>
             <option value="draft">Draft{service.draftDiffers ? " (not deployed)" : ""}</option>
             {[...data.versions].reverse().map((v) => (
               <option key={v.version} value={v.version}>
@@ -75,12 +87,13 @@ function Detail({ service, show, refresh }: { service: Service; show: string | n
       )}
 
       <h3>Code ({Object.keys(java).length} files)</h3>
-      {Object.entries(java).map(([file, content]) => (
-        <details key={`${shown}/${file}`}>
-          <summary>{file}</summary>
-          <pre>{content}</pre>
-        </details>
-      ))}
+      <ul className="objects">
+        {Object.keys(java).map((path) => (
+          <li key={path}>
+            <a href={link(name, show, path)} className={path === file ? "selected" : ""}>{path}</a>
+          </li>
+        ))}
+      </ul>
 
       <h3>Versions ({data.versions.length})</h3>
       {data.versions.length ? (
@@ -99,6 +112,20 @@ function Detail({ service, show, refresh }: { service: Service; show: string | n
       ) : (
         <p className="muted">Never deployed.</p>
       )}
+    </div>
+    {file && (
+      <div className="pane detail code-pane">
+        <div className="filters">
+          <h2>{file}</h2>
+          <a href={link(name, show, null)} className="close">Close</a>
+        </div>
+        {java[file] !== undefined ? (
+          <Code key={`${shown}/${file}`} code={java[file]} />
+        ) : (
+          <p className="muted">There is no {file} in this {shown === "draft" ? "draft" : "version"}.</p>
+        )}
+      </div>
+    )}
     </>
   );
 }
