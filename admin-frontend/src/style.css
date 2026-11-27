@@ -75,3 +75,5 @@ details table { margin: 0.3rem 0 0.8rem; }
   .split, .split.documents { grid-template-columns: minmax(0, 1fr); }
   .detail { border-left: 0; padding-left: 0; }
 }
+details.document { margin-top: 1.5rem; }
+details.document > summary { font-weight: 600; margin-bottom: 0.75rem; cursor: pointer; }

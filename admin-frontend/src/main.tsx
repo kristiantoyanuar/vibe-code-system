@@ -2,12 +2,12 @@ import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Changes } from "./Changes";
 import { Documents } from "./Documents";
-import { Erd } from "./Erd";
+import { DataModel } from "./DataModel";
 import { Permissions } from "./Permissions";
 import { Requirements } from "./Requirements";
 import "./style.css";
 
-const TABS = { requirements: "Requirements", permissions: "Permissions", datamodel: "Data model", erd: "ERD", processes: "Processes", changes: "Changes" };
+const TABS = { requirements: "Requirements", permissions: "Permissions", datamodel: "Data model", processes: "Processes", changes: "Changes" };
 
 /** The address after # is "tab" or "tab/selection", optionally followed by "?" and view settings. */
 const route = () => {
@@ -41,8 +41,7 @@ function App() {
       </header>
       {current === "requirements" && <Requirements selected={selected} params={params} refresh={refresh} />}
       {current === "permissions" && <Permissions refresh={refresh} />}
-      {current === "datamodel" && <Documents type="data_model" selected={selected} refresh={refresh} />}
-      {current === "erd" && <Erd refresh={refresh} />}
+      {current === "datamodel" && <DataModel selected={selected} refresh={refresh} />}
       {current === "processes" && <Documents type="bpmn" selected={selected} refresh={refresh} />}
       {current === "changes" && <Changes params={params} refresh={refresh} />}
     </main>

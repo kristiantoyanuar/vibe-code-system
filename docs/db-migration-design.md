@@ -93,7 +93,8 @@ All four steps were built together at the user's request.
 - `dataLoss` does not see values overwritten by an `update`.
 - Statement limit 30 seconds, lock wait 5 seconds.
 - Restoring a database dump into a **new** box: start the box once first, so the logins exist.
-- The admin app has an **ERD** tab drawn from the real tables (`Erd.tsx`, layout in `erd.ts`), with the
+- The admin app's **Data model** tab shows an ERD drawn from the real tables, with the saved document folded below
+  (`DataModel.tsx`, `Erd.tsx`, layout in `erd.ts`), with the
   relationships in words and each table's constraints, indexes and triggers. It does not read the data model text
   and does not list migrations.
 

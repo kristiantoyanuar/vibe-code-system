@@ -1,7 +1,6 @@
 import { useState } from "react";
-import { type Relation, type Schema, type Table, useApi } from "./api";
+import { type Relation, type Schema, type Table } from "./api";
 import { HEAD, type Line, type Placed, ROW, draw, type } from "./erd";
-import { Message } from "./ui";
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -106,31 +105,26 @@ function Rules({ table }: { table: Table }) {
   );
 }
 
-export function Erd({ refresh }: { refresh: number }) {
+export function Erd({ schema }: { schema: Schema }) {
   const [picked, setPicked] = useState<string | null>(null);
-  const { data, error } = useApi<Schema>("/api/db/schema", refresh);
-  if (!data) return <Message error={error} />;
-  if (!data.tables.length) {
-    return <Message empty="The application has no tables yet. They appear here once a migration has been applied." />;
-  }
 
   return (
     <>
       <p className="muted">
-        Drawn from the tables that really exist, not from the data model text. A three-pronged end means many, a bar
+        Drawn from the tables that really exist, not from the document below. A three-pronged end means many, a bar
         means one, a circle means it may be empty. Bold columns are required. Point at a table to see its lines.
       </p>
-      <Diagram schema={data} picked={picked} pick={setPicked} />
-      <h3>Relationships ({data.relations.length})</h3>
-      {data.relations.length ? (
+      <Diagram schema={schema} picked={picked} pick={setPicked} />
+      <h3>Relationships ({schema.relations.length})</h3>
+      {schema.relations.length ? (
         <ul>
-          {data.relations.map((r) => <li key={`${r.from}.${r.name}`}>{sentence(r)}</li>)}
+          {schema.relations.map((r) => <li key={`${r.from}.${r.name}`}>{sentence(r)}</li>)}
         </ul>
       ) : (
         <p className="muted">No foreign keys: no table points at another.</p>
       )}
-      <h3>Tables ({data.tables.length})</h3>
-      {data.tables.map((table) => <Rules key={table.name} table={table} />)}
+      <h3>Tables ({schema.tables.length})</h3>
+      {schema.tables.map((table) => <Rules key={table.name} table={table} />)}
     </>
   );
 }
