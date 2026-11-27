@@ -1,0 +1,38 @@
+code,name,type,parent
+1000,Assets,asset,
+1100,Cash and bank,asset,1000
+1110,Petty cash,asset,1100
+1120,Bank operating account,asset,1100
+1200,Trade receivables,asset,1000
+1300,Prepayments and prepaid taxes,asset,1000
+1310,Prepaid expenses,asset,1300
+1320,Input VAT (PPN masukan),asset,1300
+1330,Prepaid income tax,asset,1300
+1400,Inventory,asset,1000
+1500,Fixed assets,asset,1000
+1510,Equipment and vehicles,asset,1500
+1590,Accumulated depreciation,asset,1500
+2000,Liabilities,liability,
+2100,Trade payables,liability,2000
+2200,Taxes payable,liability,2000
+2210,Output VAT (PPN keluaran),liability,2200
+2220,Income tax payable (PPh),liability,2200
+2300,Accrued expenses,liability,2000
+2400,Bank loans,liability,2000
+3000,Equity,equity,
+3100,Share capital,equity,3000
+3200,Retained earnings,equity,3000
+4000,Income,income,
+4100,Sales,income,4000
+4200,Sales returns and discounts,income,4000
+4900,Other income,income,4000
+5000,Expenses,expense,
+5100,Cost of goods sold,expense,5000
+5200,Salaries and benefits,expense,5000
+5300,Rent and utilities,expense,5000
+5400,Freight and delivery,expense,5000
+5500,Marketing,expense,5000
+5600,Office and administration,expense,5000
+5700,Depreciation,expense,5000
+5800,Bank charges and interest,expense,5000
+5900,Other expenses,expense,5000
