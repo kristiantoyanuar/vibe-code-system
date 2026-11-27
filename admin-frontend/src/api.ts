@@ -98,4 +98,6 @@ export type Relation = {
   optional: boolean;
   single: boolean;
 };
-export type Schema = { tables: Table[]; relations: Relation[] };
+/** A view, function, sequence or type. */
+export type Other = Named & { kind: string };
+export type Schema = { tables: Table[]; relations: Relation[]; others: Other[] };

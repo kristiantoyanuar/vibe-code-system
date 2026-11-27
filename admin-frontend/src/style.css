@@ -71,6 +71,9 @@ ol.routes li { margin-bottom: 0.5rem; }
 .erd .relation.on polyline, .erd .relation.on path, .erd .relation.on circle { stroke: #2f6fd6; stroke-width: 2.2; opacity: 1; }
 .erd .relation.off { opacity: 0.2; }
 details table { margin: 0.3rem 0 0.8rem; }
+nav.views { border-bottom: 1px solid var(--line); padding-bottom: 0.5rem; margin-bottom: 0.75rem; }
+ul.objects { list-style: none; padding: 0; }
+ul.objects li { margin-bottom: 0.25rem; }
 @media (max-width: 800px) {
   .split, .split.documents { grid-template-columns: minmax(0, 1fr); }
   .detail { border-left: 0; padding-left: 0; }

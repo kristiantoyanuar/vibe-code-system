@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { type Relation, type Schema, type Table } from "./api";
+import { type Relation, type Schema } from "./api";
 import { HEAD, type Line, type Placed, ROW, draw, type } from "./erd";
 
-const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 const inRelation = (relation: Relation, table: string) => relation.from === table || relation.to === table;
 
@@ -77,32 +77,10 @@ function Diagram({ schema, picked, pick }: { schema: Schema; picked: string | nu
   );
 }
 
-function sentence(r: Relation) {
+export function sentence(r: Relation) {
   const each = `each ${r.from} row ${r.optional ? "may point" : "points"} to one ${r.to} row`;
   const shared = r.single ? "no two to the same one" : "many can point to the same one";
   return `${r.from}.${r.fromColumns.join(", ")} → ${r.to}: ${each}; ${shared}`;
-}
-
-/** Everything the database enforces on one table, as PostgreSQL writes it. */
-function Rules({ table }: { table: Table }) {
-  const parts = [...table.constraints, ...table.indexes, ...table.triggers];
-  return (
-    <details>
-      <summary>
-        {table.name} <span className="muted">{count(table.columns.length, "column")}, {count(parts.length, "rule or index", "rules and indexes")}</span>
-      </summary>
-      <table className="matrix">
-        <tbody>
-          {[...table.columns, ...parts].map((part, i) => (
-            <tr key={i}>
-              <td>{i < table.columns.length ? part.name : <span className="muted">{part.name}</span>}</td>
-              <td>{part.definition}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </details>
-  );
 }
 
 export function Erd({ schema }: { schema: Schema }) {
@@ -123,8 +101,6 @@ export function Erd({ schema }: { schema: Schema }) {
       ) : (
         <p className="muted">No foreign keys: no table points at another.</p>
       )}
-      <h3>Tables ({schema.tables.length})</h3>
-      {schema.tables.map((table) => <Rules key={table.name} table={table} />)}
     </>
   );
 }

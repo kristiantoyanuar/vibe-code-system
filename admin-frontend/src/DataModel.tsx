@@ -1,13 +1,31 @@
 import { type Schema, useApi } from "./api";
 import { Erd } from "./Erd";
+import { Tables } from "./Tables";
 import { Message } from "./ui";
 
-/** The data model is the application's real tables, drawn. */
-export function DataModel({ refresh }: { refresh: number }) {
+const VIEWS = { diagram: "Diagram", tables: "Tables" };
+
+/** The data model is the application's real tables: drawn, or listed one by one. */
+export function DataModel({ selected, params, refresh }: { selected?: string; params: URLSearchParams; refresh: number }) {
   const { data, error } = useApi<Schema>("/api/db/schema", refresh);
-  if (!data) return <Message error={error} />;
-  if (!data.tables.length) {
-    return <Message empty="No tables yet. The diagram appears here once a migration has been applied." />;
-  }
-  return <Erd schema={data} />;
+  const view = selected === "tables" ? "tables" : "diagram";
+
+  return (
+    <>
+      <nav className="views">
+        {Object.entries(VIEWS).map(([key, label]) => (
+          <a key={key} href={`#datamodel/${key}`} className={key === view ? "selected" : ""}>{label}</a>
+        ))}
+      </nav>
+      {!data ? (
+        <Message error={error} />
+      ) : !data.tables.length && !data.others.length ? (
+        <Message empty="No tables yet. They appear here once a migration has been applied." />
+      ) : view === "tables" ? (
+        <Tables schema={data} selected={params.get("name")} />
+      ) : (
+        <Erd schema={data} />
+      )}
+    </>
+  );
 }
