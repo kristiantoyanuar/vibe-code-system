@@ -1,0 +1,16 @@
+name: super-engineer
+services:
+  box:
+    build:
+      context: .
+      dockerfile: box/Dockerfile
+    image: super-engineer-box:0.1.0
+    ports:
+      - "127.0.0.1:8400:80"
+    volumes:
+      - data:/var/lib/postgresql/data
+    mem_limit: 1536m
+    stop_grace_period: 30s
+    restart: "on-failure:3"
+volumes:
+  data:

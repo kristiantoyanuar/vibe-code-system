@@ -1,0 +1,34 @@
+package dev.superengineer.platform;
+
+import java.util.Map;
+import org.kie.kogito.Application;
+import org.kie.kogito.process.Processes;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+class HealthController {
+
+    private final Application engine;
+    private final ObjectProvider<Processes> processes;
+    private final JdbcTemplate jdbc;
+
+    HealthController(Application engine, ObjectProvider<Processes> processes, JdbcTemplate jdbc) {
+        this.engine = engine;
+        this.processes = processes;
+        this.jdbc = jdbc;
+    }
+
+    @GetMapping("/api/health")
+    Map<String, Object> health() {
+        // Absent until at least one BPMN file is compiled in.
+        Processes definitions = processes.getIfAvailable();
+        return Map.of(
+                "engine", engine == null ? "DOWN" : "UP",
+                "processDefinitions", definitions == null ? 0 : definitions.processIds().size(),
+                "database", jdbc.queryForObject("select current_setting('server_version')", String.class),
+                "java", Runtime.version().feature());
+    }
+}

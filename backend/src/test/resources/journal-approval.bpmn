@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:drools="http://www.jboss.org/drools" id="journal" targetNamespace="http://www.jboss.org/drools">
+  <process id="journal-approval">
+    <documentation>FR-07, FR-08, FR-09. Rejection returns the journal to draft (Q-11).</documentation>
+    <startEvent id="submitted"/>
+    <userTask id="first-approval" name="First approval"/>
+    <exclusiveGateway id="first-rejected" default="first-approved"/>
+    <exclusiveGateway id="second-needed" default="no-second"/>
+    <userTask id="second-approval" name="Second approval"/>
+    <exclusiveGateway id="second-rejected" default="second-approved"/>
+    <exclusiveGateway id="to-post"/>
+    <exclusiveGateway id="to-return"/>
+    <task id="post" drools:taskName="PostJournal"/>
+    <task id="return" drools:taskName="ReturnToDraft"/>
+    <endEvent id="posted"/>
+    <endEvent id="returned"/>
+
+    <sequenceFlow id="f1" sourceRef="submitted" targetRef="first-approval"/>
+    <sequenceFlow id="f2" sourceRef="first-approval" targetRef="first-rejected"/>
+    <sequenceFlow id="rejected-1" sourceRef="first-rejected" targetRef="to-return">
+      <conditionExpression>decision = "rejected"</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="first-approved" sourceRef="first-rejected" targetRef="second-needed"/>
+    <sequenceFlow id="needs-second" sourceRef="second-needed" targetRef="second-approval">
+      <conditionExpression>secondNeeded = true</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="no-second" sourceRef="second-needed" targetRef="to-post"/>
+    <sequenceFlow id="f3" sourceRef="second-approval" targetRef="second-rejected"/>
+    <sequenceFlow id="rejected-2" sourceRef="second-rejected" targetRef="to-return">
+      <conditionExpression>decision = "rejected"</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="second-approved" sourceRef="second-rejected" targetRef="to-post"/>
+    <sequenceFlow id="f4" sourceRef="to-post" targetRef="post"/>
+    <sequenceFlow id="f5" sourceRef="to-return" targetRef="return"/>
+    <sequenceFlow id="f6" sourceRef="post" targetRef="posted"/>
+    <sequenceFlow id="f7" sourceRef="return" targetRef="returned"/>
+  </process>
+</definitions>

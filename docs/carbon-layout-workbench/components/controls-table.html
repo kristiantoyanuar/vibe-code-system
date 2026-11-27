@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Controls, buttons and table fit | Carbon Layout Workbench</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;600&display=swap">
+<link rel="stylesheet" href="../assets/css/workbench.css">
+<link rel="stylesheet" href="../assets/css/shell.css">
+</head>
+<body data-root="../" data-page="components/controls-table.html">
+<div class="sh-main">
+<main class="sh-content" id="main">
+
+<div class="sh-head">
+  <p class="sh-crumb"><span class="sec sh-tag">§4</span>Components</p>
+  <h1 id="page-title">Controls, buttons and table fit</h1>
+  <p class="sh-lead">Control heights come from fixed steps. Text inset, button width and the number of table rows that fit are calculated.</p>
+</div>
+
+<div class="bar" role="region" aria-label="Layout inputs"><div class="wrap">
+  <div class="ctl"><label for="V">Viewport width V <b id="Vo"></b></label><input id="V" type="range" min="320" max="1920" value="1440"></div>
+  <div class="ctl"><label>Presets</label><div class="presets" id="presets"></div></div>
+  <div class="ctl"><label for="Vh">Viewport height Vh <b id="Vho"></b></label><input id="Vh" type="range" min="480" max="1200" step="4" value="900"></div>
+  <div class="ctl"><label class="chk"><input type="checkbox" id="nav" checked>Simulate side nav 256</label><label class="chk"><input type="checkbox" id="gut" checked>Gutters (p = 16)</label></div>
+  <div class="status" id="status" style="flex-basis:100%"></div>
+</div></div>
+
+<section class="panel" id="p-comp" aria-labelledby="page-title">
+  <div class="cols">
+    <div>
+      <h3 style="margin-top:0">Text inside a control</h3>
+      <div class="inputs">
+        <div class="ctl"><label for="ch">Control height h</label><select id="ch"></select></div>
+        <div class="ctl"><label for="ct">Text style</label><select id="ct"></select></div>
+      </div>
+      <pre class="calc" id="ycalc"></pre>
+      <h3>Default text button</h3>
+      <div class="inputs">
+        <div class="ctl"><label for="btxt">Label</label><input id="btxt" type="text" value="Create order"></div>
+        <div class="ctl"><label class="chk" style="margin-top:16px"><input type="checkbox" id="meas" checked>Measure real text</label></div>
+      </div>
+      <pre class="calc" id="bwcalc"></pre>
+      <div class="btnbox" id="bdraw"></div>
+      <p class="note">Left padding 16, right padding 64. The hatched strip is the 64 on the right.</p>
+    </div>
+    <div>
+      <h3 style="margin-top:0">Rows that fit the viewport</h3>
+      <div class="inputs">
+        <div class="ctl"><label for="tH">Page title</label><input id="tH" type="number" min="0" value="0"></div>
+        <div class="ctl"><label for="tT">Toolbar</label><input id="tT" type="number" min="0" value="48"></div>
+        <div class="ctl"><label for="tC">Column header</label><input id="tC" type="number" min="0" value="40"></div>
+        <div class="ctl"><label for="tP">Pagination</label><input id="tP" type="number" min="0" value="48"></div>
+        <div class="ctl"><label for="tG">Vertical gaps</label><input id="tG" type="number" min="0" value="0"></div>
+        <div class="ctl"><label for="tR">Row height h</label><select id="tR"></select></div>
+        <div class="ctl"><label for="tN">Records n</label><input id="tN" type="number" min="0" value="30"></div>
+      </div>
+      <div class="budget" id="budget"></div>
+      <pre class="calc" id="tfcalc"></pre>
+      <p class="note">The 48 app header is a Carbon v10 figure. Toolbar and pagination heights are example inputs.</p>
+    </div>
+  </div>
+</section>
+
+<nav class="sh-pager" id="sh-pager" aria-label="Previous and next"></nav>
+
+<footer>Equations and rules are from the Carbon Layout Math Spec (Nov 27, 2026). The width cap, centering, full-viewport breakpoint rule, card-fitting rule and spacing round-up are that spec's own, not Carbon's. Content-driven sizing, weights and the form (spec §6–9) live in the <a href="../patterns/sales-order-form.html">Carbon Layout Math Lab</a>. Check component values against the Carbon version you install.</footer>
+
+</main>
+</div>
+<script src="../assets/js/shell.js"></script>
+<script src="../assets/js/workbench/common.js"></script>
+<script src="../assets/js/workbench/components.js"></script>
+</body>
+</html>

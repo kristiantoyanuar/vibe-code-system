@@ -1,0 +1,37 @@
+# Super Engineer MCP
+
+AI-native platform for creating, running and evolving business applications through natural language.
+MCP is the interface, BPMN is the behaviour backbone, React renders metadata-driven UI.
+
+Status (2026-11-26): one Docker box with Java 21, Spring Boot 3.5, jBPM 10.2.0, PostgreSQL 17, nginx and an
+empty React app, plus a separate MCP server. The box holds one application. Tools cover health, versioned requirement items
+and links (`req_*` tables), and data model / BPMN documents (stored only, nothing runs). Tool names are area first, then action
+(`requirement_list`, `process_save`). The main app owns the
+data; MCP tools only call its API. Every requirement, link and module change is recorded by database triggers
+(`req_change*`, read with `change_list`; no author, user decision). New requirement columns need to be added to
+the triggers. BPMN will be loaded while the box runs, not compiled into the image (user decision 2026-11-27; not built yet,
+see `docs/bpmn-deployment-experiment.md`; design in `docs/process-runtime-design.md`: saved version used at once, own condition reader). Build steps 1 (condition reader) and 2 (checks when BPMN is saved, `ProcessReader`) are done and installed;
+nothing runs processes yet. Backend tests are plain programs (`*Check.java`), no test library; run `box/check.sh`.
+Before any jBPM work read `docs/process-runtime-handoff.md`. Never use `docker build --no-cache` here.
+Requirement plan: step 1 items and links (done), step 2 BRD document and baselines (role matrix is in the admin app), step 3 tracking
+which artifacts implement which item version (Claude proposes "complete" and asks the user before recording).
+Work one step at a time and let the user review each step.
+Ahead of step 2: `docs/requirements-organisation-design.md` (change record, `depends_on`, priority and
+release and the admin tree with a Changes tab done 2026-11-27). The user has another agent working on GL content
+and the data model, so check recent changes before restarting the box.
+
+- Run: `docker compose up -d --build --wait`, then http://127.0.0.1:8400
+- Layout: `box/` (Dockerfile, nginx, start script), `backend/` (main app), `mcp-server/` (separate Java project,
+  `/mcp`), `frontend/` (main app UI, `/`), `admin-frontend/` (read-only admin UI, `/admin/`, separate on purpose)
+- Platform tables: Flyway files in `backend/src/main/resources/platform-migrations/`. Add new ones, never edit
+  applied ones. The user's real requirements are in the database: back up before upgrading.
+- Requirements are grouped in modules (two levels; roles have none). Data model and processes are not grouped yet.
+- The MCP server is kept separate from the main app. No token at this stage (user decision)
+- Today jBPM compiles BPMN at build time. Such a BPMN file's `drools:packageName` must be under `dev.superengineer`,
+  otherwise the application fails to start.
+
+Phased plan: `PLAN.md`.
+
+Source of truth for vision and architecture:
+`docs/super_engineer_mcp_product_architecture_draft.md` (v0.1). Open decisions are in section 19,
+the proposed PoC in section 18. Technology choices in it are proposals, not commitments.

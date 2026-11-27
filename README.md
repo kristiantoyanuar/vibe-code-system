@@ -1,0 +1,103 @@
+# Super Engineer MCP
+
+An empty box: one Docker container with Java 21, jBPM 10.2.0 (embedded in a Spring Boot app),
+PostgreSQL 17, nginx and an empty React frontend. A separate Java app, the MCP server, runs in the
+same box.
+
+## Run
+
+```sh
+docker compose up -d --build --wait
+```
+
+Open <http://127.0.0.1:8400>. It is reachable only from this Mac.
+
+## Check
+
+```sh
+curl http://127.0.0.1:8400/api/health
+docker compose exec box java -version
+docker compose exec box psql -h 127.0.0.1 -U platform -d platform -c '\dt'
+```
+
+## Connect Claude Code
+
+URL: `http://127.0.0.1:8400/mcp`
+
+```sh
+claude mcp add --transport http super-engineer http://127.0.0.1:8400/mcp
+```
+
+The box holds one application. Requirements are grouped in modules, two levels at most
+(Finance, then General Ledger).
+
+| Tool | What it does |
+| --- | --- |
+| `server_health` | Main app, database and frontend status |
+| `module_list`, `module_save` | List, create, rename and move modules, with a reason |
+| `requirement_list`, `requirement_get` | Search requirements; read one with its links, history and timeline |
+| `requirement_link_list` | Links, by relation or module |
+| `release_list`, `release_save` | Releases and their order, with a reason |
+| `change_list` | What changed, when and why, by item, module or time |
+| `requirement_save` | Add or change requirements and links, with a reason |
+| `datamodel_list`, `datamodel_get`, `datamodel_save`, `datamodel_versions` | Data model documents |
+| `process_list`, `process_get`, `process_save`, `process_versions` | BPMN process documents |
+
+Requirement rules: new or reworded content is a draft and is agreed in a separate step. Every change adds a
+version. Nothing is deleted, only marked dropped. Rewording or dropping something once agreed flags what is
+linked to it. Data models are stored only.
+
+BPMN saved with `process_save` is checked and refused with the reason if wrong; nothing runs it yet. Only
+processes the application has code for are accepted (now `journal-approval`), with a note. Rules:
+`docs/process-runtime-design.md` section 5; example: `backend/src/test/resources/journal-approval.bpmn`.
+
+`depends_on` means one requirement cannot work without another: functional to functional, or business to
+business. Self-dependencies and cycles are refused. Its review flag goes one way: changing the prerequisite
+flags what depends on it, not the reverse.
+
+Business, functional and non-functional requirements can have a priority (`must`, `should`, `could`, `wont`)
+and a release. Changing either makes no new version and leaves an agreed item agreed; the change record keeps
+the history. `requirement_get` warns when a prerequisite has a lower priority or a later release.
+
+Every change to requirements, links, modules and review flags is recorded with old value, new value, reason
+and time (not who: there is no sign-in). Database triggers write the record and refuse to edit or delete it.
+
+## Admin app
+
+<http://127.0.0.1:8400/admin/> shows requirements, role permissions, data models, processes and changes. It
+only reads. Requirements are a tree (module, business requirement, function, then rules, tests and questions)
+that can be rearranged by priority, release or status inside each module, filtered and sorted. The view is
+kept in the address. It is a separate React project (`admin-frontend/`) from the main app (`frontend/`).
+
+## Database changes and backup
+
+Platform tables are changed with Flyway: add a numbered file in
+`backend/src/main/resources/platform-migrations/`, and never edit one that has been applied.
+
+```sh
+mkdir -p backups
+docker compose exec -T box pg_dump -U platform -d platform --clean --if-exists > backups/platform.sql
+docker compose exec -T box psql -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -U platform -d platform < backups/platform.sql
+```
+
+The second command backs up, the third overwrites the database with the backup. A backup taken before a
+later migration does not load over the newer tables: first run
+`drop schema public cascade; create schema public;`, load it, then restart the box.
+
+## Stop or reset
+
+```sh
+docker compose stop        # keep data
+docker compose down -v     # delete the database
+```
+
+## Limits
+
+- No authentication anywhere, including the MCP server. It rejects requests from web pages.
+- No TLS or backups. Local use only.
+- If the main app or the MCP server exits, the whole box stops.
+- The main web app is still empty.
+- BPMN files are compiled into the application when the image is built. They go in
+  `backend/src/main/resources`, with a `drools:packageName` under `dev.superengineer`.
+- If the box fails to start, Docker retries three times and then leaves it stopped.
+  See why with `docker compose logs box`.

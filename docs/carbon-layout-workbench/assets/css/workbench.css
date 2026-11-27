@@ -1,0 +1,113 @@
+/* Layout idea: sticky control bar over spec-numbered panels; each panel shows equations with live numbers beside a to-scale drawing. */
+:root{
+  color-scheme:light;
+  --bg:#f1f3f8;--surface:#ffffff;--surface2:#e8ebf2;--line:#cfd5e0;
+  --text:#151a24;--muted:#566073;--accent:#0f62fe;--accent-soft:rgba(15,98,254,.10);
+  --ok:#198038;--bad:#da1e28;--warn:#8a5a00;
+  --shell:#161a22;--code-bg:#f1f3f8;--code-fg:#151a24;
+  --sans:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--text);font:400 14px/20px var(--sans)}
+.wrap{max-width:1200px;margin:0 auto;padding:0 16px}
+header.top{padding:32px 0 16px}
+h1{font:600 32px/40px var(--sans);margin:0 0 8px;text-wrap:balance}
+header.top p{margin:0;max-width:68ch;color:var(--muted)}
+h2{font:600 20px/28px var(--sans);margin:0;text-wrap:balance}
+h3{font:600 14px/20px var(--sans);margin:24px 0 8px}
+code,.mono{font-family:var(--mono)}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* controls */
+.bar{position:sticky;top:0;z-index:5;background:var(--surface);border-bottom:1px solid var(--line);box-shadow:0 1px 0 var(--line)}
+.bar .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:flex-end;padding-top:12px;padding-bottom:12px}
+.ctl{display:flex;flex-direction:column;gap:4px;min-width:0}
+.ctl label,.lab{font-size:12px;line-height:16px;color:var(--muted)}
+.ctl b{color:var(--text);font-family:var(--mono);font-weight:500}
+input[type=range]{width:220px;max-width:100%;height:24px;accent-color:var(--accent);margin:0}
+.chk{display:flex;gap:8px;align-items:center;height:24px;font-size:14px;color:var(--text)}
+.chk input{accent-color:var(--accent);width:16px;height:16px;margin:0}
+.presets{display:flex;gap:4px;flex-wrap:wrap}
+.presets button{font:inherit;font-family:var(--mono);font-size:12px;height:24px;padding:0 8px;background:transparent;color:var(--accent);border:1px solid var(--accent);cursor:pointer}
+.presets button[aria-pressed=true]{background:var(--accent);color:var(--bg)}
+.status{font:400 12px/16px var(--mono);color:var(--muted);padding:8px 0 0}
+
+/* panels */
+main.wrap{padding-top:16px;padding-bottom:48px;display:flex;flex-direction:column;gap:16px}
+.panel{background:var(--surface);border:1px solid var(--line);padding:24px;min-width:0}
+.ph{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;margin-bottom:8px}
+.sec{font:500 12px/16px var(--mono);color:var(--accent);background:var(--accent-soft);padding:2px 8px}
+.panel>p.lead{margin:0 0 16px;color:var(--muted);max-width:75ch}
+.cols{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:24px;align-items:start}
+@media (max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}}
+.inputs{display:flex;flex-wrap:wrap;gap:8px 16px;margin-bottom:16px}
+.inputs .ctl{min-width:96px}
+input[type=number],input[type=text],select{font:inherit;height:40px;background:var(--surface2);color:var(--text);border:0;border-bottom:1px solid var(--muted);padding:0 12px;width:100%;border-radius:0}
+.inputs input[type=number]{width:112px}
+.inputs input[type=text]{width:200px}
+select{width:auto;min-width:140px}
+pre.calc{margin:0 0 16px;background:var(--code-bg);color:var(--code-fg);font:400 12px/20px var(--mono);padding:16px;overflow-x:auto;white-space:pre}
+.kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;margin:0 0 16px}
+.kv dt{color:var(--muted)}
+.kv dd{margin:0;font-family:var(--mono)}
+.draw{background:var(--surface2);border:1px solid var(--line);padding:8px;overflow-x:auto;display:flex;justify-content:center}
+.draw svg{display:block;height:auto}
+.note{color:var(--muted);font-size:12px;line-height:16px;margin:8px 0 0;max-width:75ch}
+.warn{color:var(--warn)}
+.pill{display:inline-block;font:500 12px/16px var(--mono);padding:2px 8px;border:1px solid currentColor}
+.pill.ok{color:var(--ok)}.pill.bad{color:var(--bad)}.pill.info{color:var(--muted)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:12px;line-height:16px}
+th,td{padding:8px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap;font-variant-numeric:tabular-nums}
+th{color:var(--muted);font-weight:600}
+td.n,th.n{text-align:right;font-family:var(--mono)}
+tr.hl td{background:var(--accent-soft)}
+
+/* svg theming */
+svg rect{vector-effect:non-scaling-stroke}
+.s-bg{fill:var(--surface)}.s-shell{fill:var(--shell)}.s-nav{fill:var(--surface2);stroke:var(--line)}
+.s-mar{fill:var(--muted);opacity:.18}
+.s-col{fill:var(--accent);fill-opacity:.07;stroke:var(--accent);stroke-opacity:.35}
+.s-box{fill:var(--accent);fill-opacity:.14;stroke:var(--accent)}
+.s-cont{fill:var(--surface);stroke:var(--accent);stroke-dasharray:3 2}
+.s-bad{fill:var(--bad);fill-opacity:.18;stroke:var(--bad)}
+.t-w{fill:#fff}.t-m{fill:var(--muted)}.t-x{fill:var(--text)}
+svg text{font-family:var(--mono)}
+
+/* spacing chips */
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0 16px}
+.chip{font:400 12px/16px var(--mono);padding:4px 8px;border:1px solid var(--line);color:var(--muted)}
+.chip.on{background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:500}
+.chip.near{border-color:var(--accent);color:var(--accent)}
+
+/* vertical budget */
+.budget{display:flex;flex-direction:column;border:1px solid var(--line);margin-bottom:16px;font:400 12px/16px var(--mono);max-width:360px}
+.budget div{display:flex;justify-content:space-between;gap:8px;padding:0 8px;align-items:center;border-bottom:1px solid var(--bg);overflow:hidden}
+.budget .fx{background:var(--surface2);color:var(--muted)}
+.budget .rows{background:var(--accent-soft);color:var(--text)}
+.btnbox{overflow-x:auto;padding:8px 0}
+.demo-btn{display:flex;align-items:center;background:var(--accent);color:#fff;font:14px/18px var(--sans);flex:none}
+.demo-btn .l{padding-left:16px;white-space:nowrap}
+.demo-btn .r{height:100%;background:repeating-linear-gradient(135deg,rgba(255,255,255,.22) 0 2px,transparent 2px 6px);flex:none}
+.checks{list-style:none;margin:0;padding:0;display:grid;gap:0}
+.checks li{display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;align-items:start;padding:12px 0;border-bottom:1px solid var(--line)}
+.checks li span.d{color:var(--muted);display:block;font-size:12px;line-height:16px}
+footer{color:var(--muted);font-size:12px;line-height:16px;padding:0 0 32px}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+
+
+/* light calculation blocks */
+pre.calc{border:1px solid var(--line)}
+
+/* inside the app shell */
+.bar{top:48px;border:1px solid var(--line);box-shadow:none}
+.bar .wrap{max-width:none}
+@media (max-width:671px){.bar{position:static}}
+.sh-content footer{padding:0}
+.sh-tag{margin-right:8px}
+/* one column inside the shell, drawing first, so formulas are never cut off */
+.cols{grid-template-columns:minmax(0,1fr)}
+.cols>div:has(>.draw){order:-1}

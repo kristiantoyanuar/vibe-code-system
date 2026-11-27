@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Repeated cards | Carbon Layout Workbench</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;600&display=swap">
+<link rel="stylesheet" href="../assets/css/workbench.css">
+<link rel="stylesheet" href="../assets/css/shell.css">
+</head>
+<body data-root="../" data-page="layout/cards.html">
+<div class="sh-main">
+<main class="sh-content" id="main">
+
+<div class="sh-head">
+  <p class="sh-crumb"><span class="sec sh-tag">§2</span>Layout</p>
+  <h1 id="page-title">Repeated cards</h1>
+  <p class="sh-lead">Set the smallest usable content width. The span follows: the most cards per row whose width still divides the grid evenly.</p>
+</div>
+
+<div class="bar" role="region" aria-label="Layout inputs"><div class="wrap">
+  <div class="ctl"><label for="V">Viewport width V <b id="Vo"></b></label><input id="V" type="range" min="320" max="1920" value="1440"></div>
+  <div class="ctl"><label>Presets</label><div class="presets" id="presets"></div></div>
+  <div class="ctl"><label for="Vh">Viewport height Vh <b id="Vho"></b></label><input id="Vh" type="range" min="480" max="1200" step="4" value="900"></div>
+  <div class="ctl"><label class="chk"><input type="checkbox" id="nav" checked>Simulate side nav 256</label><label class="chk"><input type="checkbox" id="gut" checked>Gutters (p = 16)</label></div>
+  <div class="status" id="status" style="flex-basis:100%"></div>
+</div></div>
+
+<section class="panel" id="p-cards" aria-labelledby="page-title">
+  <div class="cols">
+    <div>
+      <div class="inputs">
+        <div class="ctl"><label for="cm">Min content width m</label><input id="cm" type="number" min="1" value="240"></div>
+        <div class="ctl"><label for="cn">Cards n</label><input id="cn" type="number" min="1" max="48" value="8"></div>
+      </div>
+      <pre class="calc" id="ccalc"></pre>
+      <p class="note" id="cnote"></p>
+    </div>
+    <div><div class="draw" id="cdraw"></div></div>
+  </div>
+  <h3>Worked examples at the current m and p</h3>
+  <div class="scroll"><table id="ex"></table></div>
+  <p class="note" id="exnote"></p>
+</section>
+
+<nav class="sh-pager" id="sh-pager" aria-label="Previous and next"></nav>
+
+<footer>Equations and rules are from the Carbon Layout Math Spec (Nov 27, 2026). The width cap, centering, full-viewport breakpoint rule, card-fitting rule and spacing round-up are that spec's own, not Carbon's. Content-driven sizing, weights and the form (spec §6–9) live in the <a href="../patterns/sales-order-form.html">Carbon Layout Math Lab</a>. Check component values against the Carbon version you install.</footer>
+
+</main>
+</div>
+<script src="../assets/js/shell.js"></script>
+<script src="../assets/js/workbench/common.js"></script>
+<script src="../assets/js/workbench/cards.js"></script>
+</body>
+</html>

@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spacing tokens and type scale | Carbon Layout Workbench</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;600&display=swap">
+<link rel="stylesheet" href="../assets/css/workbench.css">
+<link rel="stylesheet" href="../assets/css/shell.css">
+</head>
+<body data-root="../" data-page="foundations/spacing-type.html">
+<div class="sh-main">
+<main class="sh-content" id="main">
+
+<div class="sh-head">
+  <p class="sh-crumb"><span class="sec sh-tag">§3</span>Foundations</p>
+  <h1 id="page-title">Spacing tokens and type scale</h1>
+  <p class="sh-lead">A calculated gap rounds up to the next token. Type sizes follow the IBM scale, and line height is a lookup.</p>
+</div>
+
+<div class="bar" role="region" aria-label="Layout inputs"><div class="wrap">
+  <div class="ctl"><label for="V">Viewport width V <b id="Vo"></b></label><input id="V" type="range" min="320" max="1920" value="1440"></div>
+  <div class="ctl"><label>Presets</label><div class="presets" id="presets"></div></div>
+  <div class="ctl"><label for="Vh">Viewport height Vh <b id="Vho"></b></label><input id="Vh" type="range" min="480" max="1200" step="4" value="900"></div>
+  <div class="ctl"><label class="chk"><input type="checkbox" id="nav" checked>Simulate side nav 256</label><label class="chk"><input type="checkbox" id="gut" checked>Gutters (p = 16)</label></div>
+  <div class="status" id="status" style="flex-basis:100%"></div>
+</div></div>
+
+<section class="panel" id="p-space" aria-labelledby="page-title">
+  <div class="cols">
+    <div>
+      <h3 style="margin-top:0">Spacing</h3>
+      <div class="inputs"><div class="ctl"><label for="sd">Calculated gap d</label><input id="sd" type="number" min="0" step="1" value="20"></div></div>
+      <pre class="calc" id="scalc"></pre>
+      <div class="chips" id="chips" aria-label="Spacing tokens"></div>
+      <h3>Text block height</h3>
+      <div class="inputs">
+        <div class="ctl"><label for="tt">Type token</label><select id="tt"></select></div>
+        <div class="ctl"><label for="tl">Lines λ</label><input id="tl" type="number" min="1" value="3"></div>
+        <div class="ctl"><label for="tpt">Padding top</label><input id="tpt" type="number" min="0" value="16"></div>
+        <div class="ctl"><label for="tpb">Padding bottom</label><input id="tpb" type="number" min="0" value="16"></div>
+      </div>
+      <pre class="calc" id="tcalc"></pre>
+    </div>
+    <div>
+      <h3 style="margin-top:0">Type scale, both forms</h3>
+      <div class="scroll"><table id="scale"></table></div>
+      <p class="note">The recurrence and the direct form must agree for every step. Rows marked with a token are sizes the productive type set uses.</p>
+    </div>
+  </div>
+</section>
+
+<nav class="sh-pager" id="sh-pager" aria-label="Previous and next"></nav>
+
+<footer>Equations and rules are from the Carbon Layout Math Spec (Nov 27, 2026). The width cap, centering, full-viewport breakpoint rule, card-fitting rule and spacing round-up are that spec's own, not Carbon's. Content-driven sizing, weights and the form (spec §6–9) live in the <a href="../patterns/sales-order-form.html">Carbon Layout Math Lab</a>. Check component values against the Carbon version you install.</footer>
+
+</main>
+</div>
+<script src="../assets/js/shell.js"></script>
+<script src="../assets/js/workbench/common.js"></script>
+<script src="../assets/js/workbench/spacing-type.js"></script>
+</body>
+</html>

@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sales order form | Carbon Layout Workbench</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;600&display=swap">
+<link rel="stylesheet" href="../assets/css/lab.css">
+<link rel="stylesheet" href="../assets/css/shell.css">
+</head>
+<body data-root="../" data-page="patterns/sales-order-form.html">
+<div class="sh-main">
+<main class="sh-content" id="main">
+
+<div class="sh-head">
+  <p class="sh-crumb">Patterns</p>
+  <h1 id="page-title">Sales order form</h1>
+  <p class="sh-lead">Random schema and data, standing in for an API response. The form is built from them at runtime.</p>
+</div>
+
+<section class="sh-card" id="pform">
+<div class="bar"><button class="btn" id="rand">New random order</button><label>Seed <input class="num" id="seed" type="number"></label><button class="btn g" id="check">Validate</button></div>
+<div class="bar"><label><input type="checkbox" id="auto" checked> Fit my screen</label><label>Width <input id="V" type="range" min="320" max="1920" value="1440"> <b id="Vo"></b></label><label><input type="checkbox" id="grid"> Show grid</label></div>
+<details><summary>Weights (higher goes first)</summary><div class="bar"><label>Tolerance <input type="range" id="tol" min="0" max="50"> <b id="tolo"></b></label><button class="btn g" id="wreset">Reset weights</button></div><div id="wlist"></div></details>
+<div id="warn" role="alert"></div><p id="info"></p>
+<div id="wrap"><div id="size"><div id="stage"></div></div></div>
+<pre id="out" hidden></pre>
+<details><summary>Layout decisions</summary><div class="scroll"><table id="dec"></table></div></details>
+<details><summary>Edit schema, data and UI hints</summary>
+<h2>JSON Schema</h2><textarea class="src" id="jschema" spellcheck="false"></textarea>
+<h2>Data</h2><textarea class="src" id="jdata" spellcheck="false"></textarea>
+<h2>UI hints</h2><textarea class="src" id="jhints" spellcheck="false"></textarea>
+<div class="bar"><button class="btn" id="apply">Apply JSON</button></div></details>
+</section>
+
+<details><summary>Rules and known limits</summary><ul>
+<li>Column: c = (G − 2M) / N. Span: k = min(N, ceil((m + 32) / c)).</li>
+<li>Weight sets order and visibility. Schema, content and UI hints set width.</li>
+<li>A lower field may fill a gap only if its weight is within the tolerance of the next field.</li>
+<li>Fields are sorted within a section. Sections rank by their highest weight; pinLast keeps totals last.</li>
+<li>Line items keep required columns, then add by weight. Others go to row details, which open on validation errors.</li>
+<li>Record list: weights order table columns and card fields. Options stays last in its row. Spans are capped at N in cards.</li>
+<li>These are our own rules, not Carbon rules. The page mimics Carbon sizing and does not use Carbon components.</li>
+<li>Limits: partial JSON Schema support, browser-only validation, no API. Breakpoints use full viewport width.</li>
+</ul></details>
+
+<nav class="sh-pager" id="sh-pager" aria-label="Previous and next"></nav>
+
+</main>
+</div>
+<script src="../assets/js/shell.js"></script>
+<script src="../assets/js/lab/rows.js"></script>
+<script src="../assets/js/lab/form.js"></script>
+</body>
+</html>

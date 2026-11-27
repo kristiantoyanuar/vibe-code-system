@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Grid and box placement | Carbon Layout Workbench</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;600&display=swap">
+<link rel="stylesheet" href="../assets/css/workbench.css">
+<link rel="stylesheet" href="../assets/css/shell.css">
+</head>
+<body data-root="../" data-page="layout/grid.html">
+<div class="sh-main">
+<main class="sh-content" id="main">
+
+<div class="sh-head">
+  <p class="sh-crumb"><span class="sec sh-tag">§1–2</span>Layout</p>
+  <h1 id="page-title">Grid and box placement</h1>
+  <p class="sh-lead">The breakpoint comes from the full viewport. Column width comes from the space left after the side nav, capped at 1584 and centered.</p>
+</div>
+
+<div class="bar" role="region" aria-label="Layout inputs"><div class="wrap">
+  <div class="ctl"><label for="V">Viewport width V <b id="Vo"></b></label><input id="V" type="range" min="320" max="1920" value="1440"></div>
+  <div class="ctl"><label>Presets</label><div class="presets" id="presets"></div></div>
+  <div class="ctl"><label for="Vh">Viewport height Vh <b id="Vho"></b></label><input id="Vh" type="range" min="480" max="1200" step="4" value="900"></div>
+  <div class="ctl"><label class="chk"><input type="checkbox" id="nav" checked>Simulate side nav 256</label><label class="chk"><input type="checkbox" id="gut" checked>Gutters (p = 16)</label></div>
+  <div class="status" id="status" style="flex-basis:100%"></div>
+</div></div>
+
+<section class="panel" id="p-grid" aria-labelledby="page-title">
+  <div class="cols">
+    <div>
+      <pre class="calc" id="gcalc"></pre>
+      <div class="inputs">
+        <div class="ctl"><label for="gi">Start column i</label><input id="gi" type="number" min="1" value="2"></div>
+        <div class="ctl"><label for="gk">Span k</label><input id="gk" type="number" min="1" value="4"></div>
+      </div>
+      <pre class="calc" id="bcalc"></pre>
+      <p class="note" id="gnote"></p>
+    </div>
+    <div><div class="draw" id="gdraw"></div></div>
+  </div>
+</section>
+
+<nav class="sh-pager" id="sh-pager" aria-label="Previous and next"></nav>
+
+<footer>Equations and rules are from the Carbon Layout Math Spec (Nov 27, 2026). The width cap, centering, full-viewport breakpoint rule, card-fitting rule and spacing round-up are that spec's own, not Carbon's. Content-driven sizing, weights and the form (spec §6–9) live in the <a href="../patterns/sales-order-form.html">Carbon Layout Math Lab</a>. Check component values against the Carbon version you install.</footer>
+
+</main>
+</div>
+<script src="../assets/js/shell.js"></script>
+<script src="../assets/js/workbench/common.js"></script>
+<script src="../assets/js/workbench/grid.js"></script>
+</body>
+</html>

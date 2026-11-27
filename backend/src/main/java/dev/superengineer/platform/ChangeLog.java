@@ -1,0 +1,138 @@
+package dev.superengineer.platform;
+
+import static dev.superengineer.platform.ApiErrors.bad;
+import static dev.superengineer.platform.ApiErrors.notFound;
+
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+
+/**
+ * Reads the change record. Database triggers write it; the application only says why, per transaction.
+ */
+@Service
+class ChangeLog {
+
+    private static final String ENTRIES = """
+            select c.id, c.reason, c.created_at::text as created_at,
+                   e.entity, e.field, e.old_value, e.new_value,
+                   coalesce(i.code, f.code || ' ' || l.relation || ' ' || t.code, m.code, r.code) as code
+            from req_change c
+            join req_change_entry e on e.change_id = c.id
+            left join req_item i on i.id = e.item_id
+            left join req_link l on l.id = e.link_id
+            left join req_item f on f.id = l.from_item
+            left join req_item t on t.id = l.to_item
+            left join module m on m.id = e.module_id
+            left join req_release r on r.id = e.release_id
+            """;
+
+    private final JdbcTemplate jdbc;
+
+    ChangeLog(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    /** Must be called inside the transaction that makes the changes. */
+    void reason(String reason) {
+        if (reason == null || reason.isBlank()) {
+            throw bad("reason is required");
+        }
+        jdbc.queryForObject("select set_config('app.change_reason', ?, true)", String.class, reason);
+    }
+
+    /** Everything that happened to an item and to the links on it, newest first. */
+    List<Map<String, Object>> timeline(long itemId) {
+        return changes(jdbc.queryForList(ENTRIES
+                + "where e.item_id = ? or l.from_item = ? or l.to_item = ? order by c.id desc, e.id",
+                itemId, itemId, itemId));
+    }
+
+    /** Changes newest first. When filtered, each change lists only the entries that match. */
+    List<Map<String, Object>> find(String code, String module, String since, String until, Long before, int limit) {
+        StringBuilder where = new StringBuilder("where true");
+        List<Object> args = new ArrayList<>();
+        if (code != null && !code.isBlank()) {
+            Long item = jdbc.queryForList("select id from req_item where code = ?", Long.class, code)
+                    .stream().findFirst().orElseThrow(() -> notFound("no such item: " + code));
+            where.append(" and (e.item_id = ? or l.from_item = ? or l.to_item = ?)");
+            args.addAll(List.of(item, item, item));
+        }
+        if (module != null && !module.isBlank()) {
+            // The module and those under it: their own changes, items in them now, and moves in or out.
+            List<String> codes = jdbc.queryForList("""
+                    select m.code from module m left join module p on p.id = m.parent_id
+                    where m.code = ? or p.code = ?""", String.class, module, module);
+            if (codes.isEmpty()) {
+                throw notFound("no such module: " + module);
+            }
+            String in = String.join(", ", codes.stream().map(c -> "?").toList());
+            String ids = "(select id from module where code in (" + in + "))";
+            String items = "(select id from req_item where module_id in " + ids + ")";
+            where.append(" and (e.module_id in ").append(ids)
+                    .append(" or e.item_id in ").append(items)
+                    .append(" or l.from_item in ").append(items)
+                    .append(" or l.to_item in ").append(items)
+                    .append(" or (e.field = 'module' and (e.old_value in (").append(in)
+                    .append(") or e.new_value in (").append(in).append("))))");
+            for (int i = 0; i < 6; i++) {
+                args.addAll(codes);
+            }
+        }
+        if (since != null && !since.isBlank()) {
+            where.append(" and c.created_at >= ?");
+            args.add(time(since));
+        }
+        if (until != null && !until.isBlank()) {
+            where.append(" and c.created_at < ?");
+            args.add(time(until));
+        }
+        if (before != null) {
+            where.append(" and c.id < ?");
+            args.add(before);
+        }
+        // The limit counts changes, not entries, so no change is cut in half.
+        String ids = "select distinct id from (" + ENTRIES + where + ") matching order by id desc limit ?";
+        List<Object> all = new ArrayList<>(args);
+        all.addAll(args);
+        all.add(Math.clamp(limit, 1, 500));
+        return changes(jdbc.queryForList(
+                ENTRIES + where + " and c.id in (" + ids + ") order by c.id desc, e.id", all.toArray()));
+    }
+
+    private static OffsetDateTime time(String value) {
+        try {
+            return OffsetDateTime.parse(value);
+        } catch (DateTimeParseException e) {
+            throw bad("give times like 2026-11-27T00:00:00+07:00");
+        }
+    }
+
+    /** Groups entry rows, already ordered by change, into changes. */
+    private static List<Map<String, Object>> changes(List<Map<String, Object>> rows) {
+        Map<Object, Map<String, Object>> changes = new LinkedHashMap<>();
+        for (Map<String, Object> row : rows) {
+            Map<String, Object> change = changes.computeIfAbsent(row.get("id"), id -> {
+                Map<String, Object> created = new LinkedHashMap<>();
+                created.put("change", id);
+                created.put("created_at", row.get("created_at"));
+                created.put("reason", row.get("reason"));
+                created.put("entries", new ArrayList<Map<String, Object>>());
+                return created;
+            });
+            Map<String, Object> entry = new LinkedHashMap<>();
+            for (String key : List.of("entity", "code", "field", "old_value", "new_value")) {
+                entry.put(key, row.get(key));
+            }
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> entries = (List<Map<String, Object>>) change.get("entries");
+            entries.add(entry);
+        }
+        return List.copyOf(changes.values());
+    }
+}

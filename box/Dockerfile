@@ -1,0 +1,45 @@
+FROM node:24-slim AS frontend
+WORKDIR /src
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY frontend/ ./
+RUN npm run build
+
+FROM node:24-slim AS admin
+WORKDIR /src
+COPY admin-frontend/package.json admin-frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY admin-frontend/ ./
+RUN npm run build
+
+FROM maven:3.9-eclipse-temurin-21 AS backend
+WORKDIR /src
+COPY backend/ ./
+RUN --mount=type=cache,target=/root/.m2 mvn -B -q package -DskipTests
+
+FROM maven:3.9-eclipse-temurin-21 AS mcp
+WORKDIR /src
+COPY mcp-server/ ./
+RUN --mount=type=cache,target=/root/.m2 mvn -B -q package -DskipTests
+
+FROM eclipse-temurin:21-jre AS jre
+
+FROM postgres:17
+RUN apt-get update && apt-get install -y --no-install-recommends nginx && rm -rf /var/lib/apt/lists/*
+COPY --from=jre /opt/java/openjdk /opt/java
+ENV PATH="/opt/java/bin:${PATH}" \
+    POSTGRES_DB=platform \
+    POSTGRES_USER=platform \
+    POSTGRES_HOST_AUTH_METHOD=trust
+COPY --from=backend /src/target/platform.jar /opt/platform/platform.jar
+COPY --from=mcp /src/target/mcp-server.jar /opt/platform/mcp-server.jar
+COPY --from=frontend /src/dist /srv/frontend
+COPY --from=admin /src/dist /srv/admin
+COPY box/nginx.conf /etc/nginx/conf.d/default.conf
+RUN rm -f /etc/nginx/sites-enabled/default
+COPY box/start.sh /usr/local/bin/start-box
+EXPOSE 80
+STOPSIGNAL SIGTERM
+HEALTHCHECK --interval=5s --timeout=3s --retries=24 CMD bash -c 'exec 3<>/dev/tcp/127.0.0.1/80 && printf "GET /api/health HTTP/1.0\r\n\r\n" >&3 && grep -q "\"engine\":\"UP\"" <&3'
+ENTRYPOINT []
+CMD ["start-box"]

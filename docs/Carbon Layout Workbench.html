@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Carbon Layout Workbench</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;600&display=swap">
+<style>
+/* Layout idea: sticky control bar over spec-numbered panels; each panel shows equations with live numbers beside a to-scale drawing. */
+:root{
+  --bg:#f1f3f8;--surface:#ffffff;--surface2:#e8ebf2;--line:#cfd5e0;
+  --text:#151a24;--muted:#566073;--accent:#0f62fe;--accent-soft:rgba(15,98,254,.10);
+  --ok:#198038;--bad:#da1e28;--warn:#8a5a00;
+  --shell:#161a22;--code-bg:#161a22;--code-fg:#e6eaf2;
+  --sans:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#10131a;--surface:#191e28;--surface2:#242b37;--line:#333c4b;
+  --text:#edf0f6;--muted:#9ea9bb;--accent:#78a9ff;--accent-soft:rgba(120,169,255,.14);
+  --ok:#42be65;--bad:#ff8389;--warn:#f1c21b;
+  --shell:#0b0e13;--code-bg:#0b0e13;--code-fg:#dfe5f0;color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#10131a;--surface:#191e28;--surface2:#242b37;--line:#333c4b;
+  --text:#edf0f6;--muted:#9ea9bb;--accent:#78a9ff;--accent-soft:rgba(120,169,255,.14);
+  --ok:#42be65;--bad:#ff8389;--warn:#f1c21b;
+  --shell:#0b0e13;--code-bg:#0b0e13;--code-fg:#dfe5f0;color-scheme:dark}
+
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--text);font:400 14px/20px var(--sans)}
+.wrap{max-width:1200px;margin:0 auto;padding:0 16px}
+header.top{padding:32px 0 16px}
+h1{font:600 32px/40px var(--sans);margin:0 0 8px;text-wrap:balance}
+header.top p{margin:0;max-width:68ch;color:var(--muted)}
+h2{font:600 20px/28px var(--sans);margin:0;text-wrap:balance}
+h3{font:600 14px/20px var(--sans);margin:24px 0 8px}
+code,.mono{font-family:var(--mono)}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* controls */
+.bar{position:sticky;top:0;z-index:5;background:var(--surface);border-bottom:1px solid var(--line);box-shadow:0 1px 0 var(--line)}
+.bar .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:flex-end;padding-top:12px;padding-bottom:12px}
+.ctl{display:flex;flex-direction:column;gap:4px;min-width:0}
+.ctl label,.lab{font-size:12px;line-height:16px;color:var(--muted)}
+.ctl b{color:var(--text);font-family:var(--mono);font-weight:500}
+input[type=range]{width:220px;max-width:100%;height:24px;accent-color:var(--accent);margin:0}
+.chk{display:flex;gap:8px;align-items:center;height:24px;font-size:14px;color:var(--text)}
+.chk input{accent-color:var(--accent);width:16px;height:16px;margin:0}
+.presets{display:flex;gap:4px;flex-wrap:wrap}
+.presets button{font:inherit;font-family:var(--mono);font-size:12px;height:24px;padding:0 8px;background:transparent;color:var(--accent);border:1px solid var(--accent);cursor:pointer}
+.presets button[aria-pressed=true]{background:var(--accent);color:var(--bg)}
+.status{font:400 12px/16px var(--mono);color:var(--muted);padding:8px 0 0}
+
+/* panels */
+main.wrap{padding-top:16px;padding-bottom:48px;display:flex;flex-direction:column;gap:16px}
+.panel{background:var(--surface);border:1px solid var(--line);padding:24px;min-width:0}
+.ph{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;margin-bottom:8px}
+.sec{font:500 12px/16px var(--mono);color:var(--accent);background:var(--accent-soft);padding:2px 8px}
+.panel>p.lead{margin:0 0 16px;color:var(--muted);max-width:75ch}
+.cols{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:24px;align-items:start}
+@media (max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}}
+.inputs{display:flex;flex-wrap:wrap;gap:8px 16px;margin-bottom:16px}
+.inputs .ctl{min-width:96px}
+input[type=number],input[type=text],select{font:inherit;height:40px;background:var(--surface2);color:var(--text);border:0;border-bottom:1px solid var(--muted);padding:0 12px;width:100%;border-radius:0}
+.inputs input[type=number]{width:112px}
+.inputs input[type=text]{width:200px}
+select{width:auto;min-width:140px}
+pre.calc{margin:0 0 16px;background:var(--code-bg);color:var(--code-fg);font:400 12px/20px var(--mono);padding:16px;overflow-x:auto;white-space:pre}
+.kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;margin:0 0 16px}
+.kv dt{color:var(--muted)}
+.kv dd{margin:0;font-family:var(--mono)}
+.draw{background:var(--surface2);border:1px solid var(--line);padding:8px;overflow-x:auto;display:flex;justify-content:center}
+.draw svg{display:block;height:auto}
+.note{color:var(--muted);font-size:12px;line-height:16px;margin:8px 0 0;max-width:75ch}
+.warn{color:var(--warn)}
+.pill{display:inline-block;font:500 12px/16px var(--mono);padding:2px 8px;border:1px solid currentColor}
+.pill.ok{color:var(--ok)}.pill.bad{color:var(--bad)}.pill.info{color:var(--muted)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:12px;line-height:16px}
+th,td{padding:8px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap;font-variant-numeric:tabular-nums}
+th{color:var(--muted);font-weight:600}
+td.n,th.n{text-align:right;font-family:var(--mono)}
+tr.hl td{background:var(--accent-soft)}
+
+/* svg theming */
+svg rect{vector-effect:non-scaling-stroke}
+.s-bg{fill:var(--surface)}.s-shell{fill:var(--shell)}.s-nav{fill:var(--surface2);stroke:var(--line)}
+.s-mar{fill:var(--muted);opacity:.18}
+.s-col{fill:var(--accent);fill-opacity:.07;stroke:var(--accent);stroke-opacity:.35}
+.s-box{fill:var(--accent);fill-opacity:.14;stroke:var(--accent)}
+.s-cont{fill:var(--surface);stroke:var(--accent);stroke-dasharray:3 2}
+.s-bad{fill:var(--bad);fill-opacity:.18;stroke:var(--bad)}
+.t-w{fill:#fff}.t-m{fill:var(--muted)}.t-x{fill:var(--text)}
+svg text{font-family:var(--mono)}
+
+/* spacing chips */
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0 16px}
+.chip{font:400 12px/16px var(--mono);padding:4px 8px;border:1px solid var(--line);color:var(--muted)}
+.chip.on{background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:500}
+.chip.near{border-color:var(--accent);color:var(--accent)}
+
+/* vertical budget */
+.budget{display:flex;flex-direction:column;border:1px solid var(--line);margin-bottom:16px;font:400 12px/16px var(--mono);max-width:360px}
+.budget div{display:flex;justify-content:space-between;gap:8px;padding:0 8px;align-items:center;border-bottom:1px solid var(--bg);overflow:hidden}
+.budget .fx{background:var(--surface2);color:var(--muted)}
+.budget .rows{background:var(--accent-soft);color:var(--text)}
+.btnbox{overflow-x:auto;padding:8px 0}
+.demo-btn{display:flex;align-items:center;background:var(--accent);color:#fff;font:14px/18px var(--sans);flex:none}
+.demo-btn .l{padding-left:16px;white-space:nowrap}
+.demo-btn .r{height:100%;background:repeating-linear-gradient(135deg,rgba(255,255,255,.22) 0 2px,transparent 2px 6px);flex:none}
+.checks{list-style:none;margin:0;padding:0;display:grid;gap:0}
+.checks li{display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;align-items:start;padding:12px 0;border-bottom:1px solid var(--line)}
+.checks li span.d{color:var(--muted);display:block;font-size:12px;line-height:16px}
+footer{color:var(--muted);font-size:12px;line-height:16px;padding:0 0 32px}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+
+<header class="top"><div class="wrap">
+  <h1>Carbon Layout Workbench</h1>
+  <p>Every equation from the Carbon Layout Math Spec, with live numbers and a to-scale drawing. It covers the rules the Lab leaves out: repeated-card divisors, aspect ratios, spacing tokens, the type scale, button width and table fit. Change the viewport once and every panel recalculates.</p>
+</div></header>
+
+<div class="bar" role="region" aria-label="Layout inputs"><div class="wrap">
+  <div class="ctl"><label for="V">Viewport width V <b id="Vo"></b></label><input id="V" type="range" min="320" max="1920" value="1440"></div>
+  <div class="ctl"><label>Presets</label><div class="presets" id="presets"></div></div>
+  <div class="ctl"><label for="Vh">Viewport height Vh <b id="Vho"></b></label><input id="Vh" type="range" min="480" max="1200" step="4" value="900"></div>
+  <div class="ctl"><label class="chk"><input type="checkbox" id="nav" checked>Side nav 256</label><label class="chk"><input type="checkbox" id="gut" checked>Gutters (p = 16)</label></div>
+  <div class="status" id="status" style="flex-basis:100%"></div>
+</div></div>
+
+<main class="wrap">
+
+<section class="panel" id="p-grid" aria-labelledby="h-grid">
+  <div class="ph"><span class="sec">§1–2</span><h2 id="h-grid">Grid and box placement</h2></div>
+  <p class="lead">The breakpoint comes from the full viewport. Column width comes from the space left after the side nav, capped at 1584 and centered.</p>
+  <div class="cols">
+    <div>
+      <pre class="calc" id="gcalc"></pre>
+      <div class="inputs">
+        <div class="ctl"><label for="gi">Start column i</label><input id="gi" type="number" min="1" value="2"></div>
+        <div class="ctl"><label for="gk">Span k</label><input id="gk" type="number" min="1" value="4"></div>
+      </div>
+      <pre class="calc" id="bcalc"></pre>
+      <p class="note" id="gnote"></p>
+    </div>
+    <div><div class="draw" id="gdraw"></div></div>
+  </div>
+</section>
+
+<section class="panel" id="p-cards" aria-labelledby="h-cards">
+  <div class="ph"><span class="sec">§2</span><h2 id="h-cards">Repeated cards</h2></div>
+  <p class="lead">Set the smallest usable content width. The span follows: the most cards per row whose width still divides the grid evenly.</p>
+  <div class="cols">
+    <div>
+      <div class="inputs">
+        <div class="ctl"><label for="cm">Min content width m</label><input id="cm" type="number" min="1" value="240"></div>
+        <div class="ctl"><label for="cn">Cards n</label><input id="cn" type="number" min="1" max="48" value="8"></div>
+      </div>
+      <pre class="calc" id="ccalc"></pre>
+      <p class="note" id="cnote"></p>
+    </div>
+    <div><div class="draw" id="cdraw"></div></div>
+  </div>
+  <h3>Worked examples at the current m and p</h3>
+  <div class="scroll"><table id="ex"></table></div>
+  <p class="note" id="exnote"></p>
+</section>
+
+<section class="panel" id="p-aspect" aria-labelledby="h-aspect">
+  <div class="ph"><span class="sec">§2</span><h2 id="h-aspect">Fluid box with an aspect ratio</h2></div>
+  <p class="lead">A box spanning k columns keeps its ratio as the grid changes, so its height is H = W × b / a.</p>
+  <div class="cols">
+    <div>
+      <div class="inputs">
+        <div class="ctl"><label for="ar">Ratio a:b</label><select id="ar"></select></div>
+        <div class="ctl"><label for="ak">Span k</label><input id="ak" type="number" min="1" value="4"></div>
+      </div>
+      <pre class="calc" id="acalc"></pre>
+    </div>
+    <div><div class="draw" id="adraw"></div></div>
+  </div>
+</section>
+
+<section class="panel" id="p-space" aria-labelledby="h-space">
+  <div class="ph"><span class="sec">§3</span><h2 id="h-space">Spacing tokens and type scale</h2></div>
+  <p class="lead">A calculated gap rounds up to the next token. Type sizes follow the IBM scale, and line height is a lookup.</p>
+  <div class="cols">
+    <div>
+      <h3 style="margin-top:0">Spacing</h3>
+      <div class="inputs"><div class="ctl"><label for="sd">Calculated gap d</label><input id="sd" type="number" min="0" step="1" value="20"></div></div>
+      <pre class="calc" id="scalc"></pre>
+      <div class="chips" id="chips" aria-label="Spacing tokens"></div>
+      <h3>Text block height</h3>
+      <div class="inputs">
+        <div class="ctl"><label for="tt">Type token</label><select id="tt"></select></div>
+        <div class="ctl"><label for="tl">Lines λ</label><input id="tl" type="number" min="1" value="3"></div>
+        <div class="ctl"><label for="tpt">Padding top</label><input id="tpt" type="number" min="0" value="16"></div>
+        <div class="ctl"><label for="tpb">Padding bottom</label><input id="tpb" type="number" min="0" value="16"></div>
+      </div>
+      <pre class="calc" id="tcalc"></pre>
+    </div>
+    <div>
+      <h3 style="margin-top:0">Type scale, both forms</h3>
+      <div class="scroll"><table id="scale"></table></div>
+      <p class="note">The recurrence and the direct form must agree for every step. Rows marked with a token are sizes the productive type set uses.</p>
+    </div>
+  </div>
+</section>
+
+<section class="panel" id="p-comp" aria-labelledby="h-comp">
+  <div class="ph"><span class="sec">§4</span><h2 id="h-comp">Controls, buttons and table fit</h2></div>
+  <p class="lead">Control heights come from fixed steps. Text inset, button width and the number of table rows that fit are calculated.</p>
+  <div class="cols">
+    <div>
+      <h3 style="margin-top:0">Text inside a control</h3>
+      <div class="inputs">
+        <div class="ctl"><label for="ch">Control height h</label><select id="ch"></select></div>
+        <div class="ctl"><label for="ct">Text style</label><select id="ct"></select></div>
+      </div>
+      <pre class="calc" id="ycalc"></pre>
+      <h3>Default text button</h3>
+      <div class="inputs">
+        <div class="ctl"><label for="btxt">Label</label><input id="btxt" type="text" value="Create order"></div>
+        <div class="ctl"><label class="chk" style="margin-top:16px"><input type="checkbox" id="meas" checked>Measure real text</label></div>
+      </div>
+      <pre class="calc" id="bwcalc"></pre>
+      <div class="btnbox" id="bdraw"></div>
+      <p class="note">Left padding 16, right padding 64. The hatched strip is the 64 on the right.</p>
+    </div>
+    <div>
+      <h3 style="margin-top:0">Rows that fit the viewport</h3>
+      <div class="inputs">
+        <div class="ctl"><label for="tH">Page title</label><input id="tH" type="number" min="0" value="0"></div>
+        <div class="ctl"><label for="tT">Toolbar</label><input id="tT" type="number" min="0" value="48"></div>
+        <div class="ctl"><label for="tC">Column header</label><input id="tC" type="number" min="0" value="40"></div>
+        <div class="ctl"><label for="tP">Pagination</label><input id="tP" type="number" min="0" value="48"></div>
+        <div class="ctl"><label for="tG">Vertical gaps</label><input id="tG" type="number" min="0" value="0"></div>
+        <div class="ctl"><label for="tR">Row height h</label><select id="tR"></select></div>
+        <div class="ctl"><label for="tN">Records n</label><input id="tN" type="number" min="0" value="30"></div>
+      </div>
+      <div class="budget" id="budget"></div>
+      <pre class="calc" id="tfcalc"></pre>
+      <p class="note">The 48 app header is a Carbon v10 figure. Toolbar and pagination heights are example inputs.</p>
+    </div>
+  </div>
+</section>
+
+<section class="panel" id="p-check" aria-labelledby="h-check">
+  <div class="ph"><span class="sec">§5</span><h2 id="h-check">Validation</h2></div>
+  <p class="lead">The spec's checks, run against the values chosen above.</p>
+  <ul class="checks" id="checks"></ul>
+</section>
+
+<footer>Equations and rules are from the Carbon Layout Math Spec (Nov 27, 2026). The width cap, centering, full-viewport breakpoint rule, card-fitting rule and spacing round-up are that spec's own, not Carbon's. Content-driven sizing, weights and the form (spec §6–9) live in the <a href="https://claude.ai/artifact/AiqB9vHsFaqeibvaQmXc7d">Carbon Layout Math Lab</a>. Check component values against the Carbon version you install.</footer>
+</main>
+
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const n2=v=>+(+v).toFixed(2);
+const BP=[['sm',320,4,0],['md',672,8,16],['lg',1056,16,16],['xlg',1312,16,16],['max',1584,16,24]];
+const T=[2,4,8,12,16,24,32,40,48,64,80,96,160];
+const TYPE=[['label-01',12,16],['body-compact-01',14,18],['body-01',14,20],['heading-03',20,28],['heading-04',28,36],['heading-05',32,40],['heading-06',42,50],['heading-07',54,64]];
+const RATIOS=[[1,1],[2,1],[2,3],[3,2],[4,3],[16,9]];
+const HEIGHTS=[['xs',24],['sm',32],['md',40],['lg',48],['xl',64],['2xl',80]];
+const ROWS=[['xs',24],['sm',32],['md',40],['lg',48],['xl',64]];
+const SPEC_EX=[[375,0,4,93.75,1,375,343],[768,0,8,92,2,368,336],[1056,0,16,64,2,512,480],[1440,256,16,72,4,288,256],[1920,256,16,96,4,384,352]];
+
+/* ---- pure math ---- */
+function lay(V,S){const[name,,N,M]=BP.filter(b=>b[1]<=V).pop();
+  const G=Math.min(V-S,1584),c=(G-2*M)/N,x0=S+Math.max(0,(V-S-1584)/2);
+  return{name,N,M,G,c,x0,left:x0+M}}
+function fitCards(m,p,N,c){
+  const kmin=Math.ceil((m+2*p)/c-1e-9);let r,k,narrow=false;
+  if(kmin>N){r=1;k=N;narrow=true}else{for(let d=N;d>=1;d--)if(N%d===0&&N/d>=kmin){r=d;break}k=N/r}
+  return{kmin,r,k,narrow}}
+const snap=d=>T.find(t=>t>=d)??null;
+const Frec=n=>{let f=12;for(let i=2;i<=n;i++)f+=2*(Math.floor((i-2)/4)+1);return f};
+const Fdir=n=>{const j=n-1,q=Math.floor(j/4),r=j%4;return 12+2*(q+1)*(2*q+r)};
+const SCALE=Array.from({length:14},(_,i)=>i+1);
+const ctx=document.createElement('canvas').getContext('2d');
+function tw(s){if($('meas').checked){ctx.font="14px 'IBM Plex Sans',sans-serif";return Math.ceil(ctx.measureText(s).width)}return Math.ceil([...s].length*7.5)}
+const int=(id,min)=>{const v=Math.floor(+$(id).value);return Number.isFinite(v)?Math.max(min,v):min};
+
+/* ---- svg ---- */
+function svg(V,S,L,H,inner,disp,label){
+  const k=V/disp,fs=11*k;
+  let s=`<svg viewBox="0 0 ${V} ${H}" style="width:${disp}px;max-width:100%" role="img" aria-label="${label}">`;
+  s+=`<rect class="s-bg" x="0" y="0" width="${V}" height="${H}"/>`;
+  s+=`<rect class="s-mar" x="${S}" y="48" width="${Math.max(0,L.x0-S)}" height="${H-48}"/>`;
+  s+=`<rect class="s-mar" x="${L.x0+L.M+L.N*L.c}" y="48" width="${Math.max(0,V-(L.x0+L.M+L.N*L.c))}" height="${H-48}"/>`;
+  for(let i=0;i<L.N;i++)s+=`<rect class="s-col" x="${L.left+i*L.c}" y="48" width="${L.c}" height="${H-48}"/>`;
+  if(S)s+=`<rect class="s-nav" x="0" y="48" width="${S}" height="${H-48}"/><text class="t-m" x="${12*k}" y="${48+22*k}" font-size="${fs}">Side nav ${S}</text>`;
+  s+=`<rect class="s-shell" x="0" y="0" width="${V}" height="48"/><text class="t-w" x="${12*k}" y="${24+fs*.35}" font-size="${fs}">App header 48</text>`;
+  return s+inner+`</svg>`}
+const dispW=(el,V)=>Math.max(120,Math.min(V,(el.clientWidth||V)-18));
+
+/* ---- render ---- */
+function render(){
+  const V=+$('V').value,Vh=+$('Vh').value,S=$('nav').checked&&V>=1056?256:0,p=$('gut').checked?16:0;
+  const L=lay(V,S),{N,M,c,G,x0,left}=L,chk=[];
+  $('Vo').textContent=V;$('Vho').textContent=Vh;
+  document.querySelectorAll('#presets button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.v===V));
+  $('status').textContent=`breakpoint ${L.name} · N ${N} · M ${M} · S ${S} · p ${p} · c ${n2(c)}`+($('nav').checked&&V<1056?' · side nav only pushes content from 1056 up':'');
+
+  /* §1–2 grid */
+  $('gcalc').textContent=
+`b = max{ i : V_i ≤ ${V} } = ${L.name}  →  N = ${N}, M = ${M}
+G = min(V − S, 1584) = min(${V} − ${S}, 1584) = ${G}
+c = (G − 2M) / N = (${G} − ${2*M}) / ${N} = ${n2(c)}
+x0 = S + max(0, (V − S − 1584) / 2) = ${n2(x0)}`;
+  const gi=int('gi',1),gk=int('gk',1),X=x0+M+(gi-1)*c,W=gk*c,w=W-2*p,inGrid=gi>=1&&gi+gk-1<=N;
+  $('bcalc').textContent=
+`X = x0 + M + (i − 1)c = ${n2(x0)} + ${M} + ${gi-1}×${n2(c)} = ${n2(X)}
+W = k c = ${gk} × ${n2(c)} = ${n2(W)}
+w = k c − 2p = ${n2(W)} − ${2*p} = ${n2(w)}
+X_content = X + p = ${n2(X+p)}
+i + k − 1 = ${gi+gk-1} ${inGrid?'≤':'>'} N = ${N}`;
+  $('gnote').textContent=S&&V<1312?`With the side nav open the breakpoint still follows the full viewport, so c is only ${n2(c)} here.`:'';
+  const gd=dispW($('gdraw'),V),kk=V/gd,fs=11*kk;
+  $('gdraw').innerHTML=svg(V,S,L,132,
+    `<rect class="${inGrid?'s-box':'s-bad'}" x="${X}" y="64" width="${W}" height="48"/>`+
+    (w>0?`<rect class="s-cont" x="${X+p}" y="72" width="${w}" height="32"/>`:'')+
+    `<text class="t-x" x="${X+p+6*kk}" y="${88+fs*.35}" font-size="${fs}">i ${gi} · k ${gk} · W ${n2(W)}</text>`,gd,`Grid with ${N} columns and a box at column ${gi} spanning ${gk}`);
+  chk.push([inGrid,'Box stays in the grid',`i ≥ 1 and i + k − 1 = ${gi+gk-1} ≤ N = ${N}`]);
+
+  /* §2 cards */
+  const m=int('cm',1),n=int('cn',1),f=fitCards(m,p,N,c),rows=Math.ceil(n/f.r),cW=f.k*c,cw=cW-2*p;
+  $('ccalc').textContent=
+`k_min = ceil((m + 2p) / c) = ceil((${m} + ${2*p}) / ${n2(c)}) = ${f.kmin}
+r = max{ d : d | ${N}, ${N}/d ≥ ${f.kmin} } = ${f.r}${f.narrow?'   (k_min > N, so r = 1)':''}
+k = N / r = ${f.k}
+rows = ceil(n / r) = ceil(${n} / ${f.r}) = ${rows}
+W = k c = ${n2(cW)},  w = W − 2p = ${n2(cw)}`;
+  $('cnote').innerHTML=f.narrow?`<span class="warn">k_min is larger than N. Redesign this content for narrow screens.</span>`:(cw<m?`<span class="warn">Content width ${n2(cw)} is below m = ${m}.</span>`:`Content width ${n2(cw)} is at least m = ${m}.`);
+  const cd=dispW($('cdraw'),V),ck=V/cd,cfs=11*ck,rd=Math.min(rows,4),ch=88,gap=16;
+  let inner='';
+  for(let r=0;r<rd;r++)for(let q=0;q<f.r;q++){const idx=r*f.r+q;if(idx>=n)break;
+    const x=left+q*cW,y=64+r*(ch+gap);
+    inner+=`<rect class="s-box" x="${x}" y="${y}" width="${cW}" height="${ch}"/><rect class="s-cont" x="${x+p}" y="${y+16}" width="${Math.max(0,cw)}" height="${ch-32}"/>`;
+    inner+=`<text class="t-x" x="${x+p+6*ck}" y="${y+16+cfs*1.5}" font-size="${cfs}">${idx===0?`W ${n2(cW)} · w ${n2(cw)}`:`card ${idx+1}`}</text>`}
+  const cH=64+rd*(ch+gap)+(rows>rd?30*ck:0);
+  if(rows>rd)inner+=`<text class="t-m" x="${left+16*ck}" y="${cH-10*ck}" font-size="${cfs}">+ ${rows-rd} more row${rows-rd>1?'s':''}</text>`;
+  $('cdraw').innerHTML=svg(V,S,L,cH,inner,cd,`${n} cards, ${f.r} per row`);
+  chk.push([!f.narrow&&cw>=m,'Cards content fits',f.narrow?`k_min = ${f.kmin} exceeds N = ${N}; use the narrow-screen design`:`w = ${n2(cw)} ≥ m = ${m}`]);
+
+  /* worked examples */
+  $('ex').innerHTML='<tr><th class="n">V</th><th class="n">S</th><th class="n">N</th><th class="n">c</th><th class="n">Cards per row</th><th class="n">W</th><th class="n">w</th></tr>'+
+   SPEC_EX.map(([v,s])=>{const l=lay(v,s),q=fitCards(m,p,l.N,l.c);return`<tr class="${v===V?'hl':''}"><td class="n">${v}</td><td class="n">${s}</td><td class="n">${l.N}</td><td class="n">${n2(l.c)}</td><td class="n">${q.r}</td><td class="n">${n2(q.k*l.c)}</td><td class="n">${n2(q.k*l.c-2*p)}</td></tr>`}).join('');
+  if(m===240&&p===16){
+    const ok=SPEC_EX.every(([v,s,N2,c2,r2,W2,w2])=>{const l=lay(v,s),q=fitCards(240,16,l.N,l.c);return l.N===N2&&n2(l.c)===c2&&q.r===r2&&n2(q.k*l.c)===W2&&n2(q.k*l.c-32)===w2});
+    $('exnote').innerHTML=(ok?'All five rows match the spec table. ':'<span class="warn">A row differs from the spec table. </span>')+'At V = 1056, three cards could fit, but 3 does not divide 16, so the rule gives two wide cards.'}
+  else $('exnote').textContent='The spec table uses m = 240 and gutters (p = 16).';
+
+  /* aspect */
+  const ak=int('ak',1),[aa,ab]=RATIOS[+$('ar').value],aW=ak*c,aH=aW*ab/aa,aOk=ak<=N;
+  $('acalc').textContent=
+`W = k c = ${ak} × ${n2(c)} = ${n2(aW)}
+H = W × b / a = ${n2(aW)} × ${ab} / ${aa} = ${n2(aH)}`+(aOk?'':`\nk = ${ak} is larger than N = ${N}`);
+  $('adraw').innerHTML=`<svg viewBox="0 0 ${aW} ${aH}" style="width:${Math.min(aW,Math.max(120,($('adraw').clientWidth||aW)-18))}px;max-width:100%;max-height:300px" role="img" aria-label="Box ${aa}:${ab}"><rect class="${aOk?'s-box':'s-bad'}" x="0" y="0" width="${aW}" height="${aH}"/><line x1="0" y1="0" x2="${aW}" y2="${aH}" stroke="var(--accent)" stroke-opacity=".35" vector-effect="non-scaling-stroke"/><line x1="${aW}" y1="0" x2="0" y2="${aH}" stroke="var(--accent)" stroke-opacity=".35" vector-effect="non-scaling-stroke"/></svg>`;
+
+  /* §3 spacing */
+  const d=Math.max(0,+$('sd').value||0),sd=snap(d);
+  $('scalc').textContent=sd===null?`s(d) = min{ t ∈ T : t ≥ ${d} }  →  none\nValues above 160 need an explicit layout decision.`:`s(d) = min{ t ∈ T : t ≥ ${d} } = ${sd}${sd===d?'   (already a token)':''}`;
+  $('chips').innerHTML=T.map(t=>`<span class="chip ${t===sd?'on':''}">${t}</span>`).join('');
+  chk.push([sd!==null&&sd===d,'Spacing is a token',sd===null?`d = ${d} is above 160; make an explicit layout decision`:sd===d?`d = ${d} is in T`:`d = ${d} is not in T; round up to ${sd}`,sd!==null&&sd!==d]);
+  const tk=TYPE[+$('tt').value],lam=int('tl',1),pt=Math.max(0,+$('tpt').value||0),pb=Math.max(0,+$('tpb').value||0);
+  $('tcalc').textContent=`${tk[0]}: F = ${tk[1]}, L = ${tk[2]}\nH_text = λL + P_top + P_bottom = ${lam}×${tk[2]} + ${pt} + ${pb} = ${lam*tk[2]+pt+pb}`;
+  const inScale=SCALE.some(n=>Frec(n)===tk[1]);
+  chk.push([inScale,'Type size is on the scale',`${tk[0]} uses F = ${tk[1]}, which is step ${SCALE.find(n=>Frec(n)===tk[1])||'none'}`]);
+  const tokenOf=F=>TYPE.filter(t=>t[1]===F).map(t=>t[0]).join(', ');
+  $('scale').innerHTML='<tr><th class="n">n</th><th class="n">Recurrence</th><th class="n">Direct form</th><th>Agree</th><th>Tokens at this size</th></tr>'+
+   SCALE.map(i=>{const a=Frec(i),b=Fdir(i);return`<tr class="${a===tk[1]?'hl':''}"><td class="n">${i}</td><td class="n">${a}</td><td class="n">${b}</td><td>${a===b?'<span class="pill ok">yes</span>':'<span class="pill bad">no</span>'}</td><td>${tokenOf(a)}</td></tr>`}).join('');
+
+  /* §4 control inset */
+  const h=+$('ch').value,ct=TYPE[+$('ct').value],inset=(h-ct[2])/2,hName=HEIGHTS.find(x=>x[1]===h)[0];
+  $('ycalc').textContent=`y_inset = (h − L) / 2 = (${h} − ${ct[2]}) / 2 = ${n2(inset)}${h<ct[2]?'\nh < L: the text does not fit this control':''}`;
+  chk.push([h>=ct[2],'Text fits its control',`h = ${h} (${hName}) ${h>=ct[2]?'≥':'<'} L = ${ct[2]} for ${ct[0]}`]);
+  const t=tw($('btxt').value||''),bw=t+80;
+  $('bwcalc').textContent=`t = ${t}  (${$('meas').checked?'measured':'7.5 px per character'})\nW_button = t + 80 = ${bw}`;
+  $('bdraw').innerHTML=`<div class="demo-btn" style="width:${bw}px;height:${h}px"><span class="l">${($('btxt').value||'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}</span><span class="r" style="width:64px"></span></div>`;
+
+  /* table fit */
+  const th=Math.max(0,+$('tH').value||0),tb=Math.max(0,+$('tT').value||0),tc=Math.max(0,+$('tC').value||0),tp=Math.max(0,+$('tP').value||0),tg=Math.max(0,+$('tG').value||0),rh=+$('tR').value,tn=int('tN',0);
+  const Hf=48+th+tb+tc+tp+tg,fit=Math.max(0,Math.floor((Vh-Hf)/rh)),shown=Math.min(tn,fit);
+  $('tfcalc').textContent=
+`H_f = 48 + ${th} + ${tb} + ${tc} + ${tp} + ${tg} = ${Hf}
+R_fit = max(0, floor((V_h − H_f) / h)) = floor((${Vh} − ${Hf}) / ${rh}) = ${fit}
+R_shown = min(n, R_fit) = min(${tn}, ${fit}) = ${shown}`+(fit===0?'\nR_fit is 0: let the page scroll.':'');
+  const seg=(label,v,cls)=>v>0?`<div class="${cls}" style="height:${Math.max(16,Math.min(v,64))}px"><span>${label}</span><span>${v}</span></div>`:'';
+  $('budget').innerHTML=seg('App header',48,'fx')+seg('Page title',th,'fx')+seg('Toolbar',tb,'fx')+seg('Column header',tc,'fx')+seg('Gaps',tg,'fx')+
+    `<div class="rows" style="height:${Math.max(24,Math.min(Math.max(0,Vh-Hf),160))}px"><span>${shown} of ${tn} rows × ${rh}</span><span>${Math.max(0,Vh-Hf-tp)}</span></div>`+seg('Pagination',tp,'fx');
+
+  /* §5 checks */
+  chk.push([true,'Column widths stay fractional',`c = ${n2(c)}; do not round each column to 8 or the total drifts`,true]);
+  $('checks').innerHTML=chk.map(([ok,t,d,soft])=>`<li><span class="pill ${ok?'ok':soft?'info':'bad'}">${ok?'pass':soft?'note':'fail'}</span><div>${t}<span class="d">${d}</span></div></li>`).join('');
+}
+
+/* ---- setup ---- */
+[375,768,1056,1440,1920].forEach(v=>{const b=document.createElement('button');b.type='button';b.textContent=v;b.dataset.v=v;b.onclick=()=>{$('V').value=v;render()};$('presets').append(b)});
+RATIOS.forEach(([a,b],i)=>$('ar').add(new Option(`${a}:${b}`,i)));$('ar').value=5;
+TYPE.forEach((t,i)=>{$('tt').add(new Option(`${t[0]} (${t[1]}/${t[2]})`,i));$('ct').add(new Option(`${t[0]} (${t[1]}/${t[2]})`,i))});$('tt').value=2;$('ct').value=1;
+HEIGHTS.forEach(([n,v])=>$('ch').add(new Option(`${n} · ${v}`,v)));$('ch').value=40;
+ROWS.forEach(([n,v])=>$('tR').add(new Option(`${n} · ${v}`,v)));$('tR').value=40;
+document.querySelectorAll('input,select').forEach(e=>e.addEventListener('input',render));
+addEventListener('resize',render);
+if(innerWidth<600)$('V').value=375;
+
+document.fonts&&document.fonts.ready.then(()=>render());
+render();
+})();
+</script>
+</body>
+</html>

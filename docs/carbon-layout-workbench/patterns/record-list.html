@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Record list | Carbon Layout Workbench</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;600&display=swap">
+<link rel="stylesheet" href="../assets/css/lab.css">
+<link rel="stylesheet" href="../assets/css/shell.css">
+</head>
+<body data-root="../" data-page="patterns/record-list.html">
+<div class="sh-main">
+<main class="sh-content" id="main">
+
+<div class="sh-head">
+  <p class="sh-crumb">Patterns</p>
+  <h1 id="page-title">Record list</h1>
+  <p class="sh-lead">3 strings, 1 date and options. Every position in the preview comes from the equations. Sample data is made up.</p>
+</div>
+
+<section class="sh-card" id="plist">
+<div class="ctl" id="Lpresets"></div>
+<div class="ctl">
+ <div><label for="LV">Viewport width V: <b id="LVo"></b></label><input id="LV" type="range" min="320" max="1920" value="1440"></div>
+ <div><label for="LH">Viewport height Vh: <b id="LHo"></b></label><input id="LH" type="range" min="480" max="1200" step="4" value="900"></div>
+ <label class="c"><input type="checkbox" id="Lnav" checked>Side nav 256 (from 1056 up)</label>
+ <label class="c"><input type="checkbox" id="Lgrid" checked>Show grid and boxes</label>
+ <label class="c"><input type="checkbox" id="Lmeas">Measure real text (off = 7.5 px/char)</label>
+ <label class="c"><input type="checkbox" id="Lreal">Preview at 100% (scroll)</label>
+</div>
+<h2>First record (edit to test)</h2><div class="fields" id="Lfields"></div>
+<h2>Weights (higher goes first)</h2><div class="ctl" id="Lweights"></div><div class="ctl"><label>Tolerance <b id="Ltolo">5</b><input type="range" id="Ltol" min="0" max="50" value="5"></label></div><h2 id="Lmode"></h2><div id="Lwrap"><div id="Lstage"></div></div>
+<h2>Calculation</h2><pre id="Lcalc"></pre>
+<h2>Fields</h2><div class="scroll"><table id="Ltbl"></table></div>
+<p class="sec" style="margin-top:16px">Grid values follow the Carbon 2x Grid. Width cap, content-to-width, spare-column, stacking and side-nav threshold rules are our own proposals.</p>
+</section>
+
+<details><summary>Rules and known limits</summary><ul>
+<li>Column: c = (G − 2M) / N. Span: k = min(N, ceil((m + 32) / c)).</li>
+<li>Weight sets order and visibility. Schema, content and UI hints set width.</li>
+<li>A lower field may fill a gap only if its weight is within the tolerance of the next field.</li>
+<li>Fields are sorted within a section. Sections rank by their highest weight; pinLast keeps totals last.</li>
+<li>Line items keep required columns, then add by weight. Others go to row details, which open on validation errors.</li>
+<li>Record list: weights order table columns and card fields. Options stays last in its row. Spans are capped at N in cards.</li>
+<li>These are our own rules, not Carbon rules. The page mimics Carbon sizing and does not use Carbon components.</li>
+<li>Limits: partial JSON Schema support, browser-only validation, no API. Breakpoints use full viewport width.</li>
+</ul></details>
+
+<nav class="sh-pager" id="sh-pager" aria-label="Previous and next"></nav>
+
+</main>
+</div>
+<script src="../assets/js/shell.js"></script>
+<script src="../assets/js/lab/rows.js"></script>
+<script src="../assets/js/lab/list.js"></script>
+</body>
+</html>
