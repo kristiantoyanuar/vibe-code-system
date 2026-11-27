@@ -12,7 +12,7 @@ header button { margin-left: auto; }
 .filters { margin-bottom: 0.75rem; }
 .split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem; }
 .split.documents { grid-template-columns: minmax(0, 1fr) minmax(0, 4fr); }
-.pane { overflow: auto; max-height: calc(100vh - 9.5rem); }
+.pane { overflow: auto; }
 .detail { border-left: 1px solid var(--line); padding-left: 1rem; }
 table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; vertical-align: top; padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--line); }
@@ -20,7 +20,6 @@ th { position: sticky; top: 0; background: Canvas; }
 tbody tr { cursor: pointer; }
 tbody tr:hover, tbody tr.selected { background: var(--line); }
 .matrix tbody tr { cursor: auto; }
-.matrix-pane { max-height: calc(100vh - 13rem); }
 td.can { background: color-mix(in srgb, #2e9e4f 22%, transparent); }
 td.cannot { background: color-mix(in srgb, #d64545 22%, transparent); }
 td.undecided, .muted { opacity: 0.6; }
@@ -40,9 +39,6 @@ button.twist { background: none; border: 0; padding: 0; color: inherit; font: in
 .tag { font-size: 0.75rem; border: 1px solid var(--line); border-radius: 999px; padding: 0 0.35rem; margin-right: 0.3rem; }
 .filters button.selected { font-weight: 700; text-decoration: underline; }
 .flag { color: #d99a00; cursor: help; }
-.split .pane { max-height: calc(100vh - 12rem); }
-.split.documents .pane { max-height: calc(100vh - 9.5rem); }
-.changes-pane { max-height: calc(100vh - 13rem); }
 ul.changes { list-style: none; padding: 0; }
 ul.changes li { margin-bottom: 0.35rem; }
 ul.changes tr { cursor: auto; }
@@ -82,9 +78,16 @@ summary { cursor: pointer; margin-bottom: 0.3rem; }
 .split.documents.with-code { grid-template-columns: minmax(0, 1fr) minmax(0, 2.5fr) minmax(0, 4fr); }
 .filters h2 { margin: 0; }
 .filters .close { margin-left: auto; }
-/* The panels reach the bottom of the window. In the code panel only the code scrolls, so that the file's name and
-   both scrollbars stay in view. */
-.split.documents.services .pane { box-sizing: border-box; height: calc(100vh - 6.5rem); max-height: none; }
+/* On a wide window, a tab with panels fills it exactly: its panels take what is left under its controls, and each
+   scrolls by itself. Tabs without panels scroll as a page. */
+@media (min-width: 801px) {
+  main:has(> .split, > .pane) { box-sizing: border-box; height: 100vh; display: flex; flex-direction: column; }
+  main:has(> .split, > .pane) > * { flex: none; }
+  main > .split, main:has(> .pane) > .pane { flex: 1; min-height: 0; }
+  .split { grid-template-rows: minmax(0, 1fr); }
+  .split > .pane { min-height: 0; }
+}
+/* In the code panel only the code scrolls, so that the file's name and both scrollbars stay in view. */
 .split.documents.services .code-pane { display: flex; flex-direction: column; overflow: hidden; }
 .code { flex: 1; min-height: 0; overflow: auto; display: flex; align-items: flex-start; font-size: 12.5px; line-height: 1.5; }
 .code pre { margin: 0; white-space: pre; overflow-wrap: normal; }
@@ -99,4 +102,6 @@ ul.objects li { margin-bottom: 0.25rem; }
 @media (max-width: 800px) {
   .split, .split.documents, .split.documents.with-code { grid-template-columns: minmax(0, 1fr); }
   .detail { border-left: 0; padding-left: 0; }
+  /* Stacked panels keep a limit, so that the next one is not far down the page. */
+  .pane { max-height: 80vh; }
 }
