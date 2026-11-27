@@ -1,6 +1,6 @@
 # Data model and database migrations: design
 
-27 November 2026. **Built and tested. Not yet installed in the box.** See section 7.
+27 November 2026. **Built and installed in the box.** See section 7. Backups from before: `backups/*-before-db-tools.sql`, image `super-engineer-box:before-db-tools`.
 
 Decided by the user: migrations are sent through MCP tools to the running box, without a rebuild. A separate
 session builds the General Ledger and uses these tools.
