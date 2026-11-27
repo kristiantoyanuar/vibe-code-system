@@ -45,6 +45,7 @@ The box holds one application. Requirements are grouped in modules, two levels a
 | `change_list` | What changed, when and why, by item, module or time |
 | `requirement_save` | Add or change requirements and links, with a reason |
 | `role_list`, `user_list`, `user_save`, `user_password_reset` | The application's users and their roles; see `docs/users-and-sign-in.md` |
+| `menu_list`, `menu_save`, `menu_remove` | The main app's side menu; see `docs/menus.md` |
 | `process_list`, `process_get`, `process_save`, `process_versions` | BPMN process documents |
 | `db_schema`, `migration_list`, `migration_check`, `migration_apply` | The application's real tables (schema `app`) and the SQL migrations that change them; see `docs/db-migration-design.md` |
 

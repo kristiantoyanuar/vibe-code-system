@@ -63,6 +63,12 @@
   margin-right: $spacing-03;
 }
 
+.menu-heading {
+  @include type-style("label-01");
+  padding: $spacing-04 $spacing-05 $spacing-02;
+  color: $text-secondary;
+}
+
 .page-title {
   @include type-style("heading-05");
   margin-bottom: $spacing-06;

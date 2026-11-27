@@ -33,6 +33,7 @@ export function Changes({ params, refresh }: { params: URLSearchParams; refresh:
           <option value="">All changes</option>
           <option value="requirements">Requirements</option>
           <option value="services">Services</option>
+          <option value="menus">Menus</option>
         </select>
         <ModuleSelect modules={modules} value={module} onChange={(value) => set({ module: value, before: "" })} shared={false} />
         <input type="search" placeholder="Item code, such as FR-08" value={code}
@@ -41,8 +42,8 @@ export function Changes({ params, refresh }: { params: URLSearchParams; refresh:
         {data?.length === PAGE && <button onClick={() => set({ before: String(data[data.length - 1].change) })}>Older</button>}
       </div>
       <p className="muted">
-        Every change to requirements, links, modules, releases and services, newest first. When filtered, a change
-        lists only the matching entries. Who made it is not recorded.
+        Every change to requirements, links, modules, releases, services and menu entries, newest first. When
+        filtered, a change lists only the matching entries. Who made it is not recorded.
       </p>
       {!data || data.length === 0 ? (
         // A code that is still being typed is simply not found yet.

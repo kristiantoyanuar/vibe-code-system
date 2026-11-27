@@ -1,10 +1,11 @@
 import { Button, InlineNotification, Loading, ToastNotification } from "@carbon/react";
 import { StrictMode, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { me, signOut, type Me } from "./api";
+import { me, menu, signOut, type Me, type MenuEntry } from "./api";
 import { Centered } from "./Centered";
 import { Home } from "./Home";
-import { pageAt, pages } from "./pages";
+import { MenuPage } from "./MenuPage";
+import { menuCodeAt, pageAt, pages } from "./pages";
 import { PasswordForm } from "./PasswordForm";
 import { Shell } from "./Shell";
 import { SignIn } from "./SignIn";
@@ -15,25 +16,27 @@ function App() {
   const [user, setUser] = useState<Me | null>();
   const [problem, setProblem] = useState("");
   const [changed, setChanged] = useState(false);
-  const [page, setPage] = useState(() => pageAt(location.hash));
+  const [hash, setHash] = useState(() => location.hash);
+  // undefined until the server has answered.
+  const [entries, setEntries] = useState<MenuEntry[]>();
 
   const load = useCallback(
     () =>
-      me().then(
-        (found) => {
+      me()
+        .then(async (found) => {
           setUser(found);
+          setEntries(found && !found.mustChangePassword ? await menu() : undefined);
           setProblem("");
-        },
-        (error: Error) => setProblem(error.message),
-      ),
+        })
+        .catch((error: Error) => setProblem(error.message)),
     [],
   );
 
-  // Asked again when the page or the window changes, so that an ended session or changed roles show.
+  // Asked again when the page or the window changes, so that an ended session, changed roles or menu show.
   useEffect(() => {
     load();
     const moved = () => {
-      setPage(pageAt(location.hash));
+      setHash(location.hash);
       setChanged(false);
       load();
     };
@@ -45,15 +48,21 @@ function App() {
     };
   }, [load]);
 
+  const code = menuCodeAt(hash);
+  const entry = entries?.find((found) => found.code === code);
+  const page = pageAt(hash);
+  const title = code === undefined ? page.title : (entry?.title ?? "Not available");
+
   useEffect(() => {
-    document.title = `${user ? page.title : "Sign in"} - Super Engineer`;
-  }, [user, page]);
+    document.title = `${user ? title : "Sign in"} - Super Engineer`;
+  }, [user, title]);
 
   async function leave() {
     try {
       await signOut();
       location.hash = "";
       setUser(null);
+      setEntries(undefined);
       setProblem("");
     } catch (error) {
       setProblem(`Not signed out: ${(error as Error).message}`);
@@ -89,9 +98,15 @@ function App() {
   }
 
   return (
-    <Shell user={user} page={page} onSignOut={leave}>
+    <Shell user={user} hash={code === undefined ? page.hash : hash} menu={entries ?? []} onSignOut={leave}>
       {alert}
-      {page === pages.password ? (
+      {code !== undefined ? (
+        entries ? (
+          <MenuPage entry={entry} />
+        ) : (
+          !problem && <Loading description="Loading" withOverlay={false} />
+        )
+      ) : page === pages.password ? (
         <>
           <h1 className="page-title">Change password</h1>
           {changed && (

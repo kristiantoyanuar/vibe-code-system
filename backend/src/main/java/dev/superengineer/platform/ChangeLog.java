@@ -29,7 +29,7 @@ class ChangeLog {
                    case when e.entity = 'service' and e.field like '%.%' and e.new_value is not null
                         then (length(rtrim(e.new_value, E'\\n')) - length(replace(rtrim(e.new_value, E'\\n'), E'\\n', ''))
                               + 1) || ' lines' else e.new_value end as new_value,
-                   coalesce(i.code, f.code || ' ' || l.relation || ' ' || t.code, m.code, r.code, e.service) as code
+                   coalesce(i.code, f.code || ' ' || l.relation || ' ' || t.code, m.code, r.code, e.service, e.menu) as code
             from req_change c
             join req_change_entry e on e.change_id = c.id
             left join req_item i on i.id = e.item_id
@@ -81,15 +81,17 @@ class ChangeLog {
         if (kind != null && !kind.isBlank()) {
             where.append(switch (kind) {
                 case "services" -> " and e.entity = 'service'";
-                case "requirements" -> " and e.entity <> 'service'";
-                default -> throw bad("kind is services or requirements");
+                case "requirements" -> " and e.entity not in ('service', 'menu')";
+                case "menus" -> " and e.entity = 'menu'";
+                default -> throw bad("kind is requirements, services or menus");
             });
         }
         if (code != null && !code.isBlank()) {
             Long item = jdbc.queryForList("select id from req_item where code = ?", Long.class, code)
                     .stream().findFirst().orElseThrow(() -> notFound("no such item: " + code));
-            where.append(" and (e.item_id = ? or l.from_item = ? or l.to_item = ?)");
-            args.addAll(List.of(item, item, item));
+            where.append(" and (e.item_id = ? or l.from_item = ? or l.to_item = ?"
+                    + " or (e.entity = 'menu' and e.field = 'requirement' and (e.old_value = ? or e.new_value = ?)))");
+            args.addAll(List.of(item, item, item, code, code));
         }
         if (module != null && !module.isBlank()) {
             // The module and those under it: their own changes, items in them now, and moves in or out.
@@ -106,9 +108,14 @@ class ChangeLog {
                     .append(" or e.item_id in ").append(items)
                     .append(" or l.from_item in ").append(items)
                     .append(" or l.to_item in ").append(items)
+                    // Menu entries that name, or named, a requirement now in the module.
+                    .append(" or e.menu in (select x.menu from req_change_entry x join req_item n"
+                            + " on n.code = x.old_value or n.code = x.new_value"
+                            + " where x.entity = 'menu' and x.field = 'requirement' and n.module_id in ")
+                    .append(ids).append(")")
                     .append(" or (e.field = 'module' and (e.old_value in (").append(in)
                     .append(") or e.new_value in (").append(in).append("))))");
-            for (int i = 0; i < 6; i++) {
+            for (int i = 0; i < 7; i++) {
                 args.addAll(codes);
             }
         }

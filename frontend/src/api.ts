@@ -2,6 +2,14 @@ export type Me = { username: string; displayName: string; roles: string[]; mustC
 
 export type Role = { code: string; title: string };
 
+/** One entry of the signed-in user's menu. The path is its module, from the top. */
+export type MenuEntry = {
+  code: string;
+  title: string;
+  requirements: string[];
+  path: { code: string; name: string }[];
+};
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -39,5 +47,7 @@ export const signOut = () => call("/api/auth/logout", {});
 
 export const changePassword = (currentPassword: string, newPassword: string) =>
   call("/api/auth/password", { currentPassword, newPassword });
+
+export const menu = () => call<MenuEntry[]>("/api/menu");
 
 export const roles = () => call<Role[]>("/api/roles");

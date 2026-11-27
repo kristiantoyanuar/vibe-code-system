@@ -17,7 +17,7 @@ class ChangeTools {
     }
 
     @McpTool(name = "change_list",
-            description = "Changes to requirements, links, modules and services, newest first: reason, time and each old "
+            description = "Changes to requirements, links, modules, services and menu entries, newest first: reason, time and each old "
                     + "and new value (for a service's file only its number of lines). When filtered, a change lists "
                     + "only the matching entries.",
             annotations = @McpTool.McpAnnotations(
@@ -27,7 +27,7 @@ class ChangeTools {
             @McpToolParam(description = "Module code, including the modules under it", required = false)
             String module,
             @McpToolParam(description = "Service name", required = false) String service,
-            @McpToolParam(description = "'services' or 'requirements' to leave out the other", required = false)
+            @McpToolParam(description = "'requirements', 'services' or 'menus' to list only those", required = false)
             String kind,
             @McpToolParam(description = "From this time, such as 2026-11-27T00:00:00+07:00", required = false)
             String since,

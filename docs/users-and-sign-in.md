@@ -72,6 +72,10 @@ It works in requests and in process actions that a request runs, not in backgrou
 Tables `sec_user`, `sec_user_role`, `sec_session` (`V12`). `AuthController`, `UserController`, `Sessions`,
 `Passwords`, `ServiceSignIn`. Test: `AuthCheck` in `box/check.sh`.
 
+## Menu
+
+What a user sees in the side menu follows the same roles; see `menus.md`.
+
 ## Not built
 
 A record of who changed users and roles (they are not in the change record), a record of who changed

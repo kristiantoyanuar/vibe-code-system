@@ -17,21 +17,24 @@ import {
   Theme,
 } from "@carbon/react";
 import { useEffect, useState, type ReactNode } from "react";
-import type { Me } from "./api";
-import type { Page } from "./pages";
+import type { Me, MenuEntry } from "./api";
 import { pages } from "./pages";
+import { SideMenu } from "./SideMenu";
 
-type Props = { user: Me; page: Page; onSignOut: () => void; children: ReactNode };
+type Props = { user: Me; hash: string; menu: MenuEntry[]; onSignOut: () => void; children: ReactNode };
 
 /** The frame around every page of a signed-in user. */
-export function Shell({ user, page, onSignOut, children }: Props) {
+export function Shell({ user, hash, menu, onSignOut, children }: Props) {
   const [userMenu, setUserMenu] = useState(false);
   // Not Carbon's HeaderContainer: it rebuilds everything inside on each change, which empties the page's fields.
   const [isSideNavExpanded, setSideNavExpanded] = useState(false);
   const onClickSideNavExpand = () => setSideNavExpanded((open) => !open);
 
   // Choosing a page closes the user menu.
-  useEffect(() => setUserMenu(false), [page]);
+  useEffect(() => setUserMenu(false), [hash]);
+
+  // On a narrow screen the menu lies over the page that was just chosen.
+  const chosen = () => isSideNavExpanded && onClickSideNavExpand();
 
   return (
     <>
@@ -92,12 +95,12 @@ export function Shell({ user, page, onSignOut, children }: Props) {
           <SideNavLink
             renderIcon={HomeIcon}
             href="#"
-            isActive={page === pages.home}
-            // On a narrow screen the menu lies over the page that was just chosen.
-            onClick={() => isSideNavExpanded && onClickSideNavExpand()}
+            isActive={hash === pages.home.hash}
+            onClick={chosen}
           >
             Home
           </SideNavLink>
+          <SideMenu entries={menu} hash={hash} onChoose={chosen} />
         </SideNavItems>
       </SideNav>
       <Content id="main-content" tabIndex={-1}>{children}</Content>
