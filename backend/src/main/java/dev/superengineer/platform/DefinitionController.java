@@ -6,7 +6,6 @@ import static dev.superengineer.platform.ApiErrors.notFound;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.regex.Pattern;
 import org.kie.kogito.process.bpmn2.BpmnProcess;
 import org.springframework.http.HttpStatus;
@@ -24,7 +23,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Versioned data model and BPMN documents. BPMN is checked when saved and loaded once the save commits. */
+/** Versioned BPMN documents. BPMN is checked when saved and loaded once the save commits. */
 @RestController
 @RequestMapping("/api/definitions")
 class DefinitionController {
@@ -32,7 +31,6 @@ class DefinitionController {
     record NewDefinition(String content, String note) {}
 
     private static final Pattern NAME = Pattern.compile("[a-z][a-z0-9-]{1,49}");
-    private static final Set<String> TYPES = Set.of("data_model", "bpmn");
     private static final int MAX_CONTENT = 500_000;
 
     private final JdbcTemplate jdbc;
@@ -48,7 +46,7 @@ class DefinitionController {
     List<Map<String, Object>> list() {
         return jdbc.queryForList("""
                 select type, name, max(version) as latest_version from adm_definition
-                group by type, name order by type, name""");
+                where type = 'bpmn' group by type, name order by name""");
     }
 
     @PostMapping(path = "/{type}/{name}", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -56,8 +54,8 @@ class DefinitionController {
     @Transactional
     Map<String, Object> save(@PathVariable String type, @PathVariable String name,
             @RequestBody NewDefinition request) {
-        if (!TYPES.contains(type)) {
-            throw bad("type must be data_model or bpmn; requirements are saved as items");
+        if (!type.equals("bpmn")) {
+            throw bad("type must be bpmn; requirements are saved as items and tables are changed by migrations");
         }
         if (!NAME.matcher(name).matches()) {
             throw bad("name must be 2 to 50 characters: lower case letters, digits and hyphens, starting with a letter");
@@ -66,8 +64,7 @@ class DefinitionController {
         if (content == null || content.isBlank() || content.length() > MAX_CONTENT) {
             throw bad("content is required, up to " + MAX_CONTENT + " characters");
         }
-        boolean process = type.equals("bpmn");
-        if (process && (request.note() == null || request.note().isBlank())) {
+        if ((request.note() == null || request.note().isBlank())) {
             throw bad("note is required: say what changed and why");
         }
         // So two saves cannot take the same version number.
@@ -75,26 +72,21 @@ class DefinitionController {
         Integer version = jdbc.queryForObject(
                 "select coalesce(max(version), 0) + 1 from adm_definition where type = ? and name = ?",
                 Integer.class, type, name);
-        BpmnProcess built = null;
-        if (process) {
-            try {
-                built = processes.build(name, version, content);
-            } catch (ProcessReader.Refused refused) {
-                throw bad(refused.getMessage());
-            }
+        BpmnProcess built;
+        try {
+            built = processes.build(name, version, content);
+        } catch (ProcessReader.Refused refused) {
+            throw bad(refused.getMessage());
         }
         jdbc.update("insert into adm_definition (type, name, version, content, note) values (?, ?, ?, ?, ?)",
-                type, name, version, content, request.note() == null ? "" : request.note());
-        if (built != null) {
-            BpmnProcess ready = built;
-            // Not before: if the save rolls back, nothing may run on this version.
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    processes.add(name, version, ready);
-                }
-            });
-        }
+                type, name, version, content, request.note());
+        // Not before: if the save rolls back, nothing may run on this version.
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                processes.add(name, version, built);
+            }
+        });
         return Map.of("type", type, "name", name, "version", version);
     }
 
@@ -103,7 +95,7 @@ class DefinitionController {
             @RequestParam(required = false) Integer version) {
         return jdbc.queryForList("""
                 select type, name, version, note, content, created_at::text as created_at from adm_definition
-                where type = ? and name = ? and version = coalesce(?, version)
+                where type = ? and type = 'bpmn' and name = ? and version = coalesce(?, version)
                 order by version desc limit 1""", type, name, version)
                 .stream().findFirst()
                 .orElseThrow(() -> notFound("no such definition or version"));
@@ -128,7 +120,7 @@ class DefinitionController {
     List<Map<String, Object>> versions(@PathVariable String type, @PathVariable String name) {
         List<Map<String, Object>> versions = jdbc.queryForList("""
                 select version, note, created_at::text as created_at from adm_definition
-                where type = ? and name = ? order by version""", type, name);
+                where type = ? and type = 'bpmn' and name = ? order by version""", type, name);
         if (versions.isEmpty()) {
             throw notFound("no such definition");
         }

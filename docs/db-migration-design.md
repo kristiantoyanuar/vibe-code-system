@@ -7,20 +7,24 @@ session builds the General Ledger and uses these tools.
 
 ## 1. The main idea
 
-- The **data model** document says what the tables should be (as now, free text).
+- The **data model** is the tables themselves, drawn in the admin app.
 - A **migration** is the SQL that changes the real tables. The building session writes it.
 - The box tries it, applies it and remembers it. A migration is never edited. A mistake is fixed by the next one.
+
+**Changed later on 27 November 2026:** the data model document feature was removed. The real tables are the data
+model. `migration_apply` takes no data model version (`V8__no_data_model.sql`). Sections below say how it was first
+designed.
 
 ## 2. Tools
 
 | Tool | Does | Changes data |
 | --- | --- | --- |
 | `db_schema` | Shows the application's real tables: columns, constraints, indexes, triggers, row counts | No |
-| `migration_list` | Applied migrations: number, name, note, data model version, time. One can be read with its SQL | No |
+| `migration_list` | Applied migrations: number, name, note, time. One can be read with its SQL | No |
 | `migration_check` | Runs the SQL, reports what would change or the error, then undoes everything | No |
 | `migration_apply` | Runs the SQL and records it, in one transaction. Claude shows it and asks you first | Yes |
 
-`migration_apply` needs: a name, the SQL, a note saying why, and the data model version it follows.
+`migration_apply` needs: a name, the SQL and a note saying why.
 
 `migration_check` reports tables and columns added, changed and removed, and changes in row counts. Anything
 that loses data is listed first.
@@ -57,8 +61,7 @@ Your review of the SQL before it is applied is the protection.
 
 ## 5. Not included
 
-- No SQL generated from the data model.
-- No automatic comparison of the data model with the tables. The session compares using `db_schema`.
+- No SQL generated from a written design.
 - No automatic backup. Before a migration that loses data, take a `pg_dump` into `backups/`.
 - No undo. Write a new migration.
 - No loading of migrations into a new empty box. Needed later. Until then the database backup is the only copy.
@@ -93,10 +96,9 @@ All four steps were built together at the user's request.
 - `dataLoss` does not see values overwritten by an `update`.
 - Statement limit 30 seconds, lock wait 5 seconds.
 - Restoring a database dump into a **new** box: start the box once first, so the logins exist.
-- The admin app's **Data model** tab shows an ERD drawn from the real tables, with the saved document folded below
+- The admin app's **Data model** tab shows an ERD drawn from the real tables
   (`DataModel.tsx`, `Erd.tsx`, layout in `erd.ts`), with the
-  relationships in words and each table's constraints, indexes and triggers. It does not read the data model text
-  and does not list migrations.
+  relationships in words and each table's constraints, indexes and triggers. It does not list migrations.
 
 Tests: `DatabaseCheck.java` in `box/check.sh`. Also rehearsed on a copy of the real database: upgrade, data
 unchanged, ordinary saves still work, restart, and the previous image still starts on the upgraded database.

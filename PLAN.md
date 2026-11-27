@@ -43,7 +43,8 @@ Phases 0 to 4 are the proof of concept. Phases 5 and 6 only happen if the PoC su
 - Check platform status. **Done** (`server_health`).
 - One application per box (decided 26 November 2026), so no application tools.
 - Versioned requirement items, links and role permissions. **Done** (brought forward from Phase 2).
-- Save and read versioned data model and BPMN text. **Done.**
+- Save and read versioned BPMN text. **Done.** Data model text was removed on 27 November 2026: the real tables are
+  the data model, changed by migrations through MCP.
 - Modules to group requirements, and a separate read-only admin app including the role matrix. **Done.**
 - Change record for requirements, links and modules, with `change_list`. **Done.**
 - Dependencies (`depends_on`) with cycle checks, one-way review flags and `requirement_link_list`. **Done.**

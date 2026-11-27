@@ -21,7 +21,7 @@ class DatabaseTools {
 
     @McpTool(name = "db_schema",
             description = "The application's tables that really exist (schema app): columns, constraints, indexes, "
-                    + "triggers and row counts, then views, functions and types. Compare with datamodel_get.",
+                    + "triggers and row counts, then views, functions and types. This is the data model.",
             annotations = @McpTool.McpAnnotations(
                     readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
     String schema() {
@@ -57,15 +57,11 @@ class DatabaseTools {
     String apply(
             @McpToolParam(description = "Short unique name, for example 'journal_tables'") String name,
             @McpToolParam(description = SQL) String sql,
-            @McpToolParam(description = "What changes and why") String note,
-            @McpToolParam(description = "Version of the data model this follows") Integer dataModelVersion,
-            @McpToolParam(description = "Data model name, 'main' if left out", required = false) String dataModel) {
+            @McpToolParam(description = "What changes and why") String note) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("name", name);
         body.put("sql", sql);
         body.put("note", note);
-        body.put("dataModelVersion", dataModelVersion);
-        body.put("dataModel", dataModel);
         return api.post(body, uri -> uri.path("/api/db/migrations").build());
     }
 }

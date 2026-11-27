@@ -151,7 +151,7 @@ The application keeps who may approve in its own checks. jBPM's own task list is
 | --- | --- |
 | Platform | Saved versions protected from edit and delete |
 | `journal` | Process name, version and run id of the current submission |
-| Data model `main` | Needs a new version for these columns |
+| Table `journal` | Created with these columns by a migration |
 
 ## 11. Limits of this design
 

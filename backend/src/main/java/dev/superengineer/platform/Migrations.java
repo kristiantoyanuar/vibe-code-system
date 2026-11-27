@@ -199,7 +199,7 @@ class Migrations {
     }
 
     /** Runs the SQL and records it, both or neither. */
-    Map<String, Object> apply(String name, String script, String note, String dataModel, int dataModelVersion) {
+    Map<String, Object> apply(String name, String script, String note) {
         try (Connection connection = connect()) {
             connection.setAutoCommit(false);
             try {
@@ -221,14 +221,12 @@ class Migrations {
                 Report report = run(connection, script);
                 int number;
                 try (PreparedStatement insert = connection.prepareStatement("""
-                        insert into public.adm_migration (number, name, script, note, data_model, data_model_version)
-                        select coalesce(max(number), 0) + 1, ?, ?, ?, ?, ? from public.adm_migration
+                        insert into public.adm_migration (number, name, script, note)
+                        select coalesce(max(number), 0) + 1, ?, ?, ? from public.adm_migration
                         returning number""")) {
                     insert.setString(1, name);
                     insert.setString(2, script);
                     insert.setString(3, note);
-                    insert.setString(4, dataModel);
-                    insert.setInt(5, dataModelVersion);
                     try (ResultSet saved = insert.executeQuery()) {
                         saved.next();
                         number = saved.getInt(1);

@@ -5,7 +5,8 @@ MCP is the interface, BPMN is the behaviour backbone, React renders metadata-dri
 
 Status (2026-11-26): one Docker box with Java 21, Spring Boot 3.5, jBPM 10.2.0, PostgreSQL 17, nginx and an
 empty React app, plus a separate MCP server. The box holds one application. Tools cover health, versioned requirement items
-and links (`req_*` tables), and data model / BPMN documents (stored only, nothing runs). Tool names are area first, then action
+and links (`req_*` tables), and BPMN documents. The data model is the real tables in
+schema `app` (the data model document feature was removed on 2026-11-27). Tool names are area first, then action
 (`requirement_list`, `process_save`). The main app owns the
 data; MCP tools only call its API. Every requirement, link and module change is recorded by database triggers
 (`req_change*`, read with `change_list`; no author, user decision). New requirement columns need to be added to
@@ -27,7 +28,7 @@ and the data model, so check recent changes before restarting the box.
   `docs/db-migration-design.md`). Never run that SQL on the application's own or the superuser connection.
 - Platform tables: Flyway files in `backend/src/main/resources/platform-migrations/`. Add new ones, never edit
   applied ones. The user's real requirements are in the database: back up before upgrading.
-- Requirements are grouped in modules (two levels; roles have none). Data model and processes are not grouped yet.
+- Requirements are grouped in modules (two levels; roles have none). Tables and processes are not grouped yet.
 - The MCP server is kept separate from the main app. No token at this stage (user decision)
 - Today jBPM compiles BPMN at build time. Such a BPMN file's `drools:packageName` must be under `dev.superengineer`,
   otherwise the application fails to start.

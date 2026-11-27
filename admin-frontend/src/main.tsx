@@ -41,8 +41,8 @@ function App() {
       </header>
       {current === "requirements" && <Requirements selected={selected} params={params} refresh={refresh} />}
       {current === "permissions" && <Permissions refresh={refresh} />}
-      {current === "datamodel" && <DataModel selected={selected} refresh={refresh} />}
-      {current === "processes" && <Documents type="bpmn" selected={selected} refresh={refresh} />}
+      {current === "datamodel" && <DataModel refresh={refresh} />}
+      {current === "processes" && <Documents selected={selected} refresh={refresh} />}
       {current === "changes" && <Changes params={params} refresh={refresh} />}
     </main>
   );

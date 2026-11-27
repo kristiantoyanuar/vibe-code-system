@@ -6,7 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.Map;
 import org.springframework.stereotype.Component;
 
-/** Versioned text documents in the main application, shared by the data model and process tools. */
+/** Versioned text documents in the main application, used by the process tools. */
 @Component
 class DesignDocuments {
 

@@ -82,10 +82,14 @@ final class DatabaseCheck {
         check(checkAnswer.path("dataLoss").isEmpty(), "nothing is lost");
         check(one("select count(*)::text from pg_tables where schemaname = 'app'").equals("0"), "a check leaves nothing");
 
-        check(post("/migrations", Map.of("name", "first_tables", "sql", tables, "note", "n", "dataModelVersion", 1))
-                .statusCode() == 400, "the data model version must exist");
+        check(post("/migrations", Map.of("name", "first_tables", "sql", tables)).statusCode() == 400,
+                "a note is required");
+        // The data model document is gone: what is left in the table is not served.
         jdbc.update("insert into adm_definition (type, name, version, content, note) "
                 + "values ('data_model', 'main', 1, 'text', 'n') on conflict do nothing");
+        String definitions = base.replace("/db", "/definitions");
+        check(read(definitions).equals("[]") && status(definitions + "/data_model/main") == 404,
+                "old data model documents are not served");
         HttpResponse<String> applied = apply("first_tables", tables);
         check(applied.statusCode() == 201 && json.readTree(applied.body()).path("number").asInt() == 1,
                 "applied as number 1: " + applied.body());
@@ -226,6 +230,15 @@ final class DatabaseCheck {
         return false;
     }
 
+    private static String read(String url) throws Exception {
+        return http.send(HttpRequest.newBuilder(URI.create(url)).build(), HttpResponse.BodyHandlers.ofString()).body();
+    }
+
+    private static int status(String url) throws Exception {
+        return http.send(HttpRequest.newBuilder(URI.create(url)).build(), HttpResponse.BodyHandlers.ofString())
+                .statusCode();
+    }
+
     private static HttpResponse<String> get(String path) throws Exception {
         return http.send(HttpRequest.newBuilder(URI.create(base + path)).build(), HttpResponse.BodyHandlers.ofString());
     }
@@ -241,7 +254,7 @@ final class DatabaseCheck {
     }
 
     private static HttpResponse<String> apply(String name, String sql) throws Exception {
-        return post("/migrations", Map.of("name", name, "sql", sql, "note", "test", "dataModelVersion", 1));
+        return post("/migrations", Map.of("name", name, "sql", sql, "note", "test"));
     }
 
     private static void check(boolean ok, String message) {

@@ -19,7 +19,9 @@ approval, not the inventory example still named in `PLAN.md`.
 
 ## Application tables
 
-Create them with the MCP tools `migration_check` and `migration_apply`, not with platform migrations. They are in
+There is no data model document any more: the tables are the data model. The design text last proposed is
+`gl-data-model-v3.md`. Create tables with the MCP tools `migration_check` and `migration_apply`, not with platform
+migrations. They are in
 the database schema `app`; Java reads and writes them as `app_runtime`. See `db-migration-design.md`.
 
 ## Step 3 as built

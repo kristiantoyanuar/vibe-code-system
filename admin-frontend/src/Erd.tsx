@@ -111,7 +111,7 @@ export function Erd({ schema }: { schema: Schema }) {
   return (
     <>
       <p className="muted">
-        Drawn from the tables that really exist, not from the document below. A three-pronged end means many, a bar
+        Drawn from the tables that really exist, not from a written design. A three-pronged end means many, a bar
         means one, a circle means it may be empty. Bold columns are required. Point at a table to see its lines.
       </p>
       <Diagram schema={schema} picked={picked} pick={setPicked} />

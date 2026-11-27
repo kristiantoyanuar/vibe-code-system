@@ -3,15 +3,14 @@ import { type Document, type DocumentContent, type DocumentVersion, useApi } fro
 import { FlowView } from "./FlowView";
 import { Message, when } from "./ui";
 
-/** Data model or BPMN documents. A process is drawn; both show the text that was saved. */
-export function Documents({ type, selected, refresh }: { type: "data_model" | "bpmn"; selected?: string; refresh: number }) {
-  const tab = type === "bpmn" ? "processes" : "datamodel";
+/** The saved processes: each is drawn, with the saved text below. */
+export function Documents({ selected, refresh }: { selected?: string; refresh: number }) {
   const { data, error } = useApi<Document[]>("/api/definitions", refresh);
   if (!data) return <Message error={error} />;
 
-  const documents = data.filter((document) => document.type === type);
+  const documents = data;
   if (!documents.length) {
-    return <Message empty={`No ${type === "bpmn" ? "processes" : "data model"} saved yet.`} />;
+    return <Message empty="No processes saved yet." />;
   }
   const name = documents.find((document) => document.name === selected)?.name ?? documents[0].name;
 
@@ -21,7 +20,7 @@ export function Documents({ type, selected, refresh }: { type: "data_model" | "b
         <ul>
           {documents.map((document) => (
             <li key={document.name}>
-              <a href={`#${tab}/${document.name}`} className={document.name === name ? "selected" : ""}>
+              <a href={`#processes/${document.name}`} className={document.name === name ? "selected" : ""}>
                 {document.name}
               </a>{" "}
               <span className="muted">v{document.latest_version}</span>
@@ -30,13 +29,13 @@ export function Documents({ type, selected, refresh }: { type: "data_model" | "b
         </ul>
       </div>
       <div className="pane detail">
-        <Content key={name} path={`/api/definitions/${type}/${encodeURIComponent(name)}`} name={name} process={type === "bpmn"} refresh={refresh} />
+        <Content key={name} path={`/api/definitions/bpmn/${encodeURIComponent(name)}`} name={name} refresh={refresh} />
       </div>
     </div>
   );
 }
 
-function Content({ path, name, process, refresh }: { path: string; name: string; process: boolean; refresh: number }) {
+function Content({ path, name, refresh }: { path: string; name: string; refresh: number }) {
   const [version, setVersion] = useState<number | null>(null);
   const versions = useApi<DocumentVersion[]>(`${path}/versions`, refresh);
   const { data, error } = useApi<DocumentContent>(version ? `${path}?version=${version}` : path, refresh);
@@ -53,17 +52,11 @@ function Content({ path, name, process, refresh }: { path: string; name: string;
         </select>
         <span className="muted">{data.note}</span>
       </div>
-      {process ? (
-        <>
-          <FlowView name={name} version={data.version} refresh={refresh} />
-          <details>
-            <summary>Saved BPMN text</summary>
-            <pre>{data.content}</pre>
-          </details>
-        </>
-      ) : (
+      <FlowView name={name} version={data.version} refresh={refresh} />
+      <details>
+        <summary>Saved BPMN text</summary>
         <pre>{data.content}</pre>
-      )}
+      </details>
     </>
   );
 }

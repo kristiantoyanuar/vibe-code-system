@@ -25,7 +25,7 @@ class DatabaseController {
 
     record Script(String sql) {}
 
-    record NewMigration(String name, String sql, String note, String dataModel, Integer dataModelVersion) {}
+    record NewMigration(String name, String sql, String note) {}
 
     private static final Pattern NAME = Pattern.compile("[a-z][a-z0-9_-]{1,59}");
     private static final int MAX_SQL = 200_000;
@@ -46,15 +46,13 @@ class DatabaseController {
     @GetMapping("/migrations")
     List<Map<String, Object>> list() {
         return jdbc.queryForList("""
-                select number, name, note, data_model, data_model_version, applied_at::text as applied_at
-                from adm_migration order by number""");
+                select number, name, note, applied_at::text as applied_at from adm_migration order by number""");
     }
 
     @GetMapping("/migrations/{number}")
     Map<String, Object> get(@PathVariable int number) {
         return jdbc.queryForList("""
-                select number, name, note, data_model, data_model_version, applied_at::text as applied_at,
-                       script as sql
+                select number, name, note, applied_at::text as applied_at, script as sql
                 from adm_migration where number = ?""", number)
                 .stream().findFirst()
                 .orElseThrow(() -> notFound("no such migration"));
@@ -88,15 +86,8 @@ class DatabaseController {
         if (request.note() == null || request.note().isBlank()) {
             throw bad("note is required: say what changes and why");
         }
-        String model = request.dataModel() == null || request.dataModel().isBlank() ? "main" : request.dataModel();
-        Integer version = request.dataModelVersion();
-        if (version == null || jdbc.queryForObject("""
-                select count(*) from adm_definition where type = 'data_model' and name = ? and version = ?""",
-                Integer.class, model, version) == 0) {
-            throw bad("dataModelVersion must be a saved version of the data model '" + model + "'");
-        }
         try {
-            return migrations.apply(request.name(), sql, request.note(), model, version);
+            return migrations.apply(request.name(), sql, request.note());
         } catch (Migrations.Refused refused) {
             throw bad("nothing was changed: " + refused.getMessage());
         }
