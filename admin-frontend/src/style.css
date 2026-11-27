@@ -117,3 +117,5 @@ ul.objects li { margin-bottom: 0.25rem; }
   /* Stacked panels keep a limit, so that the next one is not far down the page. */
   .pane { max-height: 80vh; }
 }
+table.rows td { white-space: nowrap; max-width: 24rem; overflow: hidden; text-overflow: ellipsis; }
+table.rows th { white-space: nowrap; }

@@ -25,7 +25,7 @@ export function DataModel({ selected, params, refresh }: { selected?: string; pa
       ) : !data.tables.length && !data.others.length ? (
         <Message empty="No tables yet. They appear here once a migration has been applied." />
       ) : view === "tables" ? (
-        <Tables schema={data} selected={params.get("name")} />
+        <Tables schema={data} params={params} refresh={refresh} />
       ) : (
         <Erd schema={data} />
       )}

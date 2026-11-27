@@ -1,9 +1,12 @@
 import type { Named, Schema, Table } from "./api";
 import { count, sentence } from "./Erd";
+import { TableData } from "./TableData";
 
 const KINDS: Record<string, string> = { view: "Views", function: "Functions", sequence: "Sequences", type: "Types" };
 
-const link = (name: string) => `#datamodel/tables?name=${encodeURIComponent(name)}`;
+/** The address of a table's structure, or with view settings, of its rows. */
+export const link = (name: string, rows?: Record<string, string>) =>
+  `#datamodel/tables?${new URLSearchParams({ name, ...(rows && { show: "rows", ...rows }) })}`;
 
 /** A column's definition, as the server writes it: type, "not null", then "identity" or "default ...". */
 function parts(definition: string) {
@@ -12,7 +15,9 @@ function parts(definition: string) {
 }
 
 /** Like a database tool: what there is on the left, the chosen one on the right. */
-export function Tables({ schema, selected }: { schema: Schema; selected: string | null }) {
+export function Tables({ schema, params, refresh }: { schema: Schema; params: URLSearchParams; refresh: number }) {
+  const selected = params.get("name");
+  const showRows = params.get("show") === "rows";
   const other = schema.others.find((o) => `${o.kind}:${o.name}` === selected);
   const table = other ? undefined : (schema.tables.find((t) => t.name === selected) ?? schema.tables[0]);
 
@@ -23,7 +28,7 @@ export function Tables({ schema, selected }: { schema: Schema; selected: string 
         <ul className="objects">
           {schema.tables.map((t) => (
             <li key={t.name}>
-              <a href={link(t.name)} className={t === table ? "selected" : ""}>{t.name}</a>{" "}
+              <a href={link(t.name, showRows ? {} : undefined)} className={t === table ? "selected" : ""}>{t.name}</a>{" "}
               <span className="muted">{count(t.rows, "row")}</span>
             </li>
           ))}
@@ -45,7 +50,18 @@ export function Tables({ schema, selected }: { schema: Schema; selected: string 
         })}
       </div>
       <div className="pane detail">
-        {table && <Detail table={table} schema={schema} />}
+        {table && (
+          <>
+            <h2>{table.name} <span className="muted">{count(table.rows, "row")}</span></h2>
+            <nav className="views">
+              <a href={link(table.name)} className={showRows ? "" : "selected"}>Structure</a>
+              <a href={link(table.name, {})} className={showRows ? "selected" : ""}>Data</a>
+            </nav>
+            {showRows
+              ? <TableData key={table.name} table={table.name} params={params} refresh={refresh} />
+              : <Detail table={table} schema={schema} />}
+          </>
+        )}
         {other && (
           <>
             <h2>{other.name} <span className="muted">{other.kind}</span></h2>
@@ -71,7 +87,6 @@ function Detail({ table, schema }: { table: Table; schema: Schema }) {
 
   return (
     <>
-      <h2>{table.name} <span className="muted">{count(table.rows, "row")}</span></h2>
       <h3>Columns ({table.columns.length})</h3>
       <table className="matrix">
         <thead>

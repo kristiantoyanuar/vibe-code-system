@@ -67,7 +67,7 @@ and time (not who: there is no sign-in). Database triggers write the record and 
 
 ## Admin app
 
-<http://127.0.0.1:8400/admin/> shows requirements, role permissions, users, the data model (a diagram and a table list of the application's real tables), processes and changes. A saved
+<http://127.0.0.1:8400/admin/> shows requirements, role permissions, users, the data model (a diagram and a table list of the application's real tables, each with its structure and its rows), processes and changes. A saved
 process is drawn as a diagram with every route listed, from what the application reads (`GET
 /api/definitions/bpmn/{name}/flow`), not from any layout in the file. It
 only reads. Requirements are a tree (module, business requirement, function, then rules, tests and questions)

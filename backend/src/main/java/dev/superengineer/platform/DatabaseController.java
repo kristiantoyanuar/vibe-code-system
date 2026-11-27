@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -37,10 +38,12 @@ class DatabaseController {
 
     private final Implementations implementations;
     private final ChangeLog changes;
+    private final TableRows tables;
     private final TransactionTemplate transaction;
 
     DatabaseController(JdbcTemplate jdbc, Migrations migrations, Implementations implementations, ChangeLog changes,
-            PlatformTransactionManager transactions) {
+            PlatformTransactionManager transactions, TableRows tables) {
+        this.tables = tables;
         this.implementations = implementations;
         this.changes = changes;
         this.transaction = new TransactionTemplate(transactions);
@@ -51,6 +54,14 @@ class DatabaseController {
     @GetMapping("/schema")
     Map<String, Object> schema() {
         return migrations.schema();
+    }
+
+    /** One page of a table's rows. */
+    @GetMapping("/tables/{table}/rows")
+    TableRows.Page rows(@PathVariable String table, @RequestParam(required = false) String sort,
+            @RequestParam(defaultValue = "false") boolean desc, @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "0") long offset) {
+        return tables.read(table, sort, desc, search, offset);
     }
 
     @GetMapping("/migrations")

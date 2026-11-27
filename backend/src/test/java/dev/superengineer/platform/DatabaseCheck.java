@@ -206,6 +206,30 @@ final class DatabaseCheck {
         check(one("select count(*)::text from app.cost_centre").equals("1"), "a new table is usable at once");
         check(refused("delete from adm_migration"), "the restart did not widen the rights");
         check(refused("update platform_schema_history set success = false"), "on either record");
+        rows();
+    }
+
+    private static void rows() throws Exception {
+        check(apply("viewer", """
+                create table viewer (id int primary key, "Odd ""name" text, amount numeric(20,2));
+                insert into viewer select i, case when i = 3 then '50%' when i = 4 then null else 'row ' || i end,
+                    12345678901234567.25 from generate_series(1, 130) i""").statusCode() == 201, "a table to view");
+        JsonNode first = json.readTree(get("/tables/viewer/rows").body());
+        check(first.path("total").asLong() == 130 && first.path("rows").size() == 100, "a page of 100");
+        check(first.path("columns").toString().equals("[\"id\",\"Odd \\\"name\",\"amount\"]"),
+                "columns: " + first.path("columns"));
+        check(first.path("rows").get(0).get(2).asText().equals("12345678901234567.25"), "money stays exact");
+        check(first.path("rows").get(3).get(1).isNull(), "null stays null");
+        JsonNode next = json.readTree(get("/tables/viewer/rows?offset=100").body());
+        check(next.path("rows").size() == 30 && next.path("rows").get(0).get(0).asText().equals("101"), "the rest");
+        JsonNode sorted = json.readTree(get("/tables/viewer/rows?sort=id&desc=true").body());
+        check(sorted.path("rows").get(0).get(0).asText().equals("130"), "sorted");
+        JsonNode found = json.readTree(get("/tables/viewer/rows?search=%25").body());
+        check(found.path("total").asLong() == 1, "% is searched for as itself: " + found.path("total"));
+        check(get("/tables/viewer/rows?sort=nothing").statusCode() == 400, "an unknown column");
+        for (String name : List.of("sec_user", "public.sec_user", "pg_authid", "nothing", "viewer%22%20--")) {
+            check(get("/tables/" + name + "/rows").statusCode() == 404, "only the application's tables: " + name);
+        }
     }
 
     private static String one(String sql) {

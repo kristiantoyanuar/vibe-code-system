@@ -156,3 +156,6 @@ export type User = {
   lastLoginAt: string | null;
   createdAt: string;
 };
+
+/** One page of a table's rows, every value as text. */
+export type Rows = { columns: string[]; rows: (string | null)[][]; total: number; offset: number; limit: number };
