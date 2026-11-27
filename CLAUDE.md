@@ -23,6 +23,8 @@ and the data model, so check recent changes before restarting the box.
 - Run: `docker compose up -d --build --wait`, then http://127.0.0.1:8400
 - Layout: `box/` (Dockerfile, nginx, start script), `backend/` (main app), `mcp-server/` (separate Java project,
   `/mcp`), `frontend/` (main app UI, `/`), `admin-frontend/` (read-only admin UI, `/admin/`, separate on purpose)
+- Application tables are in schema `app`, changed only through the MCP migration tools (user decision; see
+  `docs/db-migration-design.md`). Never run that SQL on the application's own or the superuser connection.
 - Platform tables: Flyway files in `backend/src/main/resources/platform-migrations/`. Add new ones, never edit
   applied ones. The user's real requirements are in the database: back up before upgrading.
 - Requirements are grouped in modules (two levels; roles have none). Data model and processes are not grouped yet.

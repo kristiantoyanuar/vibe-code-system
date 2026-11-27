@@ -14,8 +14,13 @@ user), then `bpmn-deployment-experiment.md` (what was tested, and the traps foun
 | 4. Journal tables, submit, approve, reject, post | **Next** |
 | 5. A simple screen | |
 
-No BPMN process is saved in the real box. Nothing runs processes. The test case is General Ledger journal
+`journal-approval` version 1 is saved in the real box. Nothing runs processes. The test case is General Ledger journal
 approval, not the inventory example still named in `PLAN.md`.
+
+## Application tables
+
+Create them with the MCP tools `migration_check` and `migration_apply`, not with platform migrations. They are in
+the database schema `app`; Java reads and writes them as `app_runtime`. See `db-migration-design.md`.
 
 ## Step 3 as built
 

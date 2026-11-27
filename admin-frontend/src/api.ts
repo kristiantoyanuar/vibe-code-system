@@ -77,3 +77,25 @@ export type FlowLine = { id: string; from: string; to: string; condition: string
 export type Route = { lines: string[]; backTo: string | null };
 export type Flow = { steps: FlowStep[]; lines: FlowLine[]; routes: Route[]; moreRoutes: boolean };
 export type ProcessFlow = { name: string; version: number; note: string; created_at: string; flow?: Flow; problem?: string };
+
+export type Named = { name: string; definition: string };
+export type Table = {
+  name: string;
+  rows: number;
+  primaryKey: string[];
+  columns: Named[];
+  constraints: Named[];
+  indexes: Named[];
+  triggers: Named[];
+};
+/** A foreign key. 'single': at most one row can point at each target row. */
+export type Relation = {
+  name: string;
+  from: string;
+  fromColumns: string[];
+  to: string;
+  toColumns: string[];
+  optional: boolean;
+  single: boolean;
+};
+export type Schema = { tables: Table[]; relations: Relation[] };

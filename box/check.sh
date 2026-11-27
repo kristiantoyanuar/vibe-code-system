@@ -14,20 +14,25 @@ for check in ConditionCheck ProcessCheck; do
   grep -E '^FAILED| checks, |^random' "$log" || tail -20 "$log"
   [ "$ok" = 0 ] || { echo "full log: $log"; exit "$ok"; }
 done
-# The registry in the real application, with a throwaway database on its own network, twice to test a restart.
+# The registry, and the database logins and migrations, in the real application. Each with its own throwaway
+# database on its own network, run twice to test a restart.
 net="se-check-$$"
 db="$net-db"
 trap 'docker rm -f -v "$db" >/dev/null 2>&1; docker network rm "$net" >/dev/null 2>&1 || true' EXIT
 docker network create "$net" >/dev/null
-docker run -d --name "$db" --network "$net" -e POSTGRES_USER=platform -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17 >/dev/null
-for _ in $(seq 60); do docker exec "$db" pg_isready -q -h 127.0.0.1 -U platform && break; sleep 1; done
-for phase in first restarted; do
-  echo "== RegistryCheck $phase"
-  docker run --rm --network "$net" se-check java -cp 'target/classes:target/test-classes:run/BOOT-INF/lib/*' \
-    -Dlogging.level.root=OFF dev.superengineer.platform.RegistryCheck "$phase" "jdbc:postgresql://$db:5432/platform" \
-    >"$log" 2>&1 && ok=0 || ok=$?
-  grep -E '^FAILED| checks, ' "$log" || tail -40 "$log"
-  [ "$ok" = 0 ] || { echo "full log: $log"; exit "$ok"; }
+for check in RegistryCheck DatabaseCheck; do
+  docker rm -f -v "$db" >/dev/null 2>&1 || true
+  docker run -d --name "$db" --network "$net" -e POSTGRES_USER=platform -e POSTGRES_DB=platform \
+    -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17 >/dev/null
+  for _ in $(seq 60); do docker exec "$db" pg_isready -q -h 127.0.0.1 -U platform && break; sleep 1; done
+  for phase in first restarted; do
+    echo "== $check $phase"
+    docker run --rm --network "$net" se-check java -cp 'target/classes:target/test-classes:run/BOOT-INF/lib/*' \
+      -Dlogging.level.root=OFF "dev.superengineer.platform.$check" "$phase" "jdbc:postgresql://$db:5432/platform" \
+      >"$log" 2>&1 && ok=0 || ok=$?
+    grep -E '^FAILED| checks, ' "$log" || tail -40 "$log"
+    [ "$ok" = 0 ] || { echo "full log: $log"; exit "$ok"; }
+  done
 done
 docker rmi se-check >/dev/null
 rm "$log"

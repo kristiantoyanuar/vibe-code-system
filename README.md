@@ -42,10 +42,11 @@ The box holds one application. Requirements are grouped in modules, two levels a
 | `requirement_save` | Add or change requirements and links, with a reason |
 | `datamodel_list`, `datamodel_get`, `datamodel_save`, `datamodel_versions` | Data model documents |
 | `process_list`, `process_get`, `process_save`, `process_versions` | BPMN process documents |
+| `db_schema`, `migration_list`, `migration_check`, `migration_apply` | The application's real tables (schema `app`) and the SQL migrations that change them; see `docs/db-migration-design.md` |
 
 Requirement rules: new or reworded content is a draft and is agreed in a separate step. Every change adds a
 version. Nothing is deleted, only marked dropped. Rewording or dropping something once agreed flags what is
-linked to it. Data models are stored only.
+linked to it. Saving a data model creates no tables; migrations do.
 
 BPMN saved with `process_save` is checked and refused with the reason if wrong. Otherwise it is loaded at once,
 without a restart; nothing can start a run yet. Saved process versions cannot be edited or deleted.
@@ -66,7 +67,7 @@ and time (not who: there is no sign-in). Database triggers write the record and 
 
 ## Admin app
 
-<http://127.0.0.1:8400/admin/> shows requirements, role permissions, data models, processes and changes. A saved
+<http://127.0.0.1:8400/admin/> shows requirements, role permissions, data models, an ERD of the application's real tables, processes and changes. A saved
 process is drawn as a diagram with every route listed, from what the application reads (`GET
 /api/definitions/bpmn/{name}/flow`), not from any layout in the file. It
 only reads. Requirements are a tree (module, business requirement, function, then rules, tests and questions)

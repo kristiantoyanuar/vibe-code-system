@@ -1,0 +1,83 @@
+package dev.superengineer.platform;
+
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.List;
+import org.springframework.boot.context.event.ApplicationEnvironmentPreparedEvent;
+import org.springframework.context.ApplicationListener;
+import org.springframework.core.env.Environment;
+
+/**
+ * Sets up the database logins before anything else connects, on every start. Named in META-INF/spring.factories.
+ *
+ * <ul>
+ * <li>The superuser (spring.flyway.user) is used here and by the platform migrations only.
+ * <li>{@code app_runtime} is what the running application and the engine use. Not a superuser, and not the owner
+ * of the platform's tables, so it cannot switch their protecting triggers off.
+ * <li>{@code app_builder} runs the application's migrations. It owns the schema {@code app} and may touch nothing
+ * of the platform except adding to the migration record.
+ * </ul>
+ */
+class DatabaseSetup implements ApplicationListener<ApplicationEnvironmentPreparedEvent> {
+
+    /** jBPM's own tables. KIE Flyway changes them as app_runtime, so it must own them. */
+    private static final List<String> ENGINE_TABLES = List.of("process_instances", "correlation_instances",
+            "business_key_mapping", "event_types", "kie_flyway_history_runtime_persistence");
+
+    @Override
+    public void onApplicationEvent(ApplicationEnvironmentPreparedEvent event) {
+        Environment environment = event.getEnvironment();
+        try (Connection connection = DriverManager.getConnection(environment.getRequiredProperty("spring.datasource.url"),
+                        environment.getRequiredProperty("spring.flyway.user"),
+                        environment.getProperty("spring.flyway.password", ""));
+                Statement statement = connection.createStatement()) {
+            connection.setAutoCommit(false);
+            for (String role : List.of("app_runtime", "app_builder")) {
+                statement.execute("""
+                        do $$ begin
+                            if not exists (select from pg_roles where rolname = '%1$s') then
+                                create role %1$s login nosuperuser nocreatedb nocreaterole noreplication;
+                            end if;
+                        end $$""".formatted(role));
+            }
+            statement.execute("create schema if not exists app authorization app_builder");
+            statement.execute("alter role app_builder set search_path = app");
+            statement.execute("grant usage on schema app to app_runtime");
+            statement.execute("alter default privileges for role app_builder in schema app "
+                    + "grant select, insert, update, delete on tables to app_runtime");
+            statement.execute("alter default privileges for role app_builder in schema app "
+                    + "grant usage, select on sequences to app_runtime");
+
+            statement.execute("grant usage, create on schema public to app_runtime");
+            statement.execute("grant select, insert, update, delete on all tables in schema public to app_runtime");
+            statement.execute("grant usage, select on all sequences in schema public to app_runtime");
+            // For tables that later platform migrations create.
+            statement.execute("alter default privileges in schema public "
+                    + "grant select, insert, update, delete on tables to app_runtime");
+            statement.execute("alter default privileges in schema public grant usage, select on sequences to app_runtime");
+            for (String table : ENGINE_TABLES) {
+                statement.execute("alter table if exists public." + table + " owner to app_runtime");
+            }
+            // The grants above are too wide for these two. On the very first start V7 does the same.
+            statement.execute("""
+                    do $$ begin
+                        if to_regclass('public.platform_schema_history') is not null then
+                            revoke insert, update, delete on public.platform_schema_history from app_runtime;
+                        end if;
+                        if to_regclass('public.adm_migration') is not null then
+                            revoke insert, update, delete on public.adm_migration from app_runtime;
+                        end if;
+                    end $$""");
+
+            // Inside a function PostgreSQL refuses commit, rollback and savepoints, so a migration cannot
+            // keep part of its changes. It runs with the caller's rights and gives no others.
+            statement.execute("create or replace function public.run_migration(script text) returns void "
+                    + "language plpgsql as 'begin execute script; end'");
+            connection.commit();
+        } catch (SQLException e) {
+            throw new IllegalStateException("The database logins could not be set up: " + e.getMessage(), e);
+        }
+    }
+}

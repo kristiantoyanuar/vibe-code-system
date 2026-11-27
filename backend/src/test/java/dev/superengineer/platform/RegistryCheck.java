@@ -118,7 +118,21 @@ final class RegistryCheck {
         kept("update adm_definition set content = 'x' where type = 'bpmn' and version = 1");
         kept("update adm_definition set type = 'data_model' where type = 'bpmn' and version = 1");
         kept("delete from adm_definition where type = 'bpmn'");
-        kept("truncate adm_definition");
+        // The application may not truncate at all; the trigger still stops the superuser.
+        try {
+            jdbc.execute("truncate adm_definition");
+            check(false, "the application truncated adm_definition");
+        } catch (RuntimeException e) {
+            check(String.valueOf(e.getCause()).contains("permission denied"), "truncate: " + e.getCause());
+        }
+        try (var admin = java.sql.DriverManager.getConnection(
+                app.getEnvironment().getProperty("spring.datasource.url"), "platform", "");
+                var statement = admin.createStatement()) {
+            statement.execute("truncate adm_definition");
+            check(false, "the superuser truncated adm_definition");
+        } catch (java.sql.SQLException e) {
+            check(e.getMessage().contains("cannot be edited or deleted"), "truncate as superuser: " + e.getMessage());
+        }
         jdbc.update("insert into adm_definition (type, name, version, content, note) values ('data_model', 'm', 1, 'a', '')");
         check(jdbc.update("update adm_definition set content = 'b' where type = 'data_model'") == 1
                 && jdbc.update("delete from adm_definition where type = 'data_model'") == 1, "data models are not affected");
