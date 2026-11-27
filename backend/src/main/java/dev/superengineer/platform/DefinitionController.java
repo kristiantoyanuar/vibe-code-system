@@ -7,10 +7,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.kie.kogito.process.bpmn2.BpmnProcess;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -20,7 +23,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Versioned data model and BPMN documents. BPMN is checked when saved; nothing runs it yet. */
+/** Versioned data model and BPMN documents. BPMN is checked when saved and loaded once the save commits. */
 @RestController
 @RequestMapping("/api/definitions")
 class DefinitionController {
@@ -33,8 +36,11 @@ class DefinitionController {
 
     private final JdbcTemplate jdbc;
 
-    DefinitionController(JdbcTemplate jdbc) {
+    private final ProcessRegistry processes;
+
+    DefinitionController(JdbcTemplate jdbc, ProcessRegistry processes) {
         this.jdbc = jdbc;
+        this.processes = processes;
     }
 
     @GetMapping
@@ -68,15 +74,26 @@ class DefinitionController {
         Integer version = jdbc.queryForObject(
                 "select coalesce(max(version), 0) + 1 from adm_definition where type = ? and name = ?",
                 Integer.class, type, name);
+        BpmnProcess built = null;
         if (process) {
             try {
-                ProcessReader.read(name, version, content);
+                built = processes.build(name, version, content);
             } catch (ProcessReader.Refused refused) {
                 throw bad(refused.getMessage());
             }
         }
         jdbc.update("insert into adm_definition (type, name, version, content, note) values (?, ?, ?, ?, ?)",
                 type, name, version, content, request.note() == null ? "" : request.note());
+        if (built != null) {
+            BpmnProcess ready = built;
+            // Not before: if the save rolls back, nothing may run on this version.
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    processes.add(name, version, ready);
+                }
+            });
+        }
         return Map.of("type", type, "name", name, "version", version);
     }
 

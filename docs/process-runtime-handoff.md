@@ -10,24 +10,24 @@ user), then `bpmn-deployment-experiment.md` (what was tested, and the traps foun
 | 0. Java library cache | Done |
 | 1. Condition reader (`Condition.java`) | Done and installed. The user has not said they reviewed it |
 | 2. Checks when BPMN is saved (`ProcessReader.java`, `ProcessContract.java`) | Done and installed. Same |
-| 3. Loading at save and startup | **Next** |
-| 4. Journal tables, submit, approve, reject, post | |
+| 3. Loading at save and startup (`ProcessRegistry.java`, `V6`) | Done and installed (V6 applied) |
+| 4. Journal tables, submit, approve, reject, post | **Next** |
 | 5. A simple screen | |
 
 No BPMN process is saved in the real box. Nothing runs processes. The test case is General Ledger journal
 approval, not the inventory example still named in `PLAN.md`.
 
-## Step 3
+## Step 3 as built
 
-- A registry of loaded processes by name and version. Load on save, and at startup load the newest version and
-  every version with waiting runs. One version failing to load must not stop the application; report it in health.
-- `ProcessReader.read(name, version, text)` already returns the process with conditions attached.
-  `ProcessCheck.load` shows how to make a `BpmnProcess` from it.
-- Version 1 of a new save must be loaded only after its transaction commits.
-- Protect saved BPMN versions from update and delete (new Flyway file, `V6__...`).
-- Test: save version 2 without restart, restart, and **store a `BigDecimal` value (`amount`) through
-  `JDBCProcessInstances`**. Only `Long` has been stored so far.
-- The `process_save` description in the MCP server and `README.md` say nothing runs yet. Update them.
+- `ProcessRegistry`: `newest(name)` is for a new submission, `get(name, version)` for an existing run. Both refuse
+  with the reason if the version cannot be used. A broken newest version is never replaced by an older one.
+- A save builds the process before storing the text and offers it after the commit.
+- Step 4 supplies `PostJournal` and `ReturnToDraft` as `ProcessAction` beans. Without one, the run gets an engine
+  error.
+- `/api/health` has `processes` (loaded and broken). `processDefinitions` now counts loaded saved processes too.
+- `V6` refuses update and delete of saved BPMN, and any truncate of `adm_definition`.
+- `RegistryCheck` runs in `box/check.sh` against a throwaway PostgreSQL, before and after a restart. A `BigDecimal`
+  amount survives `JDBCProcessInstances` exactly.
 
 ## Traps found in testing
 

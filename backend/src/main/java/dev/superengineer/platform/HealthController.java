@@ -14,20 +14,24 @@ class HealthController {
     private final Application engine;
     private final ObjectProvider<Processes> processes;
     private final JdbcTemplate jdbc;
+    private final ProcessRegistry saved;
 
-    HealthController(Application engine, ObjectProvider<Processes> processes, JdbcTemplate jdbc) {
+    HealthController(Application engine, ObjectProvider<Processes> processes, JdbcTemplate jdbc, ProcessRegistry saved) {
         this.engine = engine;
         this.processes = processes;
         this.jdbc = jdbc;
+        this.saved = saved;
     }
 
     @GetMapping("/api/health")
     Map<String, Object> health() {
         // Absent until at least one BPMN file is compiled in.
         Processes definitions = processes.getIfAvailable();
+        ProcessRegistry.Status status = saved.status();
         return Map.of(
                 "engine", engine == null ? "DOWN" : "UP",
-                "processDefinitions", definitions == null ? 0 : definitions.processIds().size(),
+                "processDefinitions", (definitions == null ? 0 : definitions.processIds().size()) + status.loaded().size(),
+                "processes", status,
                 "database", jdbc.queryForObject("select current_setting('server_version')", String.class),
                 "java", Runtime.version().feature());
     }

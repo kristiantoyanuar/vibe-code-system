@@ -9,9 +9,9 @@ and links (`req_*` tables), and data model / BPMN documents (stored only, nothin
 (`requirement_list`, `process_save`). The main app owns the
 data; MCP tools only call its API. Every requirement, link and module change is recorded by database triggers
 (`req_change*`, read with `change_list`; no author, user decision). New requirement columns need to be added to
-the triggers. BPMN will be loaded while the box runs, not compiled into the image (user decision 2026-11-27; not built yet,
+the triggers. BPMN will be loaded while the box runs, not compiled into the image (user decision 2026-11-27;
 see `docs/bpmn-deployment-experiment.md`; design in `docs/process-runtime-design.md`: saved version used at once, own condition reader). Build steps 1 (condition reader) and 2 (checks when BPMN is saved, `ProcessReader`) are done and installed;
-nothing runs processes yet. Backend tests are plain programs (`*Check.java`), no test library; run `box/check.sh`.
+step 3 (loading at save and startup, `ProcessRegistry`) is done and installed. Nothing starts a run yet. Backend tests are plain programs (`*Check.java`), no test library; run `box/check.sh`.
 Before any jBPM work read `docs/process-runtime-handoff.md`. Never use `docker build --no-cache` here.
 Requirement plan: step 1 items and links (done), step 2 BRD document and baselines (role matrix is in the admin app), step 3 tracking
 which artifacts implement which item version (Claude proposes "complete" and asks the user before recording).

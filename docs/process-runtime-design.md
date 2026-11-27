@@ -1,6 +1,6 @@
 # Running processes: design
 
-27 November 2026. **Agreed. Build steps 0 to 2 are done; step 2 awaits your review.** Installed in the box.
+27 November 2026. **Agreed. Build steps 0 to 3 are done and installed in the box.**
 Based on the tests in `bpmn-deployment-experiment.md`. Journal approval (FR-07, FR-08, FR-09) is the example.
 
 ## 1. The main idea

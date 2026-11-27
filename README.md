@@ -47,7 +47,9 @@ Requirement rules: new or reworded content is a draft and is agreed in a separat
 version. Nothing is deleted, only marked dropped. Rewording or dropping something once agreed flags what is
 linked to it. Data models are stored only.
 
-BPMN saved with `process_save` is checked and refused with the reason if wrong; nothing runs it yet. Only
+BPMN saved with `process_save` is checked and refused with the reason if wrong. Otherwise it is loaded at once,
+without a restart; nothing can start a run yet. Saved process versions cannot be edited or deleted.
+`/api/health` lists the loaded versions and any that could not be loaded. Only
 processes the application has code for are accepted (now `journal-approval`), with a note. Rules:
 `docs/process-runtime-design.md` section 5; example: `backend/src/test/resources/journal-approval.bpmn`.
 
@@ -97,7 +99,8 @@ docker compose down -v     # delete the database
 - No TLS or backups. Local use only.
 - If the main app or the MCP server exits, the whole box stops.
 - The main web app is still empty.
-- BPMN files are compiled into the application when the image is built. They go in
-  `backend/src/main/resources`, with a `drools:packageName` under `dev.superengineer`.
+- BPMN saved with `process_save` is loaded while the box runs. A BPMN file put in `backend/src/main/resources`
+  is still compiled into the application when the image is built, and needs a `drools:packageName` under
+  `dev.superengineer`.
 - If the box fails to start, Docker retries three times and then leaves it stopped.
   See why with `docker compose logs box`.
