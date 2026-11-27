@@ -3,6 +3,7 @@ package dev.superengineer.platform;
 import static dev.superengineer.platform.ApiErrors.bad;
 import static dev.superengineer.platform.ApiErrors.notFound;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -106,6 +107,21 @@ class DefinitionController {
                 order by version desc limit 1""", type, name, version)
                 .stream().findFirst()
                 .orElseThrow(() -> notFound("no such definition or version"));
+    }
+
+    /** A saved process as the application reads it: steps, lines and every way through. */
+    @GetMapping("/bpmn/{name}/flow")
+    Map<String, Object> flow(@PathVariable String name, @RequestParam(required = false) Integer version) {
+        Map<String, Object> saved = get("bpmn", name, version);
+        Map<String, Object> answer = new LinkedHashMap<>(saved);
+        answer.remove("content");
+        try {
+            answer.put("flow", ProcessReader.flow(name, (String) saved.get("content")));
+        } catch (ProcessReader.Refused refused) {
+            // Saved by an application that accepted more than this one does.
+            answer.put("problem", refused.getMessage());
+        }
+        return answer;
     }
 
     @GetMapping("/{type}/{name}/versions")

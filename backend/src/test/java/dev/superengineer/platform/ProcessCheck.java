@@ -36,6 +36,7 @@ final class ProcessCheck {
         }
         accepted("the example", good);
         runs();
+        flows();
 
         // Code in the places BPMN allows it.
         refused("script task", "<endEvent id=\"posted\"/>", "<endEvent id=\"posted\"/><scriptTask id=\"s\"><script>System.exit(0);</script></scriptTask>", "'scriptTask' is not allowed");
@@ -98,6 +99,40 @@ final class ProcessCheck {
 
         System.out.println(checked + " checks, " + failed + " failed");
         System.exit(failed == 0 ? 0 : 1);
+    }
+
+    /** What a person is shown must say the same as what runs. */
+    private static void flows() {
+        ProcessReader.Flow flow = ProcessReader.flow("journal-approval", good);
+        Map<String, ProcessReader.FlowStep> steps = new HashMap<>();
+        flow.steps().forEach(step -> steps.put(step.id(), step));
+        Map<String, ProcessReader.FlowLine> lines = new HashMap<>();
+        flow.lines().forEach(line -> lines.put(line.id(), line));
+        check(steps.get("second-needed").kind().equals("fork") && steps.get("to-post").kind().equals("join")
+                && steps.get("post").action().equals("PostJournal"), "kinds and actions: " + flow.steps());
+        check(lines.get("no-second").otherwise() && !lines.get("needs-second").otherwise()
+                && lines.get("needs-second").condition().equals("secondNeeded = true"), "conditions and defaults");
+        List<String> said = flow.routes().stream().map(route -> route.lines().stream()
+                .map(id -> steps.get(lines.get(id).to()))
+                .filter(step -> step.kind().equals("wait") || step.kind().equals("action"))
+                .map(step -> step.action() == null ? step.id() : step.action())
+                .collect(java.util.stream.Collectors.joining(" > "))).toList();
+        check(said.equals(List.of("first-approval > ReturnToDraft", "first-approval > second-approval > ReturnToDraft",
+                "first-approval > second-approval > PostJournal", "first-approval > PostJournal")) && !flow.moreRoutes(),
+                "routes: " + said);
+
+        // A loop through a waiting step is shown once, as going back.
+        ProcessReader.Flow loop = ProcessReader.flow("journal-approval", good.substring(0, good.indexOf("<process")) + """
+                <process id="p"><startEvent id="s"/><exclusiveGateway id="join"/><userTask id="first-approval"/>
+                <exclusiveGateway id="again" default="out"/><task id="p" drools:taskName="PostJournal"/><endEvent id="e"/>
+                <sequenceFlow id="a" sourceRef="s" targetRef="join"/>
+                <sequenceFlow id="b" sourceRef="join" targetRef="first-approval"/>
+                <sequenceFlow id="c" sourceRef="first-approval" targetRef="again"/>
+                <sequenceFlow id="back" sourceRef="again" targetRef="join"><conditionExpression>decision = "rejected"</conditionExpression></sequenceFlow>
+                <sequenceFlow id="out" sourceRef="again" targetRef="p"/>
+                <sequenceFlow id="d" sourceRef="p" targetRef="e"/></process></definitions>""");
+        check(loop.routes().size() == 2 && "join".equals(loop.routes().getFirst().backTo())
+                && loop.routes().get(1).backTo() == null, "loop routes: " + loop.routes());
     }
 
     /** Every way through the example, in memory. */

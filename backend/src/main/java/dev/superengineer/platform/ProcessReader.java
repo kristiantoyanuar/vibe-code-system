@@ -69,8 +69,71 @@ final class ProcessReader {
         this.contract = contract;
     }
 
+    /** What was read from a process, for showing it to a person. */
+    record Flow(List<FlowStep> steps, List<FlowLine> lines, List<Route> routes, boolean moreRoutes) {}
+
+    /** @param kind start, wait, action, fork, join or end */
+    record FlowStep(String id, String kind, String action) {}
+
+    /** @param otherwise true for the line a fork takes when its condition is not met */
+    record FlowLine(String id, String from, String to, String condition, boolean otherwise) {}
+
+    /**
+     * One way through, as line ids from the start.
+     *
+     * @param backTo the step already passed that this way returns to, or null if it reaches an end
+     */
+    record Route(List<String> lines, String backTo) {}
+
+    private static final int MAX_ROUTES = 50;
+
+    /** The steps, lines and every way through, from the same reading and checks that running uses. */
+    static Flow flow(String name, String bpmn) {
+        ProcessReader reader = checked(name, bpmn);
+        List<FlowStep> shown = reader.steps.values().stream().map(step -> new FlowStep(step.id(),
+                step.kind() != Kind.FORK ? step.kind().name().toLowerCase() : step.otherwise().isEmpty() ? "join" : "fork",
+                step.action())).toList();
+        List<FlowLine> joined = reader.lines.values().stream().map(line -> new FlowLine(line.id(), line.from(), line.to(),
+                line.condition(), line.id().equals(reader.steps.get(line.from()).otherwise()))).toList();
+        String start = reader.steps.values().stream().filter(s -> s.kind() == Kind.START).findFirst().orElseThrow().id();
+        List<Route> routes = new ArrayList<>();
+        boolean complete = reader.routes(start, new ArrayList<>(), new LinkedHashSet<>(List.of(start)), routes);
+        return new Flow(shown, joined, routes, !complete);
+    }
+
+    /** Depth first, the conditioned line of a fork before its default. False once there are too many to list. */
+    private boolean routes(String at, List<String> taken, Set<String> passed, List<Route> routes) {
+        if (steps.get(at).kind() == Kind.END) {
+            return add(routes, new Route(List.copyOf(taken), null));
+        }
+        for (Line line : from(at).stream().sorted((a, b) -> Boolean.compare(a.condition() == null, b.condition() == null))
+                .toList()) {
+            taken.add(line.id());
+            boolean more;
+            if (passed.add(line.to())) {
+                more = routes(line.to(), taken, passed, routes);
+                passed.remove(line.to());
+            } else {
+                more = add(routes, new Route(List.copyOf(taken), line.to()));
+            }
+            taken.removeLast();
+            if (!more) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean add(List<Route> routes, Route route) {
+        return routes.size() < MAX_ROUTES && routes.add(route);
+    }
+
     /** The process, ready to run, with the id and version the platform gives it. */
     static org.kie.api.definition.process.Process read(String name, int version, String bpmn) {
+        return checked(name, bpmn).build(version);
+    }
+
+    private static ProcessReader checked(String name, String bpmn) {
         ProcessContract contract = ProcessContract.ALL.get(name);
         if (contract == null) {
             throw new Refused("the application has no code for a process called '" + name + "'; it has: "
@@ -80,7 +143,7 @@ final class ProcessReader {
         reader.readXml(bpmn);
         reader.checkShape();
         reader.checkPaths();
-        return reader.build(version);
+        return reader;
     }
 
     // Reading

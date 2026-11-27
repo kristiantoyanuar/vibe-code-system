@@ -71,3 +71,9 @@ export function useApi<T>(path: string | null, refresh: number) {
   // Never show the answer for a previous path.
   return state.path === path ? state : { path };
 }
+
+export type FlowStep = { id: string; kind: "start" | "wait" | "action" | "fork" | "join" | "end"; action: string | null };
+export type FlowLine = { id: string; from: string; to: string; condition: string | null; otherwise: boolean };
+export type Route = { lines: string[]; backTo: string | null };
+export type Flow = { steps: FlowStep[]; lines: FlowLine[]; routes: Route[]; moreRoutes: boolean };
+export type ProcessFlow = { name: string; version: number; note: string; created_at: string; flow?: Flow; problem?: string };

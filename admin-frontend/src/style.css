@@ -47,6 +47,19 @@ ul.changes { list-style: none; padding: 0; }
 ul.changes li { margin-bottom: 0.35rem; }
 ul.changes tr { cursor: auto; }
 ul.changes del { opacity: 0.6; }
+.diagram { overflow: auto; margin-bottom: 1rem; }
+.diagram svg { display: block; font-size: 13px; }
+.diagram polyline { fill: none; stroke: currentColor; stroke-width: 1.2; opacity: 0.7; }
+.diagram text { fill: currentColor; text-anchor: middle; }
+.diagram .sub { font-size: 11px; opacity: 0.65; }
+.diagram .answer { font-weight: 700; stroke: Canvas; stroke-width: 4; paint-order: stroke; }
+.diagram rect, .diagram polygon { fill: Canvas; stroke: currentColor; stroke-width: 1.2; }
+.diagram .wait rect { stroke: #2f6fd6; stroke-width: 2; fill: color-mix(in srgb, #2f6fd6 14%, Canvas); }
+.diagram .action rect { stroke: #2e9e4f; stroke-width: 2; fill: color-mix(in srgb, #2e9e4f 14%, Canvas); }
+.diagram .fork polygon { stroke: #d99a00; stroke-width: 2; }
+ol.routes li { margin-bottom: 0.5rem; }
+.tag.wait { border-color: #2f6fd6; }
+.tag.action { border-color: #2e9e4f; }
 @media (max-width: 800px) {
   .split, .split.documents { grid-template-columns: minmax(0, 1fr); }
   .detail { border-left: 0; padding-left: 0; }

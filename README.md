@@ -66,7 +66,9 @@ and time (not who: there is no sign-in). Database triggers write the record and 
 
 ## Admin app
 
-<http://127.0.0.1:8400/admin/> shows requirements, role permissions, data models, processes and changes. It
+<http://127.0.0.1:8400/admin/> shows requirements, role permissions, data models, processes and changes. A saved
+process is drawn as a diagram with every route listed, from what the application reads (`GET
+/api/definitions/bpmn/{name}/flow`), not from any layout in the file. It
 only reads. Requirements are a tree (module, business requirement, function, then rules, tests and questions)
 that can be rearranged by priority, release or status inside each module, filtered and sorted. The view is
 kept in the address. It is a separate React project (`admin-frontend/`) from the main app (`frontend/`).

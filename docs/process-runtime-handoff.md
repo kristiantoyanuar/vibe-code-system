@@ -29,6 +29,13 @@ approval, not the inventory example still named in `PLAN.md`.
 - `RegistryCheck` runs in `box/check.sh` against a throwaway PostgreSQL, before and after a restart. A `BigDecimal`
   amount survives `JDBCProcessInstances` exactly.
 
+## Processes tab in the admin app
+
+Added on 27 November 2026, before step 4: `ProcessReader.flow`, `GET /api/definitions/bpmn/{name}/flow`, and
+`FlowView.tsx` with its own layout in `flow.ts`. It shows saved versions only (user choice, no preview). The user
+also wants monitoring charts later: the engine drops finished runs, so ask the user whether step 4 should write an
+activity record (journal, step, waiting since, who, outcome). Not decided yet.
+
 ## Traps found in testing
 
 - Give `JDBCProcessInstances` a `TransactionAwareDataSourceProxy`, or the engine saves outside the

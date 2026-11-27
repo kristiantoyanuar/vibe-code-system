@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { type Document, type DocumentContent, type DocumentVersion, useApi } from "./api";
+import { FlowView } from "./FlowView";
 import { Message, when } from "./ui";
 
-/** Data model or BPMN documents, shown as the text that was saved. */
+/** Data model or BPMN documents. A process is drawn; both show the text that was saved. */
 export function Documents({ type, selected, refresh }: { type: "data_model" | "bpmn"; selected?: string; refresh: number }) {
   const tab = type === "bpmn" ? "processes" : "datamodel";
   const { data, error } = useApi<Document[]>("/api/definitions", refresh);
@@ -29,13 +30,13 @@ export function Documents({ type, selected, refresh }: { type: "data_model" | "b
         </ul>
       </div>
       <div className="pane detail">
-        <Content key={name} path={`/api/definitions/${type}/${encodeURIComponent(name)}`} name={name} refresh={refresh} />
+        <Content key={name} path={`/api/definitions/${type}/${encodeURIComponent(name)}`} name={name} process={type === "bpmn"} refresh={refresh} />
       </div>
     </div>
   );
 }
 
-function Content({ path, name, refresh }: { path: string; name: string; refresh: number }) {
+function Content({ path, name, process, refresh }: { path: string; name: string; process: boolean; refresh: number }) {
   const [version, setVersion] = useState<number | null>(null);
   const versions = useApi<DocumentVersion[]>(`${path}/versions`, refresh);
   const { data, error } = useApi<DocumentContent>(version ? `${path}?version=${version}` : path, refresh);
@@ -52,7 +53,17 @@ function Content({ path, name, refresh }: { path: string; name: string; refresh:
         </select>
         <span className="muted">{data.note}</span>
       </div>
-      <pre>{data.content}</pre>
+      {process ? (
+        <>
+          <FlowView name={name} version={data.version} refresh={refresh} />
+          <details>
+            <summary>Saved BPMN text</summary>
+            <pre>{data.content}</pre>
+          </details>
+        </>
+      ) : (
+        <pre>{data.content}</pre>
+      )}
     </>
   );
 }
