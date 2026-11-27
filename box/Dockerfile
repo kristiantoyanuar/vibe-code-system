@@ -12,14 +12,17 @@ RUN npm ci --no-audit --no-fund
 COPY admin-frontend/ ./
 RUN npm run build
 
+# The whole JDK, for its compiler, without the parts nothing here uses. A stage of its own, so that changing code
+# does not make a new copy of it.
+FROM maven:3.9-eclipse-temurin-21 AS jdk
+RUN cp -a /opt/java/openjdk /jdk && rm -rf /jdk/jmods /jdk/lib/src.zip /jdk/man
+
 FROM maven:3.9-eclipse-temurin-21 AS backend
 WORKDIR /src
 COPY backend/ ./
 RUN --mount=type=cache,target=/root/.m2 mvn -B -q package -DskipTests
 # Libraries as separate files, so that the compiler can read them when a service is compiled.
 RUN java -Djarmode=tools -jar target/platform.jar extract --destination /out
-# The whole JDK, for its compiler, without the parts nothing here uses.
-RUN cp -a /opt/java/openjdk /jdk && rm -rf /jdk/jmods /jdk/lib/src.zip /jdk/man
 
 FROM maven:3.9-eclipse-temurin-21 AS mcp
 WORKDIR /src
@@ -28,7 +31,7 @@ RUN --mount=type=cache,target=/root/.m2 mvn -B -q package -DskipTests
 
 FROM postgres:17
 RUN apt-get update && apt-get install -y --no-install-recommends nginx && rm -rf /var/lib/apt/lists/*
-COPY --from=backend /jdk /opt/java
+COPY --from=jdk /jdk /opt/java
 ENV PATH="/opt/java/bin:${PATH}" \
     POSTGRES_DB=platform \
     POSTGRES_USER=platform \

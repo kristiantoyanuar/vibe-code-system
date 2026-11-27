@@ -37,21 +37,21 @@ class ServiceCompiler {
         }
     }
 
-    /** @param files file name to Java source, all in package service.&lt;name&gt; */
+    /** @param files file name to content. Java sources must be in package service.&lt;name&gt;; others are left alone */
     void compile(String name, Map<String, String> files, Path out) {
-        if (files.isEmpty()) {
-            throw new Failed(List.of(new Problem(name, 0, "there are no files")));
+        if (files.keySet().stream().noneMatch(file -> file.endsWith(".java"))) {
+            throw new Failed(List.of(new Problem(name, 0, "there are no Java files")));
         }
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         if (compiler == null) {
             throw new IllegalStateException("this Java installation has no compiler");
         }
         List<JavaFileObject> sources = new ArrayList<>();
-        files.forEach((file, content) -> sources.add(new SimpleJavaFileObject(
-                URI.create("string:///service/" + name + "/" + file), JavaFileObject.Kind.SOURCE) {
+        files.entrySet().stream().filter(file -> file.getKey().endsWith(".java")).forEach(file -> sources.add(
+                new SimpleJavaFileObject(URI.create("string:///service/" + name + "/" + file.getKey()), JavaFileObject.Kind.SOURCE) {
             @Override
             public CharSequence getCharContent(boolean ignoreEncodingErrors) {
-                return content;
+                return file.getValue();
             }
         }));
         DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();

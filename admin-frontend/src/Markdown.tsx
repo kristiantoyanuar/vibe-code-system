@@ -1,0 +1,71 @@
+import type { ReactNode } from "react";
+
+// The little Markdown a service's README needs: headings, paragraphs, lists, tables and code. Everything becomes
+// React text, never HTML, because the text is written by whoever writes the service.
+
+function inline(text: string): ReactNode[] {
+  return text.split(/(`[^`]+`|\*\*[^*]+\*\*)/).map((part, i) => {
+    if (part.length > 2 && part.startsWith("`") && part.endsWith("`")) return <code key={i}>{part.slice(1, -1)}</code>;
+    if (part.length > 4 && part.startsWith("**") && part.endsWith("**")) return <strong key={i}>{part.slice(2, -2)}</strong>;
+    return part;
+  });
+}
+
+const cells = (line: string) => line.trim().replace(/^\||\|$/g, "").split("|").map((cell) => cell.trim());
+const ITEM = /^\s*(?:[-*]|\d+\.)\s+/;
+const starts = (line: string) => /^(#{1,6}\s|```|\|)/.test(line) || ITEM.test(line);
+
+export function Markdown({ text }: { text: string }) {
+  const lines = text.split(/\r?\n/);
+  const blocks: ReactNode[] = [];
+  let i = 0;
+  const take = (more: (line: string) => boolean) => {
+    const taken: string[] = [];
+    while (i < lines.length && more(lines[i])) taken.push(lines[i++]);
+    return taken;
+  };
+
+  while (i < lines.length) {
+    const line = lines[i];
+    const key = i;
+    const heading = /^(#{1,6})\s+(.*)/.exec(line);
+    if (!line.trim()) {
+      i++;
+    } else if (heading) {
+      i++;
+      // The page already has a heading with the service's name.
+      const Level = heading[1].length === 1 ? "h3" : "h4";
+      blocks.push(<Level key={key}>{inline(heading[2])}</Level>);
+    } else if (line.startsWith("```")) {
+      i++;
+      const code = take((l) => !l.startsWith("```"));
+      i++;
+      blocks.push(<pre key={key}><code>{code.join("\n")}</code></pre>);
+    } else if (line.startsWith("|")) {
+      const rows = take((l) => l.startsWith("|")).filter((l) => !/^\|[\s:|-]+$/.test(l)).map(cells);
+      blocks.push(
+        <table key={key} className="matrix">
+          <thead><tr>{rows[0]?.map((cell, c) => <th key={c}>{inline(cell)}</th>)}</tr></thead>
+          <tbody>
+            {rows.slice(1).map((row, r) => (
+              <tr key={r}>{row.map((cell, c) => <td key={c}>{inline(cell)}</td>)}</tr>
+            ))}
+          </tbody>
+        </table>,
+      );
+    } else if (ITEM.test(line)) {
+      const List = /^\s*\d/.test(line) ? "ol" : "ul";
+      const items: string[] = [];
+      for (const l of take((l) => ITEM.test(l) || /^\s+\S/.test(l))) {
+        if (ITEM.test(l)) items.push(l.replace(ITEM, ""));
+        else items[items.length - 1] += " " + l.trim();
+      }
+      blocks.push(<List key={key}>{items.map((item, n) => <li key={n}>{inline(item)}</li>)}</List>);
+    } else {
+      i++;
+      const paragraph = [line, ...take((l) => !!l.trim() && !starts(l))];
+      blocks.push(<p key={key}>{inline(paragraph.join(" "))}</p>);
+    }
+  }
+  return <div className="readme">{blocks}</div>;
+}

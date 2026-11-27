@@ -33,6 +33,24 @@ final class ServiceShell {
         }
 
         Map<String, String> files = new LinkedHashMap<>();
+        files.put("README.md", """
+                # %s
+
+                ## What it does
+                Not written yet.
+
+                ## Requirements
+                Requirement codes this service implements.
+
+                ## APIs
+                Each address under /api/s/%s, what it takes and what it answers.
+
+                ## Process actions
+                %s
+
+                ## Tables
+                Tables it reads and writes.
+                """.formatted(name, name, actions.isEmpty() ? "None." : "- " + String.join("\n- ", actions)));
         files.put("ServiceConfig.java", """
                 package service.%s;
 

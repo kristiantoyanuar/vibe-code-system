@@ -5,9 +5,10 @@ import { Documents } from "./Documents";
 import { DataModel } from "./DataModel";
 import { Permissions } from "./Permissions";
 import { Requirements } from "./Requirements";
+import { Services } from "./Services";
 import "./style.css";
 
-const TABS = { requirements: "Requirements", permissions: "Permissions", datamodel: "Data model", processes: "Processes", changes: "Changes" };
+const TABS = { requirements: "Requirements", permissions: "Permissions", datamodel: "Data model", processes: "Processes", services: "Services", changes: "Changes" };
 
 /** The address after # is "tab" or "tab/selection", optionally followed by "?" and view settings. */
 const route = () => {
@@ -43,6 +44,7 @@ function App() {
       {current === "permissions" && <Permissions refresh={refresh} />}
       {current === "datamodel" && <DataModel selected={selected} params={params} refresh={refresh} />}
       {current === "processes" && <Documents selected={selected} refresh={refresh} />}
+      {current === "services" && <Services selected={selected} params={params} refresh={refresh} />}
       {current === "changes" && <Changes params={params} refresh={refresh} />}
     </main>
   );

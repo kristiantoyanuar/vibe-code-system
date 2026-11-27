@@ -63,7 +63,7 @@ final class ServiceCheck {
         expect(post("/api/services", Map.of("name", "Journal")), 400, "name must be");
         expect(post("/api/services", Map.of("name", "class")), 400, "Java word");
         expect(post("/api/services", Map.of("name", "journal", "actions", List.of("PostJournal", "ReturnToDraft"))),
-                201, "ServiceConfig.java");
+                201, "README.md");
         expect(post("/api/services", Map.of("name", "journal")), 409, "already");
         expect(post("/api/services/journal/check", Map.of()), 200, "\"ok\":true");
         expect(get("/api/s/journal/ping"), 404, "no service called 'journal' is deployed");
@@ -85,7 +85,8 @@ final class ServiceCheck {
         // The untouched shell deploys, and says what is not written.
         expect(post("/api/services/journal/deploy", Map.of("note", "shell")), 201, "PostJournal");
 
-        // Fill it.
+        // Fill it. The documentation is a file like the others, and is not compiled.
+        file("README.md", "# journal\nApproves journals {not Java}");
         fill(2);
         HttpResponse<String> two = post("/api/services/journal/deploy", Map.of("note", "journals"));
         expect(two, 201, "POST /api/s/journal/journals");
@@ -161,6 +162,7 @@ final class ServiceCheck {
         kept("update adm_service_version set note = 'x'");
         kept("delete from adm_service_version");
         expect(get("/api/services/journal?version=1"), 200, "is not written yet");
+        expect(get("/api/services/journal?version=2"), 200, "Approves journals");
         expect(get("/api/health"), 200, "\"services\":{\"live\":{\"journal\":3},\"broken\":[]}");
         jdbc.update("update check_journal set status = 'kept' where id = ?", waiting);
     }

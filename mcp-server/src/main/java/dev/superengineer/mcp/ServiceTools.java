@@ -40,7 +40,7 @@ class ServiceTools {
     }
 
     @McpTool(name = "service_create",
-            description = "Make the empty shell of a new service as a draft: ServiceConfig, a REST controller and a "
+            description = "Make the empty shell of a new service as a draft: README.md, ServiceConfig, a REST controller and a "
                     + "service class, which compile and start. Nothing runs until service_deploy.",
             annotations = @McpTool.McpAnnotations(
                     readOnlyHint = false, destructiveHint = false, idempotentHint = false, openWorldHint = false))
@@ -56,6 +56,9 @@ class ServiceTools {
 
     @McpTool(name = "service_file_save",
             description = "Add or replace one file of a service's draft; empty content removes it. Send the whole file. "
+                    + "Keep README.md current, as the user reads it in the admin app: what the service does, the "
+                    + "requirement codes it implements, each API with what it takes and answers, process actions and "
+                    + "tables used. Write it before service_deploy. "
                     + "Rules: Java 21; every file starts with 'package service.<name>;' and there are no sub-packages; "
                     + "only the libraries the application has (Java, Spring MVC, Spring JDBC, Jackson), no new ones. "
                     + "Classes are found by Spring annotations (@RestController, @Service, @Component, @Configuration). "
@@ -71,7 +74,7 @@ class ServiceTools {
                     readOnlyHint = false, destructiveHint = false, idempotentHint = true, openWorldHint = false))
     String saveFile(
             @McpToolParam(description = NAME) String name,
-            @McpToolParam(description = "File name, such as JournalApi.java") String path,
+            @McpToolParam(description = "File name, such as JournalApi.java or README.md") String path,
             @McpToolParam(description = "The complete file, or empty to remove it") String content) {
         return api.post(Map.of("path", path, "content", content == null ? "" : content),
                 uri -> uri.path("/api/services/{name}/files").build(name));

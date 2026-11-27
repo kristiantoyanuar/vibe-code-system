@@ -44,7 +44,7 @@ class ServiceController {
 
     private static final Pattern NAME = Pattern.compile("[a-z][a-z0-9]{1,29}");
     private static final Pattern ACTION = Pattern.compile("[A-Z][A-Za-z0-9]{1,59}");
-    private static final Pattern PATH = Pattern.compile("[A-Z][A-Za-z0-9]{0,59}\\.java");
+    private static final Pattern PATH = Pattern.compile("[A-Z][A-Za-z0-9]{0,59}\\.java|README\\.md");
     private static final int MAX_FILES = 100;
     private static final int MAX_CONTENT = 200_000;
 
@@ -128,7 +128,7 @@ class ServiceController {
         String path = request.path();
         String content = request.content();
         if (path == null || !PATH.matcher(path).matches()) {
-            throw bad("path is a Java file name such as JournalApi.java, without folders");
+            throw bad("path is a Java file name such as JournalApi.java, or README.md, without folders");
         }
         if (content == null || content.isEmpty()) {
             if (jdbc.update("delete from adm_service_file where service = ? and path = ?", name, path) == 0) {

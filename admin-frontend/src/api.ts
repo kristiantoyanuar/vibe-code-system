@@ -101,3 +101,16 @@ export type Relation = {
 /** A view, function, sequence or type. */
 export type Other = Named & { kind: string };
 export type Schema = { tables: Table[]; relations: Relation[]; others: Other[] };
+
+export type Service = { name: string; liveVersion: number | null; draftDiffers: boolean; problem?: string };
+export type ServiceDetail = {
+  name: string;
+  liveVersion: number | null;
+  problem?: string;
+  /** What the running version offers, such as "GET /api/s/journal/journals". */
+  apis: string[];
+  actions: string[];
+  versions: DocumentVersion[];
+  /** File name to content, of the draft or of one version. */
+  files: Record<string, string>;
+};

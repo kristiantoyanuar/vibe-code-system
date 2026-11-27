@@ -20,6 +20,12 @@ It is written through MCP, stored in the database, compiled in the box and swapp
 
 To go back, put the old files into the draft (`service_get` with a version) and deploy again.
 
+## Documentation
+
+Each service has a `README.md` beside its Java files (not compiled, versioned with them): what it does, requirement
+codes, APIs, process actions and tables. The admin app's **Services** tab shows it with the running APIs, the code and
+the versions. Deploy does not require it.
+
 ## Rules
 
 - REST addresses are under `/api/s/<name>`.
@@ -55,4 +61,4 @@ The code is only in the box's database, not in Git. Database backups include it.
 ## Not built
 
 Service logs, service tests, settings and secrets for outside systems, services calling each other, extra
-libraries, a view in the admin app, and detection of old versions that stay in memory.
+libraries, and detection of old versions that stay in memory.
