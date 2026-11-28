@@ -1,3 +1,4 @@
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@carbon/react";
 import type { ReactNode } from "react";
 
 // The little Markdown a service's README needs: headings, paragraphs, lists, tables and code. Everything becomes
@@ -44,14 +45,14 @@ export function Markdown({ text }: { text: string }) {
     } else if (line.startsWith("|")) {
       const rows = take((l) => l.startsWith("|")).filter((l) => !/^\|[\s:|-]+$/.test(l)).map(cells);
       blocks.push(
-        <table key={key} className="matrix">
-          <thead><tr>{rows[0]?.map((cell, c) => <th key={c}>{inline(cell)}</th>)}</tr></thead>
-          <tbody>
+        <Table size="sm" key={key}>
+          <TableHead><TableRow>{rows[0]?.map((cell, c) => <TableHeader key={c}>{inline(cell)}</TableHeader>)}</TableRow></TableHead>
+          <TableBody>
             {rows.slice(1).map((row, r) => (
-              <tr key={r}>{row.map((cell, c) => <td key={c}>{inline(cell)}</td>)}</tr>
+              <TableRow key={r}>{row.map((cell, c) => <TableCell key={c}>{inline(cell)}</TableCell>)}</TableRow>
             ))}
-          </tbody>
-        </table>,
+          </TableBody>
+        </Table>,
       );
     } else if (ITEM.test(line)) {
       const List = /^\s*\d/.test(line) ? "ol" : "ul";

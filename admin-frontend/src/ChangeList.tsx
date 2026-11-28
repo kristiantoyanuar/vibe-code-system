@@ -1,3 +1,4 @@
+import { Table, TableBody, TableCell, TableRow } from "@carbon/react";
 import { useState } from "react";
 import type { Change } from "./api";
 import { FileDiff } from "./FileDiff";
@@ -37,22 +38,22 @@ export function ChangeList({ changes, href }: { changes: Change[]; href: (code: 
               <b>#{change.change}</b> {when(change.created_at)} · {change.reason}{" "}
               <span className="muted">({change.entries.length})</span>
             </summary>
-            <table>
-              <tbody>
+            <Table size="sm">
+              <TableBody>
                 {change.entries.map((entry, n) => (
-                  <tr key={n}>
-                    <td><Name entry={entry} href={href} /></td>
-                    <td>{entry.field.replace("_", " ")}</td>
-                    <td className="text">
+                  <TableRow key={n}>
+                    <TableCell><Name entry={entry} href={href} /></TableCell>
+                    <TableCell>{entry.field.replace("_", " ")}</TableCell>
+                    <TableCell className="text">
                       {entry.old_value !== null && <del>{entry.old_value}</del>}
                       {entry.old_value !== null && " → "}
                       {entry.new_value ?? <span className="muted">none</span>}
                       {entry.entry !== null && <Differences entry={entry.entry} />}
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </details>
         </li>
       ))}

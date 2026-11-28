@@ -1,0 +1,210 @@
+// The font files come with the app, not from a server of IBM's.
+@use "@carbon/react" with (
+  $font-path: "@ibm/plex"
+);
+@use "@carbon/react/scss/spacing" as *;
+@use "@carbon/react/scss/theme" as *;
+@use "@carbon/react/scss/type" as *;
+
+// Always light with a dark header, like the main app.
+:root {
+  color-scheme: light;
+  --line: #{$border-subtle-01};
+}
+
+// Page
+
+// On a wide screen the menu is always open, so the page starts beside it. Narrower, the menu lies over the page.
+#main-content.cds--content {
+  @include type-style("body-compact-01");
+  margin-inline-start: 0;
+  padding: $spacing-05 $spacing-06;
+  outline: none; // focused only to move past the header and menu
+
+  @media (min-width: 66rem) {
+    margin-inline-start: 16rem;
+  }
+}
+
+.page-title {
+  @include type-style("heading-03");
+  margin-block-end: $spacing-04;
+}
+
+h2 { @include type-style("heading-compact-02"); margin-block-end: $spacing-04; }
+h3 { @include type-style("heading-compact-02"); margin-block: $spacing-05 $spacing-03; }
+h4 { @include type-style("heading-compact-01"); margin-block: $spacing-04 $spacing-02; }
+p { margin-block-end: $spacing-04; }
+a { color: $link-primary; text-decoration: none; }
+a:hover { color: $link-primary-hover; text-decoration: underline; }
+a:focus-visible, summary:focus-visible, .twist:focus-visible { outline: 2px solid $focus; }
+b, strong { font-weight: 600; }
+summary { cursor: pointer; margin-block-end: $spacing-02; }
+pre, code { font-family: "IBM Plex Mono", monospace; font-size: 0.92em; }
+#main-content ul:not([class]), .readme ul { list-style: disc; padding-inline-start: $spacing-06; margin-block-end: $spacing-04; }
+#main-content ol { padding-inline-start: $spacing-06; margin-block-end: $spacing-04; }
+#main-content li { margin-block-end: $spacing-02; }
+
+// Controls above a page or a panel
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-03 $spacing-05;
+  margin-block-end: $spacing-04;
+
+  h2 { margin: 0; }
+  .cds--form-item, .cds--checkbox-wrapper { flex: none; margin: 0; }
+  .cds--select, .cds--select-input__wrapper { inline-size: auto; }
+  .cds--search { flex: none; inline-size: 17rem; }
+  .close { margin-inline-start: auto; }
+}
+
+// Equal buttons, wide enough for the longest word.
+#main-content .cds--content-switcher {
+  inline-size: auto;
+
+  .cds--content-switcher-btn { flex: none; inline-size: 7.5rem; }
+}
+.views { margin-block-end: $spacing-05; display: flex; }
+.zoom { display: flex; align-items: center; }
+
+// Panels beside each other
+
+.split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: $spacing-05; }
+.split.permissions { grid-template-columns: minmax(12rem, 1fr) minmax(0, 4fr); }
+.split.documents { grid-template-columns: minmax(0, 1fr) minmax(0, 4fr); }
+.split.documents.with-code { grid-template-columns: minmax(0, 1fr) minmax(0, 2.5fr) minmax(0, 4fr); }
+.pane { overflow: auto; }
+.detail { border-inline-start: 1px solid var(--line); padding-inline-start: $spacing-05; }
+
+// Tables
+
+.cds--data-table {
+  th { position: sticky; inset-block-start: 0; z-index: 1; }
+  td { vertical-align: top; padding-block: $spacing-03; block-size: auto; }
+  // Closer than Carbon's own, so that wide tables fit beside a panel.
+  th, td, td:first-of-type, td:last-of-type, th:first-of-type, th:last-of-type { padding-inline: $spacing-03; }
+}
+
+.cds--data-table.tree {
+  th.cds--table-sort__header, th { padding-inline: 0; }
+  th .cds--table-sort { padding-inline: $spacing-03; }
+  .cds--table-sort__flex { gap: 0; }
+  th .cds--table-sort__icon, th .cds--table-sort__icon-unsorted { margin: 0; inline-size: 1rem; }
+  td:first-child { min-inline-size: 14rem; }
+}
+
+tr.clickable { cursor: pointer; }
+.count, .cds--data-table .count .cds--table-header-label { text-align: end; }
+
+.cds--data-table tbody tr.folder td { font-weight: 600; background: $layer-accent-01; }
+.cds--data-table tr.business_requirement td:first-child { font-weight: 600; }
+.cds--data-table tr.context td { opacity: 0.55; }
+.cds--data-table th button.cds--table-sort { min-block-size: 2rem; white-space: nowrap; }
+
+.twist { display: inline-block; inline-size: 1.2rem; }
+button.twist { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+
+.grants th:first-child { inline-size: 50%; }
+.grants th:nth-child(2) { inline-size: 20%; }
+.cds--data-table .grants tr.group td, .grants tr.group td { color: $text-helper; padding-block-start: $spacing-05; }
+
+.cds--data-table.rows td { white-space: nowrap; max-inline-size: 24rem; overflow: hidden; text-overflow: ellipsis; }
+.cds--data-table.rows th { white-space: nowrap; }
+
+details .cds--data-table-content { margin: $spacing-02 0 $spacing-04; }
+
+// Text and marks
+
+.muted { color: $text-helper; }
+.flag { color: $support-caution-major; cursor: help; }
+.text, pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.cds--tag { margin: 0 $spacing-02 0 0; vertical-align: baseline; }
+a.cds--tag:hover { text-decoration: underline; }
+.cds--tag.dropped, li.dropped { text-decoration: line-through; opacity: 0.6; }
+.codes .cds--tag { margin-block-end: $spacing-02; }
+h3 .cds--tag { margin-inline-start: $spacing-03; }
+.cds--inline-notification { max-inline-size: 100%; margin-block-end: $spacing-04; }
+
+// Lists of things to choose from
+
+ul.objects li { margin: 0; }
+#main-content ul.objects li { margin: 0; }
+ul.objects a { display: inline-block; padding: $spacing-02 $spacing-03; border-inline-start: 3px solid transparent; }
+a.selected { background: $layer-selected-01; border-inline-start-color: $border-interactive; font-weight: 600; }
+ul.api { margin-block-end: $spacing-04; }
+.readme { max-inline-size: 52rem; }
+.readme .cds--data-table { inline-size: auto; }
+.readme .cds--data-table-content { margin-block-end: $spacing-04; }
+.readme code, ul.api code { background: $layer-01; padding: 0 $spacing-02; }
+.readme pre { background: $layer-01; padding: $spacing-04; }
+.readme pre code { padding: 0; }
+
+// Changes
+
+ul.changes { padding: 0; }
+ul.changes > li { margin-block-end: $spacing-03; }
+ul.changes del { color: $text-helper; }
+button.link { background: none; border: 0; padding: 0; color: $link-primary; font: inherit; text-decoration: underline; cursor: pointer; }
+pre.diff { margin: $spacing-02 0; font-size: 12px; white-space: pre; overflow: auto; max-block-size: 24rem; border: 1px solid var(--line); background: $background; padding: $spacing-02 0; }
+pre.diff span { display: block; padding: 0 $spacing-03; }
+pre.diff .add { background: #defbe6; }
+pre.diff .del { background: #ffd7d9; }
+pre.diff .gap { color: $text-helper; }
+
+// Diagrams
+
+.diagram { overflow: auto; margin-block-end: $spacing-05; }
+.diagram svg { display: block; font-size: 13px; }
+.diagram polyline { fill: none; stroke: currentColor; stroke-width: 1.2; opacity: 0.7; }
+.diagram text { fill: currentColor; text-anchor: middle; }
+.diagram .sub { font-size: 11px; opacity: 0.65; }
+.diagram .answer { font-weight: 600; stroke: $background; stroke-width: 4; paint-order: stroke; }
+.diagram rect, .diagram polygon { fill: $background; stroke: currentColor; stroke-width: 1.2; }
+.diagram .wait rect { stroke: #0f62fe; stroke-width: 2; fill: #edf5ff; }
+.diagram .action rect { stroke: #198038; stroke-width: 2; fill: #defbe6; }
+.diagram .fork polygon { stroke: #b28600; stroke-width: 2; }
+
+// The diagram scrolls inside its own frame, so that both scrollbars stay in view.
+.diagram.erd { max-block-size: 70vh; border: 1px solid var(--line); }
+.erd .entity rect { fill: $background; }
+.erd .entity line { stroke: var(--line); }
+.erd .entity text { text-anchor: start; }
+.erd .entity text.end { text-anchor: end; }
+.erd .title, .erd .required { font-weight: 600; }
+.erd .mark { font-size: 10px; opacity: 0.65; }
+.erd .relation path, .erd .relation circle { fill: none; stroke: currentColor; stroke-width: 1.2; opacity: 0.7; }
+.erd .relation circle { fill: $background; }
+.erd .relation.on polyline, .erd .relation.on path, .erd .relation.on circle { stroke: #0f62fe; stroke-width: 2.2; opacity: 1; }
+.erd .relation.off { opacity: 0.2; }
+
+// On a wide window, a tab with panels fills it exactly: its panels take what is left under its controls, and each
+// scrolls by itself. Tabs without panels scroll as a page. The header takes 3rem.
+@media (min-width: 801px) {
+  main:has(> .split, > .pane) { box-sizing: border-box; block-size: calc(100vh - 3rem); display: flex; flex-direction: column; }
+  main:has(> .split, > .pane) > * { flex: none; }
+  main > .split, main:has(> .pane) > .pane { flex: 1; min-block-size: 0; }
+  .split { grid-template-rows: minmax(0, 1fr); }
+  .split > .pane { min-block-size: 0; }
+}
+
+// In the code panel only the code scrolls, so that the file's name and both scrollbars stay in view.
+.split.documents.services .code-pane { display: flex; flex-direction: column; overflow: hidden; }
+.code { flex: 1; min-block-size: 0; overflow: auto; display: flex; align-items: flex-start; font-size: 12.5px; line-height: 1.5; }
+.code pre { margin: 0; white-space: pre; overflow-wrap: normal; font-size: inherit; }
+.code .numbers { position: sticky; inset-inline-start: 0; background: $background; padding-inline-end: $spacing-04; text-align: end; color: $text-helper; user-select: none; }
+.code .comment { color: #6a737d; font-style: italic; }
+.code .string { color: #0a6b2d; }
+.code .keyword { color: #a626a4; }
+.code .annotation { color: #8a5a00; }
+.code .number { color: #0550ae; }
+.code .type { color: #00707a; }
+
+@media (max-width: 800px) {
+  .split, .split.permissions, .split.documents, .split.documents.with-code { grid-template-columns: minmax(0, 1fr); }
+  .detail { border-inline-start: 0; padding-inline-start: 0; }
+  // Stacked panels keep a limit, so that the next one is not far down the page.
+  .pane { max-block-size: 80vh; }
+}

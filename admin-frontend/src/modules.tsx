@@ -1,3 +1,5 @@
+import { Select, SelectItem } from "@carbon/react";
+import { useId } from "react";
 import { useApi } from "./api";
 
 export type Module = { code: string; name: string; parent: string | null; requirements: number };
@@ -8,14 +10,12 @@ type SelectProps = { modules: Module[]; value: string; onChange: (code: string) 
 
 export function ModuleSelect({ modules, value, onChange, shared = true }: SelectProps) {
   return (
-    <select value={value} onChange={(e) => onChange(e.target.value)} aria-label="Module">
-      <option value="">All modules</option>
+    <Select id={useId()} size="sm" labelText="Module" hideLabel value={value} onChange={(e) => onChange(e.target.value)}>
+      <SelectItem value="" text="All modules" />
       {modules.map((module) => (
-        <option key={module.code} value={module.code}>
-          {module.parent ? "   " : ""}{module.name}
-        </option>
+        <SelectItem key={module.code} value={module.code} text={`${module.parent ? "   " : ""}${module.name}`} />
       ))}
-      {shared && <option value="SHARED">Shared (no module)</option>}
-    </select>
+      {shared && <SelectItem value="SHARED" text="Shared (no module)" />}
+    </Select>
   );
 }

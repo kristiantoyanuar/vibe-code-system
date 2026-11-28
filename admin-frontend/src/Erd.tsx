@@ -1,3 +1,5 @@
+import { Add, Subtract } from "@carbon/icons-react";
+import { Button, Checkbox } from "@carbon/react";
 import { useRef, useState } from "react";
 import { type Relation, type Schema } from "./api";
 import { HEAD, type Line, type Placed, ROW, draw, type } from "./erdLayout";
@@ -113,19 +115,20 @@ export function Erd({ schema, columns }: { schema: Schema; columns: boolean }) {
   return (
     <>
       <div className="filters">
-        <label>
-          <input type="checkbox" checked={columns}
-            onChange={(e) => {
-              // The setting is kept in the address, like the other views' settings.
-              history.replaceState(null, "", `#datamodel/diagram${e.target.checked ? "?columns=true" : ""}`);
-              dispatchEvent(new HashChangeEvent("hashchange"));
-            }} />
-          {" "}Show columns
-        </label>
-        <button onClick={() => setZoom(clamp(zoom / ZOOM.step))} disabled={zoom <= ZOOM.min} aria-label="Zoom out">−</button>
-        <button onClick={() => setZoom(1)} title="Actual size">{Math.round(zoom * 100)}%</button>
-        <button onClick={() => setZoom(clamp(zoom * ZOOM.step))} disabled={zoom >= ZOOM.max} aria-label="Zoom in">+</button>
-        <button onClick={fit}>Fit</button>
+        <Checkbox id="show-columns" labelText="Show columns" checked={columns}
+          onChange={(_, { checked }) => {
+            // The setting is kept in the address, like the other views' settings.
+            history.replaceState(null, "", `#datamodel/diagram${checked ? "?columns=true" : ""}`);
+            dispatchEvent(new HashChangeEvent("hashchange"));
+          }} />
+        <div className="zoom">
+          <Button kind="ghost" size="sm" hasIconOnly renderIcon={Subtract} iconDescription="Zoom out"
+            onClick={() => setZoom(clamp(zoom / ZOOM.step))} disabled={zoom <= ZOOM.min} />
+          <Button kind="ghost" size="sm" onClick={() => setZoom(1)} title="Actual size">{Math.round(zoom * 100)}%</Button>
+          <Button kind="ghost" size="sm" hasIconOnly renderIcon={Add} iconDescription="Zoom in"
+            onClick={() => setZoom(clamp(zoom * ZOOM.step))} disabled={zoom >= ZOOM.max} />
+          <Button kind="tertiary" size="sm" onClick={fit}>Fit</Button>
+        </div>
       </div>
       <p className="muted">
         Drawn from the tables that really exist, not from a written design. A three-pronged end means many, a bar

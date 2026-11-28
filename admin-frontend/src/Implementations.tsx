@@ -1,5 +1,6 @@
+import { Tag } from "@carbon/react";
 import { type ImplementationLink, type RequirementProgress, useApi } from "./api";
-import { Message, when } from "./ui";
+import { Message, Status, when } from "./ui";
 
 const place = (link: ImplementationLink) =>
   link.kind === "service"
@@ -12,7 +13,7 @@ const label = (link: ImplementationLink) =>
   link.kind === "migration" ? `migration ${link.version} ${link.name}` : `${link.kind} ${link.name} v${link.version}`;
 
 export function Progress({ value }: { value: string }) {
-  return <span className={`status ${value.replace(" ", "-")}`}>{value}</span>;
+  return <Status value={value} />;
 }
 
 /** On a requirement's page: how far it is and everything built for it. */
@@ -59,9 +60,9 @@ export function Codes({ links }: { links: ImplementationLink[] }) {
     <p className="codes">
       Implements:{" "}
       {links.map((link) => (
-        <a key={link.code} href={`#requirements/${link.code}`} title={link.title} className="tag">
+        <Tag as="a" key={link.code} size="sm" type="blue" href={`#requirements/${link.code}`} title={link.title}>
           {link.code}{link.outdated ? " ⚠" : ""}
-        </a>
+        </Tag>
       ))}
     </p>
   );

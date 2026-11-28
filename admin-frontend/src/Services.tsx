@@ -1,3 +1,4 @@
+import { InlineNotification, Select, SelectItem, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@carbon/react";
 import { type Service, type ServiceDetail, useApi } from "./api";
 import { Code } from "./Code";
 import { Implements } from "./Implementations";
@@ -55,19 +56,16 @@ function Detail({ service, show, file, refresh }: DetailProps) {
     <>
     <div className="pane detail">
       <h2>{name} <span className="muted">{liveVersion ? `version ${liveVersion} is running` : "not running"}</span></h2>
-      {data.problem && <p className="error">Could not be started: {data.problem}</p>}
+      {data.problem && <InlineNotification kind="error" lowContrast hideCloseButton title="Could not be started:" subtitle={data.problem} />}
       <div className="filters">
-        <label>
-          Show{" "}
-          <select value={shown} onChange={(e) => (location.hash = link(name, e.target.value, file))}>
-            <option value="draft">Draft{service.draftDiffers ? " (not deployed)" : ""}</option>
-            {[...data.versions].reverse().map((v) => (
-              <option key={v.version} value={v.version}>
-                v{v.version}{v.version === liveVersion ? " (running)" : ""} · {when(v.created_at)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Select id="version" size="sm" inline labelText="Show" value={shown}
+          onChange={(e) => (location.hash = link(name, e.target.value, file))}>
+          <SelectItem value="draft" text={`Draft${service.draftDiffers ? " (not deployed)" : ""}`} />
+          {[...data.versions].reverse().map((v) => (
+            <SelectItem key={v.version} value={String(v.version)}
+              text={`v${v.version}${v.version === liveVersion ? " (running)" : ""} · ${when(v.created_at)}`} />
+          ))}
+        </Select>
       </div>
 
       {shown !== "draft" && <Implements kind="service" name={name} version={Number(shown)} refresh={refresh} />}
@@ -100,18 +98,18 @@ function Detail({ service, show, file, refresh }: DetailProps) {
 
       <h3>Versions ({data.versions.length})</h3>
       {data.versions.length ? (
-        <table className="matrix">
-          <thead><tr><th>Version</th><th>Deployed</th><th>Why</th></tr></thead>
-          <tbody>
+        <Table size="sm">
+          <TableHead><TableRow><TableHeader>Version</TableHeader><TableHeader>Deployed</TableHeader><TableHeader>Why</TableHeader></TableRow></TableHead>
+          <TableBody>
             {[...data.versions].reverse().map((v) => (
-              <tr key={v.version}>
-                <td>v{v.version}</td>
-                <td>{when(v.created_at)}</td>
-                <td className="text">{v.note}</td>
-              </tr>
+              <TableRow key={v.version}>
+                <TableCell>v{v.version}</TableCell>
+                <TableCell>{when(v.created_at)}</TableCell>
+                <TableCell className="text">{v.note}</TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       ) : (
         <p className="muted">Never deployed.</p>
       )}

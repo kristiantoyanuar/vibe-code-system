@@ -2,7 +2,7 @@ import { type Item, type ItemDetail, useApi } from "./api";
 import { ChangeList } from "./ChangeList";
 import { ImplementedBy } from "./Implementations";
 import type { Module } from "./modules";
-import { Message, Status, TYPES } from "./ui";
+import { Message, Status, TYPES, Warning } from "./ui";
 
 type Link = ItemDetail["links"][number];
 type Props = { code: string; refresh: number; href: (code: string) => string; items: Map<string, Item>; modules: Module[] };
@@ -85,8 +85,8 @@ export function Detail({ code, refresh, href, items, modules }: Props) {
         {item.priority && <> · {item.priority}</>}
         {item.release && <> · release {item.release}</>}
       </p>
-      {item.needs_review && <p className="warning">Needs review: {item.review_reason}</p>}
-      {item.warnings.map((warning) => <p key={warning} className="warning">{warning}</p>)}
+      {item.needs_review && <Warning title="Needs review:" text={item.review_reason} />}
+      {item.warnings.map((warning) => <Warning key={warning} title={warning} />)}
       <p className="text">{item.description || <span className="muted">No description.</span>}</p>
 
       {dependsOn && (

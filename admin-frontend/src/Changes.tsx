@@ -1,3 +1,4 @@
+import { Button, Search, Select, SelectItem } from "@carbon/react";
 import { type Change, useApi } from "./api";
 import { ChangeList } from "./ChangeList";
 import { ModuleSelect, useModules } from "./modules";
@@ -29,17 +30,20 @@ export function Changes({ params, refresh }: { params: URLSearchParams; refresh:
   return (
     <>
       <div className="filters">
-        <select value={kind} onChange={(e) => set({ kind: e.target.value, before: "" })} aria-label="What changed">
-          <option value="">All changes</option>
-          <option value="requirements">Requirements</option>
-          <option value="services">Services</option>
-          <option value="menus">Menus</option>
-        </select>
+        <Select id="kind" size="sm" labelText="What changed" hideLabel value={kind}
+          onChange={(e) => set({ kind: e.target.value, before: "" })}>
+          <SelectItem value="" text="All changes" />
+          <SelectItem value="requirements" text="Requirements" />
+          <SelectItem value="services" text="Services" />
+          <SelectItem value="menus" text="Menus" />
+        </Select>
         <ModuleSelect modules={modules} value={module} onChange={(value) => set({ module: value, before: "" })} shared={false} />
-        <input type="search" placeholder="Item code, such as FR-08" value={code}
-               onChange={(e) => set({ code: e.target.value.trim().toUpperCase(), before: "" })} />
-        {before && <button onClick={() => set({ before: "" })}>Newest</button>}
-        {data?.length === PAGE && <button onClick={() => set({ before: String(data[data.length - 1].change) })}>Older</button>}
+        <Search size="sm" labelText="Item code" placeholder="Item code, such as FR-08" value={code}
+          onChange={(e) => set({ code: e.target.value.trim().toUpperCase(), before: "" })} />
+        {before && <Button kind="ghost" size="sm" onClick={() => set({ before: "" })}>Newest</Button>}
+        {data?.length === PAGE && (
+          <Button kind="tertiary" size="sm" onClick={() => set({ before: String(data[data.length - 1].change) })}>Older</Button>
+        )}
       </div>
       <p className="muted">
         Every change to requirements, links, modules, releases, services and menu entries, newest first. When

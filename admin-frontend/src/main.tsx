@@ -6,10 +6,9 @@ import { DataModel } from "./DataModel";
 import { Permissions } from "./Permissions";
 import { Requirements } from "./Requirements";
 import { Services } from "./Services";
+import { Shell, TABS, type Tab } from "./Shell";
 import { Users } from "./Users";
-import "./style.css";
-
-const TABS = { requirements: "Requirements", permissions: "Permissions", users: "Users", datamodel: "Data model", processes: "Processes", services: "Services", changes: "Changes" };
+import "./style.scss";
 
 /** The address after # is "tab" or "tab/selection", optionally followed by "?" and view settings. */
 const route = () => {
@@ -28,19 +27,15 @@ function App() {
     return () => removeEventListener("hashchange", changed);
   }, []);
 
-  const current = tab in TABS ? tab : "requirements";
+  const current = tab in TABS ? (tab as Tab) : "requirements";
+
+  useEffect(() => {
+    document.title = `${TABS[current].title} - Super Engineer Admin`;
+  }, [current]);
 
   return (
-    <main>
-      <header>
-        <h1>Super Engineer Admin</h1>
-        <nav>
-          {Object.entries(TABS).map(([key, label]) => (
-            <a key={key} href={`#${key}`} className={key === current ? "selected" : ""}>{label}</a>
-          ))}
-        </nav>
-        <button onClick={() => setRefresh((n) => n + 1)}>Refresh</button>
-      </header>
+    <Shell current={current} onRefresh={() => setRefresh((n) => n + 1)}>
+      <h1 className="page-title">{TABS[current].title}</h1>
       {current === "requirements" && <Requirements selected={selected} params={params} refresh={refresh} />}
       {current === "permissions" && <Permissions selected={selected} params={params} refresh={refresh} />}
       {current === "users" && <Users refresh={refresh} />}
@@ -48,7 +43,7 @@ function App() {
       {current === "processes" && <Documents selected={selected} refresh={refresh} />}
       {current === "services" && <Services selected={selected} params={params} refresh={refresh} />}
       {current === "changes" && <Changes params={params} refresh={refresh} />}
-    </main>
+    </Shell>
   );
 }
 

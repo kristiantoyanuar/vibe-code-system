@@ -1,3 +1,4 @@
+import { ContentSwitcher, Switch } from "@carbon/react";
 import { type Schema, useApi } from "./api";
 import { Erd } from "./Erd";
 import { Migrations } from "./Migrations";
@@ -13,11 +14,12 @@ export function DataModel({ selected, params, refresh }: { selected?: string; pa
 
   return (
     <>
-      <nav className="views">
-        {Object.entries(VIEWS).map(([key, label]) => (
-          <a key={key} href={`#datamodel/${key}`} className={key === view ? "selected" : ""}>{label}</a>
-        ))}
-      </nav>
+      <div className="views">
+        <ContentSwitcher size="sm" aria-label="View" selectedIndex={Object.keys(VIEWS).indexOf(view)}
+          onChange={({ name }) => (location.hash = `#datamodel/${name}`)}>
+          {Object.entries(VIEWS).map(([key, label]) => <Switch key={key} name={key} text={label} />)}
+        </ContentSwitcher>
+      </div>
       {view === "migrations" ? (
         <Migrations refresh={refresh} />
       ) : !data ? (

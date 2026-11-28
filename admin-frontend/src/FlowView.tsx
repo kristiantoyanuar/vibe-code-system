@@ -1,6 +1,7 @@
+import { Tag } from "@carbon/react";
 import { type Flow, type ProcessFlow, type Route, useApi } from "./api";
 import { type Box, boxText, draw } from "./flow";
-import { Message } from "./ui";
+import { Message, Warning } from "./ui";
 
 const KIND = { start: "start", wait: "waits for a person", action: "the application does this", fork: "decision", join: "", end: "end" };
 
@@ -64,7 +65,7 @@ function Way({ flow, route }: { flow: Flow; route: Route }) {
     const to = step(line.to);
     return [
       from.kind === "fork" && <span className="muted">{boxText(flow, from)} <b>{line.otherwise ? "no" : "yes"}</b></span>,
-      (to.kind === "wait" || to.kind === "action") && <span className={`tag ${to.kind}`}>{boxText(flow, to)}</span>,
+      (to.kind === "wait" || to.kind === "action") && <Tag as="span" size="sm" type={to.kind === "wait" ? "blue" : "green"}>{boxText(flow, to)}</Tag>,
     ].filter(Boolean);
   });
   // A join is not drawn, so name the step it leads to.
@@ -82,7 +83,7 @@ function Way({ flow, route }: { flow: Flow; route: Route }) {
 export function FlowView({ name, version, refresh }: { name: string; version: number; refresh: number }) {
   const { data, error } = useApi<ProcessFlow>(`/api/definitions/bpmn/${encodeURIComponent(name)}/flow?version=${version}`, refresh);
   if (!data) return <Message error={error} />;
-  if (!data.flow) return <p className="warning">This version cannot be shown or run: {data.problem}</p>;
+  if (!data.flow) return <Warning title="This version cannot be shown or run:" text={data.problem} />;
 
   return (
     <>

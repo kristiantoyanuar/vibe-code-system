@@ -1,3 +1,4 @@
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Tag } from "@carbon/react";
 import { useApi, type User } from "./api";
 import { Message, when } from "./ui";
 
@@ -9,41 +10,41 @@ export function Users({ refresh }: { refresh: number }) {
 
   return (
     <div className="pane">
-      <table className="matrix">
-        <thead>
-          <tr>
-            <th>User name</th>
-            <th>Name</th>
-            <th>Roles</th>
-            <th>State</th>
-            <th>Last sign-in</th>
-            <th>Created</th>
-          </tr>
-        </thead>
-        <tbody>
+      <Table size="sm">
+        <TableHead>
+          <TableRow>
+            <TableHeader>User name</TableHeader>
+            <TableHeader>Name</TableHeader>
+            <TableHeader>Roles</TableHeader>
+            <TableHeader>State</TableHeader>
+            <TableHeader>Last sign-in</TableHeader>
+            <TableHeader>Created</TableHeader>
+          </TableRow>
+        </TableHead>
+        <TableBody>
           {users.data.map((user) => (
-            <tr key={user.username}>
-              <td>{user.username}</td>
-              <td>{user.displayName}</td>
-              <td className="codes">
+            <TableRow key={user.username}>
+              <TableCell>{user.username}</TableCell>
+              <TableCell>{user.displayName}</TableCell>
+              <TableCell className="codes">
                 {user.roles.length === 0 && <span className="muted">none</span>}
                 {user.roles.map((role) =>
                   role === "ADMIN"
-                    ? <span key={role} className="tag">{role}</span>
-                    : <a key={role} className="tag" href={`#requirements/${role}`}>{role}</a>,
+                    ? <Tag as="span" key={role} size="sm" type="purple">{role}</Tag>
+                    : <Tag as="a" key={role} size="sm" type="blue" href={`#requirements/${role}`}>{role}</Tag>,
                 )}
-              </td>
-              <td>
+              </TableCell>
+              <TableCell>
                 {user.active ? "active" : <span className="muted">deactivated</span>}
                 {user.locked && <div className="flag">locked after wrong passwords</div>}
                 {user.mustChangePassword && <div className="muted">temporary password</div>}
-              </td>
-              <td>{user.lastLoginAt ? when(user.lastLoginAt) : <span className="muted">never</span>}</td>
-              <td>{when(user.createdAt)}</td>
-            </tr>
+              </TableCell>
+              <TableCell>{user.lastLoginAt ? when(user.lastLoginAt) : <span className="muted">never</span>}</TableCell>
+              <TableCell>{when(user.createdAt)}</TableCell>
+            </TableRow>
           ))}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
     </div>
   );
 }

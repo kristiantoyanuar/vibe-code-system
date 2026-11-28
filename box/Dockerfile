@@ -9,7 +9,8 @@ RUN npm run build
 
 FROM node:24-slim AS admin
 WORKDIR /src
-COPY admin-frontend/package.json admin-frontend/package-lock.json ./
+ENV IBM_TELEMETRY_DISABLED=true
+COPY admin-frontend/package.json admin-frontend/package-lock.json admin-frontend/.npmrc ./
 RUN npm ci --no-audit --no-fund
 COPY admin-frontend/ ./
 RUN npm run build

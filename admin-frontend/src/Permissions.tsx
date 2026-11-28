@@ -1,3 +1,4 @@
+import { Checkbox, Search, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Tag } from "@carbon/react";
 import { Fragment } from "react";
 import { type Item, type Link, useApi } from "./api";
 import { ModuleSelect, useModules } from "./modules";
@@ -79,20 +80,20 @@ export function Permissions({ selected, params, refresh }: Props) {
       </p>
       <div className="split permissions">
         <div className="pane">
-          <table>
-            <thead>
-              <tr><th>Role</th><th className="count" title="Functional requirements the role can do">Can</th></tr>
-            </thead>
-            <tbody>
+          <Table size="sm">
+            <TableHead>
+              <TableRow><TableHeader>Role</TableHeader><TableHeader className="count" title="Functional requirements the role can do">Can</TableHeader></TableRow>
+            </TableHead>
+            <TableBody>
               {roles.map((r) => (
-                <tr key={r.code} className={r.code === role.code ? "selected" : ""}
+                <TableRow key={r.code} className="clickable" isSelected={r.code === role.code}
                   onClick={() => (location.hash = `#permissions/${r.code}?${params}`)}>
-                  <td><a href={`#permissions/${r.code}?${params}`} aria-current={r.code === role.code}>{r.title}</a></td>
-                  <td className="count">{allowed(r.code).length}</td>
-                </tr>
+                  <TableCell><a href={`#permissions/${r.code}?${params}`} aria-current={r.code === role.code}>{r.title}</a></TableCell>
+                  <TableCell className="count">{allowed(r.code).length}</TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
 
         <div className="pane detail">
@@ -103,11 +104,9 @@ export function Permissions({ selected, params, refresh }: Props) {
           </div>
           <div className="filters">
             <ModuleSelect modules={modules} value={module} onChange={(code) => set({ module: code })} />
-            <label>
-              <input type="checkbox" checked={!everything} onChange={(e) => set({ all: e.target.checked ? "" : "true" })} />
-              {" "}Only what it can
-            </label>
-            <input type="search" placeholder="Search" aria-label="Search" value={params.get("text") ?? ""}
+            <Checkbox id="only-can" labelText="Only what it can" checked={!everything}
+              onChange={(_, { checked }) => set({ all: checked ? "" : "true" })} />
+            <Search size="sm" labelText="Search" placeholder="Search" value={params.get("text") ?? ""}
               onChange={(e) => set({ text: e.target.value })} />
             <span className="muted">{shown.length} of {inModule.length} shown</span>
           </div>
@@ -115,44 +114,46 @@ export function Permissions({ selected, params, refresh }: Props) {
           {!shown.length ? (
             <p className="muted">{everything ? "No functional requirement matches." : "Nothing here that this role can do."}</p>
           ) : (
-            <table className="grants">
-              <thead>
-                <tr><th>Functional requirement</th><th>{role.title}</th><th>Others who can</th></tr>
-              </thead>
-              <tbody>
+            <Table size="sm" className="grants">
+              <TableHead>
+                <TableRow><TableHeader>Functional requirement</TableHeader><TableHeader>{role.title}</TableHeader><TableHeader>Others who can</TableHeader></TableRow>
+              </TableHead>
+              <TableBody>
                 {[...groups].sort(([a], [b]) => moduleName(a).localeCompare(moduleName(b))).map(([code, inside]) => {
                   const whole = functional.filter((f) => f.module === code);
                   const granted = whole.filter((f) => permission(role.code, f.code)?.relation === "can").length;
                   return (
                     <Fragment key={code ?? ""}>
-                      <tr className="folder">
-                        <td colSpan={3}>{moduleName(code)} <span className="muted">· can do {granted} of {whole.length}</span></td>
-                      </tr>
+                      <TableRow className="folder">
+                        <TableCell colSpan={3}>{moduleName(code)} <span className="muted">· can do {granted} of {whole.length}</span></TableCell>
+                      </TableRow>
                       {[...inside].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true })).map(([heading, rows]) => (
                         <Fragment key={heading}>
-                          <tr className="group"><td colSpan={3}>{heading}</td></tr>
+                          <TableRow className="group"><TableCell colSpan={3}>{heading}</TableCell></TableRow>
                           {rows.map((requirement) => {
                             const link = permission(role.code, requirement.code);
                             const others = roles.filter(
                               (r) => r.code !== role.code && permission(r.code, requirement.code)?.relation === "can",
                             );
                             return (
-                              <tr key={requirement.code}>
-                                <td><a href={`#requirements/${requirement.code}`}>{requirement.code}</a> {requirement.title}</td>
-                                <td className={link?.relation ?? "undecided"}>
-                                  {link?.relation ?? "not decided"}
+                              <TableRow key={requirement.code}>
+                                <TableCell><a href={`#requirements/${requirement.code}`}>{requirement.code}</a> {requirement.title}</TableCell>
+                                <TableCell>
+                                  {link
+                                    ? <Tag as="span" size="sm" type={link.relation === "can" ? "green" : "red"}>{link.relation}</Tag>
+                                    : <span className="muted">not decided</span>}
                                   {link?.status === "draft" && <span className="muted"> (draft)</span>}
                                   {link?.needs_review && <span className="flag" title={link.review_reason}> ⚠</span>}
                                   {link?.condition && <div className="muted">{link.condition}</div>}
-                                </td>
-                                <td title={others.map((r) => r.title).join(", ")}>
+                                </TableCell>
+                                <TableCell title={others.map((r) => r.title).join(", ")}>
                                   {others.slice(0, NAMED).map((r) => (
-                                    <a key={r.code} className="tag" href={`#permissions/${r.code}?${params}`}>{r.title}</a>
+                                    <Tag as="a" key={r.code} size="sm" type="blue" href={`#permissions/${r.code}?${params}`}>{r.title}</Tag>
                                   ))}
                                   {others.length > NAMED && <span className="muted">+{others.length - NAMED}</span>}
                                   {!others.length && <span className="muted">none</span>}
-                                </td>
-                              </tr>
+                                </TableCell>
+                              </TableRow>
                             );
                           })}
                         </Fragment>
@@ -160,8 +161,8 @@ export function Permissions({ selected, params, refresh }: Props) {
                     </Fragment>
                   );
                 })}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           )}
         </div>
       </div>

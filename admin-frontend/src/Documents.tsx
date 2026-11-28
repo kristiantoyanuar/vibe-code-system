@@ -1,3 +1,4 @@
+import { Select, SelectItem } from "@carbon/react";
 import { useState } from "react";
 import { type Document, type DocumentContent, type DocumentVersion, useApi } from "./api";
 import { FlowView } from "./FlowView";
@@ -18,7 +19,7 @@ export function Documents({ selected, refresh }: { selected?: string; refresh: n
   return (
     <div className="split documents">
       <div className="pane">
-        <ul>
+        <ul className="objects">
           {documents.map((document) => (
             <li key={document.name}>
               <a href={`#processes/${document.name}`} className={document.name === name ? "selected" : ""}>
@@ -46,11 +47,12 @@ function Content({ path, name, refresh }: { path: string; name: string; refresh:
     <>
       <h2>{name}</h2>
       <div className="filters">
-        <select value={data.version} onChange={(e) => setVersion(Number(e.target.value))} aria-label="Version">
+        <Select id="process-version" size="sm" labelText="Version" hideLabel value={data.version}
+          onChange={(e) => setVersion(Number(e.target.value))}>
           {[...(versions.data ?? [data])].reverse().map((v) => (
-            <option key={v.version} value={v.version}>v{v.version} · {when(v.created_at)}</option>
+            <SelectItem key={v.version} value={v.version} text={`v${v.version} · ${when(v.created_at)}`} />
           ))}
-        </select>
+        </Select>
         <span className="muted">{data.note}</span>
       </div>
       <Implements kind="process" name={name} version={data.version} refresh={refresh} />

@@ -1,3 +1,4 @@
+import { Button, Search, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@carbon/react";
 import { type Rows, useApi } from "./api";
 import { link } from "./Tables";
 import { Message } from "./ui";
@@ -31,8 +32,8 @@ export function TableData({ table, params, refresh }: { table: string; params: U
           location.hash = view({ search: text, offset: "" });
         }}
       >
-        <input type="search" name="search" defaultValue={search} placeholder="Search all columns" />
-        <button type="submit">Search</button>
+        <Search size="sm" labelText="Search all columns" placeholder="Search all columns" defaultValue={search} {...{ name: "search" /* reaches the input, but is not in the type */ }} />
+        <Button kind="tertiary" size="sm" type="submit">Search</Button>
         {search && <a href={view({ search: "", offset: "" })}>Clear</a>}
         {data && (
           <span className="muted">
@@ -47,31 +48,31 @@ export function TableData({ table, params, refresh }: { table: string; params: U
       {!data ? (
         <Message error={error} />
       ) : (
-        <table className="matrix rows">
-          <thead>
-            <tr>
+        <Table size="sm" className="rows">
+          <TableHead>
+            <TableRow>
               {data.columns.map((column) => (
-                <th key={column}>
+                <TableHeader key={column}>
                   <a href={view({ sort: column, desc: sort === column && !desc ? "true" : "", offset: "" })}>
                     {column}{sort === column && (desc ? " ↓" : " ↑")}
                   </a>
-                </th>
+                </TableHeader>
               ))}
-            </tr>
-          </thead>
-          <tbody>
+            </TableRow>
+          </TableHead>
+          <TableBody>
             {data.rows.map((row, i) => (
-              <tr key={i}>
+              <TableRow key={i}>
                 {row.map((value, j) => (
-                  <td key={j} title={value ?? undefined}>{value ?? <span className="muted">null</span>}</td>
+                  <TableCell key={j} title={value ?? undefined}>{value ?? <span className="muted">null</span>}</TableCell>
                 ))}
-              </tr>
+              </TableRow>
             ))}
             {!data.rows.length && (
-              <tr><td colSpan={data.columns.length} className="muted">{search ? "Nothing matches." : "No rows."}</td></tr>
+              <TableRow><TableCell colSpan={data.columns.length} className="muted">{search ? "Nothing matches." : "No rows."}</TableCell></TableRow>
             )}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       )}
     </>
   );

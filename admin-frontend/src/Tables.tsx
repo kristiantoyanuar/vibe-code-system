@@ -1,4 +1,5 @@
-import type { Named, Schema, Table } from "./api";
+import { ContentSwitcher, Switch, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@carbon/react";
+import type { Named, Schema, Table as DbTable } from "./api";
 import { count, sentence } from "./Erd";
 import { TableData } from "./TableData";
 
@@ -53,10 +54,13 @@ export function Tables({ schema, params, refresh }: { schema: Schema; params: UR
         {table && (
           <>
             <h2>{table.name} <span className="muted">{count(table.rows, "row")}</span></h2>
-            <nav className="views">
-              <a href={link(table.name)} className={showRows ? "" : "selected"}>Structure</a>
-              <a href={link(table.name, {})} className={showRows ? "selected" : ""}>Data</a>
-            </nav>
+            <div className="views">
+              <ContentSwitcher size="sm" aria-label="Show" selectedIndex={showRows ? 1 : 0}
+                onChange={({ name }) => (location.hash = link(table.name, name === "data" ? {} : undefined))}>
+                <Switch name="structure" text="Structure" />
+                <Switch name="data" text="Data" />
+              </ContentSwitcher>
+            </div>
             {showRows
               ? <TableData key={table.name} table={table.name} params={params} refresh={refresh} />
               : <Detail table={table} schema={schema} />}
@@ -73,7 +77,7 @@ export function Tables({ schema, params, refresh }: { schema: Schema; params: UR
   );
 }
 
-function Detail({ table, schema }: { table: Table; schema: Schema }) {
+function Detail({ table, schema }: { table: DbTable; schema: Schema }) {
   const keys = (column: string) =>
     [
       table.primaryKey.includes(column) && "PK",
@@ -88,25 +92,25 @@ function Detail({ table, schema }: { table: Table; schema: Schema }) {
   return (
     <>
       <h3>Columns ({table.columns.length})</h3>
-      <table className="matrix">
-        <thead>
-          <tr><th>Name</th><th>Type</th><th>Not null</th><th>Default</th><th>Key</th></tr>
-        </thead>
-        <tbody>
+      <Table size="sm">
+        <TableHead>
+          <TableRow><TableHeader>Name</TableHeader><TableHeader>Type</TableHeader><TableHeader>Not null</TableHeader><TableHeader>Default</TableHeader><TableHeader>Key</TableHeader></TableRow>
+        </TableHead>
+        <TableBody>
           {table.columns.map((column) => {
             const { type, required, value } = parts(column.definition);
             return (
-              <tr key={column.name}>
-                <td><b>{column.name}</b></td>
-                <td>{type}</td>
-                <td>{required ? "yes" : ""}</td>
-                <td>{value}</td>
-                <td>{keys(column.name)}</td>
-              </tr>
+              <TableRow key={column.name}>
+                <TableCell><b>{column.name}</b></TableCell>
+                <TableCell>{type}</TableCell>
+                <TableCell>{required ? "yes" : ""}</TableCell>
+                <TableCell>{value}</TableCell>
+                <TableCell>{keys(column.name)}</TableCell>
+              </TableRow>
             );
           })}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
       <Definitions title="Constraints" items={table.constraints} />
       <Definitions title="Indexes" items={table.indexes} />
       <Definitions title="Triggers" items={table.triggers} />
@@ -129,16 +133,16 @@ function Definitions({ title, items }: { title: string; items: Named[] }) {
     <>
       <h3>{title} ({items.length})</h3>
       {items.length ? (
-        <table className="matrix">
-          <tbody>
+        <Table size="sm">
+          <TableBody>
             {items.map((item) => (
-              <tr key={item.name}>
-                <td>{item.name}</td>
-                <td className="text">{item.definition}</td>
-              </tr>
+              <TableRow key={item.name}>
+                <TableCell>{item.name}</TableCell>
+                <TableCell className="text">{item.definition}</TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       ) : (
         <p className="muted">None.</p>
       )}

@@ -1,3 +1,4 @@
+import { Checkbox, ContentSwitcher, Search, Select, SelectItem, Switch, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Tag } from "@carbon/react";
 import { useEffect, useState } from "react";
 import { type Item, type Link, type Release, useApi, type ProgressRow } from "./api";
 import { Detail } from "./Detail";
@@ -99,7 +100,7 @@ export function Requirements({ selected, params, refresh }: Props) {
   }, [selected, ready]);
 
   useEffect(() => {
-    document.querySelector("table.tree tr.selected")?.scrollIntoView({ block: "nearest" });
+    document.querySelector("table.tree tr.cds--data-table--selected")?.scrollIntoView({ block: "nearest" });
   }, [selected, ready, toggled]);
 
   const columns = [
@@ -123,11 +124,11 @@ export function Requirements({ selected, params, refresh }: Props) {
 
       if (!node.code) {
         return [
-          <tr key={node.id} className="folder" onClick={() => toggle(node)}>
-            <td colSpan={columns.length} style={indent}>
+          <TableRow key={node.id} className="folder clickable" onClick={() => toggle(node)}>
+            <TableCell colSpan={columns.length} style={indent}>
               {twist}{node.name} <span className="muted">({countUnder(node, shown)})</span>
-            </td>
-          </tr>,
+            </TableCell>
+          </TableRow>,
           ...below,
         ];
       }
@@ -140,39 +141,40 @@ export function Requirements({ selected, params, refresh }: Props) {
       const parents = index.targets(item.code, "refines").map((code) => items.get(code));
       const elsewhere = parents.find((p) => p && p.module !== item.module);
       if (elsewhere) warnings.push(`In another module than ${elsewhere.code}`);
-      const classes = [item.type, node.context ? "context" : "", item.code === selected ? "selected" : ""];
+      const classes = ["clickable", item.type, node.context ? "context" : ""];
 
       return [
-        <tr key={node.id} className={classes.join(" ")} onClick={() => (location.hash = href(item.code))}>
-          <td style={indent}>
+        <TableRow key={node.id} className={classes.join(" ")} isSelected={item.code === selected} onClick={() => (location.hash = href(item.code))}>
+          <TableCell style={indent}>
             {twist}
-            {!requirement && <span className="tag">{TYPES[item.type]}</span>}
+            {!requirement && <Tag as="span" size="sm" type="cool-gray">{TYPES[item.type]}</Tag>}
             <a href={href(item.code)}>{item.code}</a> {item.title}
-          </td>
-          <td>{item.priority}</td>
-          <td>{item.release}</td>
-          <td>
+          </TableCell>
+          <TableCell>{item.priority}</TableCell>
+          <TableCell>{item.release}</TableCell>
+          <TableCell>
             <Status value={item.status} />
             {item.needs_review && <span title={item.review_reason}> ⚠</span>}
-          </td>
-          <td>{BUILT.includes(item.type) && progress.has(item.code) && <Progress value={progress.get(item.code)!} />}</td>
-          <td>
+          </TableCell>
+          <TableCell>{BUILT.includes(item.type) && progress.has(item.code) && <Progress value={progress.get(item.code)!} />}</TableCell>
+          <TableCell>
             {needs.slice(0, 3).join(", ")}{needs.length > 3 && ` +${needs.length - 3}`}
             {warnings.length > 0 && <span className="flag" title={warnings.join("; ")}> ⚠</span>}
-          </td>
-          <td>{planned && openQuestions(item.code) ? openQuestions(item.code) : ""}</td>
-          <td>{item.type === "functional_requirement" ? index.sources(item.code, "verifies").length : ""}</td>
-          <td>{item.type === "functional_requirement" ? index.sources(item.code, "can").length : ""}</td>
-        </tr>,
+          </TableCell>
+          <TableCell>{planned && openQuestions(item.code) ? openQuestions(item.code) : ""}</TableCell>
+          <TableCell>{item.type === "functional_requirement" ? index.sources(item.code, "verifies").length : ""}</TableCell>
+          <TableCell>{item.type === "functional_requirement" ? index.sources(item.code, "can").length : ""}</TableCell>
+        </TableRow>,
         ...below,
       ];
     });
 
   const select = (key: string, label: string, all: string, options: [string, string][]) => (
-    <select value={params.get(key) ?? ""} onChange={(e) => set({ [key]: e.target.value })} aria-label={label}>
-      <option value="">{all}</option>
-      {options.map(([optionValue, text]) => <option key={optionValue} value={optionValue}>{text}</option>)}
-    </select>
+    <Select id={`filter-${key}`} size="sm" labelText={label} hideLabel value={params.get(key) ?? ""}
+      onChange={(e) => set({ [key]: e.target.value })}>
+      <SelectItem value="" text={all} />
+      {options.map(([optionValue, text]) => <SelectItem key={optionValue} value={optionValue} text={text} />)}
+    </Select>
   );
   const error = everything.error ?? links.error ?? modules.error ?? releases.error ?? matching.error;
 
@@ -184,30 +186,25 @@ export function Requirements({ selected, params, refresh }: Props) {
         {select("status", "Status", "All statuses", [["draft", "draft"], ["agreed", "agreed"], ["dropped", "dropped"]])}
         {select("priority", "Priority", "All priorities", [...PRIORITIES.map((p): [string, string] => [p, p]), ["none", "no priority"]])}
         {select("release", "Release", "All releases", [...releaseList.map((r): [string, string] => [r.code, `${r.code} ${r.name}`]), ["none", "no release"]])}
-        <label>
-          <input type="checkbox" checked={params.get("needsReview") === "true"}
-                 onChange={(e) => set({ needsReview: e.target.checked ? "true" : "" })} /> Needs review
-        </label>
-        <input type="search" placeholder="Search" value={params.get("text") ?? ""} onChange={(e) => set({ text: e.target.value })} />
+        <Checkbox id="needs-review" labelText="Needs review" checked={params.get("needsReview") === "true"}
+          onChange={(_, { checked }) => set({ needsReview: checked ? "true" : "" })} />
+        <Search size="sm" labelText="Search" placeholder="Search" value={params.get("text") ?? ""}
+          onChange={(e) => set({ text: e.target.value })} />
         {filter.size > 0 && matching.data && <span className="muted">{matching.data.length} match</span>}
       </div>
       <div className="filters">
-        <label>
-          Inside each module, arrange by{" "}
-          <select value={arrange} onChange={(e) => { setToggled(new Set()); set({ arrange: e.target.value === "br" ? "" : e.target.value }); }}>
-            <option value="br">Business requirement</option>
-            <option value="priority">Priority</option>
-            <option value="release">Release</option>
-            <option value="status">Status</option>
-          </select>
-        </label>
+        <Select id="arrange" size="sm" inline labelText="Inside each module, arrange by" value={arrange}
+          onChange={(e) => { setToggled(new Set()); set({ arrange: e.target.value === "br" ? "" : e.target.value }); }}>
+          <SelectItem value="br" text="Business requirement" />
+          <SelectItem value="priority" text="Priority" />
+          <SelectItem value="release" text="Release" />
+          <SelectItem value="status" text="Status" />
+        </Select>
         <span>Open to:</span>
-        {LEVELS.map((label, n) => (
-          <button key={label} className={n === level ? "selected" : ""} disabled={filter.size > 0}
-                  onClick={() => { setToggled(new Set()); set({ level: String(n) }); }}>
-            {label}
-          </button>
-        ))}
+        <ContentSwitcher size="sm" aria-label="Open to" selectedIndex={level}
+          onChange={({ name }) => { setToggled(new Set()); set({ level: String(name) }); }}>
+          {LEVELS.map((label, n) => <Switch key={label} name={n} text={label} disabled={filter.size > 0} />)}
+        </ContentSwitcher>
       </div>
 
       <div className="split">
@@ -215,20 +212,20 @@ export function Requirements({ selected, params, refresh }: Props) {
           {!ready || tree.length === 0 ? (
             <Message error={error} empty={ready ? "Nothing matches." : undefined} />
           ) : (
-            <table className="tree">
-              <thead>
-                <tr>
+            <Table size="sm" className="tree" isSortable>
+              <TableHead>
+                <TableRow>
                   {columns.map(([key, label]) => (
-                    <th key={key} aria-sort={key === sortBy ? (descending ? "descending" : "ascending") : undefined}>
-                      <button onClick={() => set({ sort: key, dir: key === sortBy && !descending ? "desc" : "" })}>
-                        {label}{key === sortBy ? (descending ? " ↓" : " ↑") : ""}
-                      </button>
-                    </th>
+                    <TableHeader key={key} isSortable isSortHeader={key === sortBy}
+                      sortDirection={key !== sortBy ? "NONE" : descending ? "DESC" : "ASC"}
+                      onClick={() => set({ sort: key, dir: key === sortBy && !descending ? "desc" : "" })}>
+                      {label}
+                    </TableHeader>
                   ))}
-                </tr>
-              </thead>
-              <tbody>{rows(tree, 0)}</tbody>
-            </table>
+                </TableRow>
+              </TableHead>
+              <TableBody>{rows(tree, 0)}</TableBody>
+            </Table>
           )}
         </div>
         <div className="pane detail">
