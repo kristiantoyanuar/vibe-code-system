@@ -74,6 +74,8 @@ pre.diff .gap { opacity: 0.5; }
 ol.routes li { margin-bottom: 0.5rem; }
 .tag.wait { border-color: #2f6fd6; }
 .tag.action { border-color: #2e9e4f; }
+/* The diagram scrolls inside its own frame, so that both scrollbars stay in view. */
+.diagram.erd { max-height: 70vh; border: 1px solid var(--line); border-radius: 6px; }
 .erd .entity rect { fill: Canvas; }
 .erd .entity line { stroke: var(--line); }
 .erd .entity text { text-anchor: start; }

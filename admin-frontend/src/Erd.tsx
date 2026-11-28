@@ -1,20 +1,25 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { type Relation, type Schema } from "./api";
 import { HEAD, type Line, type Placed, ROW, draw, type } from "./erdLayout";
+
+const ZOOM = { min: 0.25, max: 2, step: 1.25 };
+const clamp = (zoom: number) => Math.min(ZOOM.max, Math.max(ZOOM.min, zoom));
 
 export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 const inRelation = (relation: Relation, table: string) => relation.from === table || relation.to === table;
 
-function Box({ box, relations, pick }: { box: Placed; relations: Relation[]; pick: (name: string | null) => void }) {
+type BoxProps = { box: Placed; relations: Relation[]; columns: boolean; pick: (name: string | null) => void };
+
+function Box({ box, relations, columns, pick }: BoxProps) {
   const { table, x, y, width, height } = box;
   return (
     <g className="entity" onMouseEnter={() => pick(table.name)} onMouseLeave={() => pick(null)}>
       <rect x={x} y={y} width={width} height={height} rx={6} />
-      <line x1={x} x2={x + width} y1={y + HEAD} y2={y + HEAD} />
+      {columns && <line x1={x} x2={x + width} y1={y + HEAD} y2={y + HEAD} />}
       <text className="title" x={x + 8} y={y + 19}>{table.name}</text>
       <text className="sub end" x={x + width - 8} y={y + 19}>{count(table.rows, "row")}</text>
-      {table.columns.map((column, i) => {
+      {columns && table.columns.map((column, i) => {
         const key = table.primaryKey.includes(column.name);
         const foreign = relations.some((r) => r.from === table.name && r.fromColumns.includes(column.name));
         const required = column.definition.includes(" not null");
@@ -52,15 +57,23 @@ function Ends({ line }: { line: Line }) {
   );
 }
 
-function Diagram({ schema, picked, pick }: { schema: Schema; picked: string | null; pick: (name: string | null) => void }) {
-  const drawing = draw(schema.tables, schema.relations);
+type DiagramProps = {
+  schema: Schema;
+  drawing: ReturnType<typeof draw>;
+  columns: boolean;
+  zoom: number;
+  picked: string | null;
+  pick: (name: string | null) => void;
+};
+
+function Diagram({ schema, drawing, columns, zoom, picked, pick }: DiagramProps) {
   // The picked table's lines are drawn last, on top.
   const lines = [...drawing.lines].sort(
     (a, b) => Number(!!picked && inRelation(a.relation, picked)) - Number(!!picked && inRelation(b.relation, picked)),
   );
   return (
-    <div className="diagram erd">
-      <svg width={drawing.width} height={drawing.height} role="img" aria-label="Tables and their relationships. The list below says the same in words.">
+      <svg width={drawing.width * zoom} height={drawing.height * zoom}
+        viewBox={`0 0 ${drawing.width} ${drawing.height}`} role="img" aria-label="Tables and their relationships. The list below says the same in words.">
         {lines.map((line) => (
           <g
             key={`${line.relation.from}.${line.relation.name}`}
@@ -71,9 +84,10 @@ function Diagram({ schema, picked, pick }: { schema: Schema; picked: string | nu
             <Ends line={line} />
           </g>
         ))}
-        {drawing.boxes.map((box) => <Box key={box.table.name} box={box} relations={schema.relations} pick={pick} />)}
+        {drawing.boxes.map((box) => (
+          <Box key={box.table.name} box={box} relations={schema.relations} columns={columns} pick={pick} />
+        ))}
       </svg>
-    </div>
   );
 }
 
@@ -83,16 +97,44 @@ export function sentence(r: Relation) {
   return `${r.from}.${r.fromColumns.join(", ")} → ${r.to}: ${each}; ${shared}`;
 }
 
-export function Erd({ schema }: { schema: Schema }) {
+export function Erd({ schema, columns }: { schema: Schema; columns: boolean }) {
   const [picked, setPicked] = useState<string | null>(null);
+  const [zoom, setZoom] = useState(1);
+  const frame = useRef<HTMLDivElement>(null);
+  const drawing = draw(schema.tables, schema.relations, columns);
+
+  /** The whole drawing in view, never larger than its own size. */
+  const fit = () => {
+    const box = frame.current!;
+    const tallest = parseFloat(getComputedStyle(box).maxHeight);
+    setZoom(clamp(Math.min(1, box.clientWidth / drawing.width, tallest / drawing.height)));
+  };
 
   return (
     <>
+      <div className="filters">
+        <label>
+          <input type="checkbox" checked={columns}
+            onChange={(e) => {
+              // The setting is kept in the address, like the other views' settings.
+              history.replaceState(null, "", `#datamodel/diagram${e.target.checked ? "?columns=true" : ""}`);
+              dispatchEvent(new HashChangeEvent("hashchange"));
+            }} />
+          {" "}Show columns
+        </label>
+        <button onClick={() => setZoom(clamp(zoom / ZOOM.step))} disabled={zoom <= ZOOM.min} aria-label="Zoom out">−</button>
+        <button onClick={() => setZoom(1)} title="Actual size">{Math.round(zoom * 100)}%</button>
+        <button onClick={() => setZoom(clamp(zoom * ZOOM.step))} disabled={zoom >= ZOOM.max} aria-label="Zoom in">+</button>
+        <button onClick={fit}>Fit</button>
+      </div>
       <p className="muted">
         Drawn from the tables that really exist, not from a written design. A three-pronged end means many, a bar
-        means one, a circle means it may be empty. Bold columns are required. Point at a table to see its lines.
+        means one, a circle means it may be empty.{columns && " Bold columns are required."} Point at a table to see its
+        lines.
       </p>
-      <Diagram schema={schema} picked={picked} pick={setPicked} />
+      <div className="diagram erd" ref={frame}>
+        <Diagram schema={schema} drawing={drawing} columns={columns} zoom={zoom} picked={picked} pick={setPicked} />
+      </div>
       <h3>Relationships ({schema.relations.length})</h3>
       {schema.relations.length ? (
         <ul>

@@ -10,6 +10,8 @@ export const ROW = 20;
 export const HEAD = 28;
 const CHAR = 7;
 const LANE = 10;
+/** With columns hidden, how far apart line ends are on the side of a box. */
+const END = 16;
 
 export type Placed = { table: Table; layer: number; x: number; y: number; width: number; height: number };
 export type Line = { relation: Relation; points: [number, number][] };
@@ -44,7 +46,8 @@ function layers(tables: Table[], relations: Relation[]): Map<string, number> {
   return layer;
 }
 
-export function draw(tables: Table[], relations: Relation[]) {
+/** With `columns` off a box is just its table's name, as tall as its line ends need. */
+export function draw(tables: Table[], relations: Relation[], showColumns: boolean) {
   const layer = layers(tables, relations);
   const columns: Table[][] = [];
   [...tables]
@@ -68,8 +71,23 @@ export function draw(tables: Table[], relations: Relation[]) {
     Math.max(
       170,
       t.name.length * 8 + 90,
-      ...t.columns.map((c) => (c.name.length + type(c.definition).length) * CHAR + 70),
+      ...(showColumns ? t.columns.map((c) => (c.name.length + type(c.definition).length) * CHAR + 70) : []),
     );
+
+  // A line leaves on the left, or on the right to a table in the same column, and always arrives on the right.
+  const leavesRight = (r: Relation) => column.get(r.from) === column.get(r.to);
+  const ends = (name: string) => ({
+    left: relations.filter((r) => r.from === name && !leavesRight(r)),
+    right: relations.flatMap((r) => [
+      ...(r.to === name ? [`in ${r.from}.${r.name}`] : []),
+      ...(r.from === name && leavesRight(r) ? [`out ${r.from}.${r.name}`] : []),
+    ]),
+  });
+  const boxHeight = (t: Table) => {
+    if (showColumns) return HEAD + t.columns.length * ROW + 4;
+    const { left, right } = ends(t.name);
+    return Math.max(HEAD, Math.max(left.length, right.length) * END + 4);
+  };
 
   // How many vertical line pieces each gap holds. Gap i is left of column i; the last is right of everything.
   const used = new Array<number>(filled.length + 1).fill(0);
@@ -97,7 +115,7 @@ export function draw(tables: Table[], relations: Relation[]) {
     const wide = Math.max(...list.map(width));
     let y = 10;
     list.forEach((table) => {
-      const height = HEAD + table.columns.length * ROW + 4;
+      const height = boxHeight(table);
       placed.set(table.name, { table, layer: i, x, y, width: wide, height });
       y += height + 28;
     });
@@ -115,16 +133,33 @@ export function draw(tables: Table[], relations: Relation[]) {
     const index = Math.max(0, box.table.columns.findIndex((c) => c.name === columnName));
     return box.y + HEAD + index * ROW + ROW / 2;
   };
+  // With columns hidden, the ends on one side are spread evenly down it.
+  const spread = (name: string, position: number, total: number) => {
+    const box = placed.get(name)!;
+    return box.y + (box.height * (position + 1)) / (total + 1);
+  };
   const arrived = new Map<string, number>();
   let lanes = 0;
   const lines: Line[] = plans.map(({ relation, out, in: back, below }) => {
     const from = placed.get(relation.from)!;
     const to = placed.get(relation.to)!;
-    const y1 = rowY(relation.from, relation.fromColumns[0]);
+    const id = `${relation.from}.${relation.name}`;
+    const right = (name: string, end: string) => {
+      const list = ends(name).right;
+      return spread(name, list.indexOf(end), list.length);
+    };
+    const left = ends(relation.from).left;
+    const y1 = showColumns
+      ? rowY(relation.from, relation.fromColumns[0])
+      : leavesRight(relation)
+        ? right(relation.from, `out ${id}`)
+        : spread(relation.from, left.indexOf(relation), left.length);
     const key = `${relation.to}.${relation.toColumns[0]}`;
     const n = arrived.get(key) ?? 0;
     arrived.set(key, n + 1);
-    const y2 = rowY(relation.to, relation.toColumns[0]) + ((n % 5) - Math.min(n % 5, 1) * 2) * 3;
+    const y2 = showColumns
+      ? rowY(relation.to, relation.toColumns[0]) + ((n % 5) - Math.min(n % 5, 1) * 2) * 3
+      : right(relation.to, `in ${id}`);
 
     if (from.layer === to.layer) {
       const right = from.x + from.width;

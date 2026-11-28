@@ -100,7 +100,8 @@ All four steps were built together at the user's request.
   and each table's columns, constraints, indexes and triggers, in `Tables.tsx`). Neither shows row data.
 - The ERD is drawn from the real tables
   (`DataModel.tsx`, `Erd.tsx`, layout in `erdLayout.ts`), with the
-  relationships in words and each table's constraints, indexes and triggers. It does not list migrations.
+  relationships in words. A box shows only the table's name unless "Show columns" is ticked. The diagram can be
+  zoomed and scrolls in its own frame.
 
 Tests: `DatabaseCheck.java` in `box/check.sh`. Also rehearsed on a copy of the real database: upgrade, data
 unchanged, ordinary saves still work, restart, and the previous image still starts on the upgraded database.

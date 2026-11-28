@@ -27,7 +27,7 @@ export function DataModel({ selected, params, refresh }: { selected?: string; pa
       ) : view === "tables" ? (
         <Tables schema={data} params={params} refresh={refresh} />
       ) : (
-        <Erd schema={data} />
+        <Erd schema={data} columns={params.get("columns") === "true"} />
       )}
     </>
   );
