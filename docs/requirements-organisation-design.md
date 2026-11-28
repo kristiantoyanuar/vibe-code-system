@@ -138,7 +138,8 @@ Database: new migrations with the two relation rules, a no-self-dependency check
 
 **Not now:** dependency diagram, paging, manual ordering, editing in the browser.
 
-**Permissions tab:** group rows by module and business requirement.
+**Permissions tab:** one role at a time (list of roles, then what it can do, with the others who can), rows grouped
+by module and business requirement.
 
 ## 8. Proposed dependencies (not confirmed)
 

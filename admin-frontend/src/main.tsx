@@ -42,7 +42,7 @@ function App() {
         <button onClick={() => setRefresh((n) => n + 1)}>Refresh</button>
       </header>
       {current === "requirements" && <Requirements selected={selected} params={params} refresh={refresh} />}
-      {current === "permissions" && <Permissions refresh={refresh} />}
+      {current === "permissions" && <Permissions selected={selected} params={params} refresh={refresh} />}
       {current === "users" && <Users refresh={refresh} />}
       {current === "datamodel" && <DataModel selected={selected} params={params} refresh={refresh} />}
       {current === "processes" && <Documents selected={selected} refresh={refresh} />}
