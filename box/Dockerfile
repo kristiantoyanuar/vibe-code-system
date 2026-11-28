@@ -33,7 +33,9 @@ COPY mcp-server/ ./
 RUN --mount=type=cache,target=/root/.m2 mvn -B -q package -DskipTests
 
 FROM postgres:17
-RUN apt-get update && apt-get install -y --no-install-recommends nginx && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends nginx git && rm -rf /var/lib/apt/lists/*
+# The Git copy of what is built. A new volume here takes this owner.
+RUN mkdir /var/lib/code && chown nobody:nogroup /var/lib/code
 COPY --from=jdk /jdk /opt/java
 ENV PATH="/opt/java/bin:${PATH}" \
     POSTGRES_DB=platform \
