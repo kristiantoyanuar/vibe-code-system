@@ -30,7 +30,7 @@ function App() {
   const current = tab in TABS ? (tab as Tab) : "requirements";
 
   useEffect(() => {
-    document.title = `${TABS[current].title} - Super Engineer Admin`;
+    document.title = `${TABS[current].title} - Veridia HQ`;
   }, [current]);
 
   return (

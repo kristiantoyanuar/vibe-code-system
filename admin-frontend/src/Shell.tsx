@@ -60,7 +60,7 @@ export function Shell({ current, onRefresh, children }: Props) {
   return (
     <>
       <Theme theme="g100">
-        <Header aria-label="Super Engineer Admin">
+        <Header aria-label="Veridia HQ">
           {/* The address names the tab, so the link moves the focus without changing it. */}
           <SkipToContent onClick={(e) => (e.preventDefault(), document.getElementById("main-content")?.focus())} />
           <HeaderMenuButton
@@ -70,7 +70,7 @@ export function Shell({ current, onRefresh, children }: Props) {
             isActive={expanded}
             aria-expanded={wide ? !collapsed : open}
           />
-          <HeaderName href="#" prefix="Super Engineer">Admin</HeaderName>
+          <HeaderName href="#" prefix="Veridia">HQ</HeaderName>
           <HeaderGlobalBar>
             <HeaderGlobalAction aria-label="Refresh" tooltipAlignment="end" onClick={onRefresh}>
               <Renew size={20} />
