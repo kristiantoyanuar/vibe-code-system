@@ -99,7 +99,7 @@ All four steps were built together at the user's request.
 - The admin app's **Data model** tab has two views of the real tables: **Diagram** (ERD) and **Tables** (a list,
   and each table's columns, constraints, indexes and triggers, in `Tables.tsx`). Neither shows row data.
 - The ERD is drawn from the real tables
-  (`DataModel.tsx`, `Erd.tsx`, layout in `erd.ts`), with the
+  (`DataModel.tsx`, `Erd.tsx`, layout in `erdLayout.ts`), with the
   relationships in words and each table's constraints, indexes and triggers. It does not list migrations.
 
 Tests: `DatabaseCheck.java` in `box/check.sh`. Also rehearsed on a copy of the real database: upgrade, data

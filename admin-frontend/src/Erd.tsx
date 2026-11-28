@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { type Relation, type Schema } from "./api";
-import { HEAD, type Line, type Placed, ROW, draw, type } from "./erd";
+import { HEAD, type Line, type Placed, ROW, draw, type } from "./erdLayout";
 
 export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
