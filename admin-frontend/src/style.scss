@@ -173,6 +173,8 @@ pre.diff .gap { color: $text-helper; }
 
 // The diagram scrolls inside its own frame, so that both scrollbars stay in view.
 .diagram.erd { max-block-size: 70vh; border: 1px solid var(--line); }
+.diagram.erd.movable { cursor: grab; user-select: none; }
+.diagram.erd.dragging { cursor: grabbing; }
 .erd .entity rect { fill: $background; }
 .erd .entity line { stroke: var(--line); }
 .erd .entity text { text-anchor: start; }

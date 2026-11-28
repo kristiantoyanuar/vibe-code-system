@@ -1,6 +1,6 @@
 import { Add, Subtract } from "@carbon/icons-react";
 import { Button, Checkbox } from "@carbon/react";
-import { useRef, useState } from "react";
+import { type PointerEvent, type RefObject, useEffect, useRef, useState } from "react";
 import { type Relation, type Schema } from "./api";
 import { HEAD, type Line, type Placed, ROW, draw, type } from "./erdLayout";
 
@@ -99,11 +99,61 @@ export function sentence(r: Relation) {
   return `${r.from}.${r.fromColumns.join(", ")} → ${r.to}: ${each}; ${shared}`;
 }
 
+/** Dragging the drawing moves it in its frame, as a map. Touch screens already do this by themselves. */
+function useDragToPan(frame: RefObject<HTMLDivElement | null>) {
+  // Where the drag began: the pointer, and how far the frame was scrolled.
+  const from = useRef<{ x: number; y: number; left: number; top: number }>(null);
+  const [dragging, setDragging] = useState(false);
+  // Only a drawing larger than its frame can be moved.
+  const [movable, setMovable] = useState(false);
+
+  // After every render, because zoom and columns change the drawing's size; and when the window changes.
+  useEffect(() => {
+    const measure = () => {
+      const box = frame.current!;
+      setMovable(box.scrollWidth > box.clientWidth || box.scrollHeight > box.clientHeight);
+    };
+    measure();
+    addEventListener("resize", measure);
+    return () => removeEventListener("resize", measure);
+  });
+
+  const stop = () => {
+    from.current = null;
+    setDragging(false);
+  };
+
+  return {
+    className: `diagram erd${movable ? " movable" : ""}${dragging ? " dragging" : ""}`,
+    onPointerDown: (event: PointerEvent) => {
+      const box = frame.current!;
+      const { left, top } = box.getBoundingClientRect();
+      // The left button only, and not on a scrollbar.
+      const onScrollbar = event.clientX - left > box.clientWidth || event.clientY - top > box.clientHeight;
+      if (!movable || event.pointerType !== "mouse" || event.button !== 0 || onScrollbar) return;
+      event.preventDefault(); // no text selection while dragging
+      box.setPointerCapture(event.pointerId); // keep following outside the frame
+      from.current = { x: event.clientX, y: event.clientY, left: box.scrollLeft, top: box.scrollTop };
+      setDragging(true);
+    },
+    onPointerMove: (event: PointerEvent) => {
+      const start = from.current;
+      if (!start) return;
+      frame.current!.scrollLeft = start.left - (event.clientX - start.x);
+      frame.current!.scrollTop = start.top - (event.clientY - start.y);
+    },
+    onPointerUp: stop,
+    onPointerCancel: stop,
+    onLostPointerCapture: stop,
+  };
+}
+
 export function Erd({ schema, columns }: { schema: Schema; columns: boolean }) {
   const [picked, setPicked] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   const frame = useRef<HTMLDivElement>(null);
   const drawing = draw(schema.tables, schema.relations, columns);
+  const pan = useDragToPan(frame);
 
   /** The whole drawing in view, never larger than its own size. */
   const fit = () => {
@@ -133,9 +183,9 @@ export function Erd({ schema, columns }: { schema: Schema; columns: boolean }) {
       <p className="muted">
         Drawn from the tables that really exist, not from a written design. A three-pronged end means many, a bar
         means one, a circle means it may be empty.{columns && " Bold columns are required."} Point at a table to see its
-        lines.
+        lines. Drag the drawing to move around it.
       </p>
-      <div className="diagram erd" ref={frame}>
+      <div ref={frame} {...pan}>
         <Diagram schema={schema} drawing={drawing} columns={columns} zoom={zoom} picked={picked} pick={setPicked} />
       </div>
       <h3>Relationships ({schema.relations.length})</h3>
