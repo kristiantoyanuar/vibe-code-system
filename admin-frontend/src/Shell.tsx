@@ -12,7 +12,7 @@ import {
   SkipToContent,
   Theme,
 } from "@carbon/react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 export const TABS = {
   requirements: { title: "Requirements", icon: ListChecked },
@@ -28,10 +28,34 @@ export type Tab = keyof typeof TABS;
 
 type Props = { current: Tab; onRefresh: () => void; children: ReactNode };
 
+/** Carbon's large breakpoint: from here the menu is beside the page, not over it. */
+const WIDE = matchMedia("(min-width: 66rem)");
+const REMEMBERED = "admin.menuCollapsed";
+
+function useWide() {
+  const [wide, setWide] = useState(WIDE.matches);
+  useEffect(() => {
+    const changed = () => setWide(WIDE.matches);
+    WIDE.addEventListener("change", changed);
+    return () => WIDE.removeEventListener("change", changed);
+  }, []);
+  return wide;
+}
+
 /** The frame around every tab: the dark header and the side menu, as in the main app. */
 export function Shell({ current, onRefresh, children }: Props) {
-  const [expanded, setExpanded] = useState(false);
-  const toggle = () => setExpanded((open) => !open);
+  const wide = useWide();
+  // On a narrow screen the menu opens over the page. On a wide one it is beside it, whole or only its icons.
+  const [open, setOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(REMEMBERED) === "true");
+  const rail = wide && collapsed;
+  const expanded = !wide && open;
+  const close = () => setOpen(false);
+  const toggle = () => {
+    if (!wide) return setOpen(!open);
+    setCollapsed(!collapsed);
+    localStorage.setItem(REMEMBERED, String(!collapsed));
+  };
 
   return (
     <>
@@ -40,10 +64,11 @@ export function Shell({ current, onRefresh, children }: Props) {
           {/* The address names the tab, so the link moves the focus without changing it. */}
           <SkipToContent onClick={(e) => (e.preventDefault(), document.getElementById("main-content")?.focus())} />
           <HeaderMenuButton
-            aria-label={expanded ? "Close menu" : "Open menu"}
+            aria-label={wide ? (collapsed ? "Expand menu" : "Collapse menu") : open ? "Close menu" : "Open menu"}
+            isCollapsible
             onClick={toggle}
             isActive={expanded}
-            aria-expanded={expanded}
+            aria-expanded={wide ? !collapsed : open}
           />
           <HeaderName href="#" prefix="Super Engineer">Admin</HeaderName>
           <HeaderGlobalBar>
@@ -53,7 +78,8 @@ export function Shell({ current, onRefresh, children }: Props) {
           </HeaderGlobalBar>
         </Header>
       </Theme>
-      <SideNav aria-label="Menu" expanded={expanded} onSideNavBlur={toggle} onOverlayClick={toggle} href="#main-content">
+      {/* Collapsed, the menu is Carbon's rail: pointing at it or tabbing into it shows the names. */}
+      <SideNav aria-label="Menu" isRail={rail} expanded={expanded} onSideNavBlur={close} onOverlayClick={close} href="#main-content">
         <SideNavItems>
           {Object.entries(TABS).map(([key, { title, icon }]) => (
             <SideNavLink
@@ -62,14 +88,14 @@ export function Shell({ current, onRefresh, children }: Props) {
               href={`#${key}`}
               isActive={key === current}
               // On a narrow screen the menu lies over the tab that was just chosen.
-              onClick={() => expanded && toggle()}
+              onClick={close}
             >
               {title}
             </SideNavLink>
           ))}
         </SideNavItems>
       </SideNav>
-      <Content id="main-content" tabIndex={-1}>{children}</Content>
+      <Content id="main-content" className={rail ? "beside-rail" : ""} tabIndex={-1}>{children}</Content>
     </>
   );
 }

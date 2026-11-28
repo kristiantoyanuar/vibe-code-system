@@ -23,6 +23,10 @@
 
   @media (min-width: 66rem) {
     margin-inline-start: 16rem;
+
+    &.beside-rail {
+      margin-inline-start: 3rem;
+    }
   }
 }
 
