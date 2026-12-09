@@ -22,7 +22,8 @@ release and the admin tree with a Changes tab done 2026-11-27). The user has ano
 and the data model, so check recent changes before restarting the box.
 
 - Run: `docker compose up -d --build --wait`, then http://127.0.0.1:8400. New machine: `curl -fsSL
-  https://raw.githubusercontent.com/kristiantoyanuar/vibe-code-system/main/install.sh | bash` (`docs/installer.md`).
+  https://raw.githubusercontent.com/kristiantoyanuar/vibe-code-system/main/install.sh | sudo bash` (no Docker by default,
+  `--docker` for Docker; `docs/installer.md`).
 - Layout: `box/` (Dockerfile, nginx, start script), `backend/` (main app), `mcp-server/` (separate Java project,
   `/mcp`), `frontend/` (main app UI, `/`, Carbon; side menu from `/api/menu`), `admin-frontend/` (read-only admin UI, `/admin/`, separate on purpose; also Carbon, always light with a dark header and side menu)
 - Application tables are in schema `app`, changed only through the MCP migration tools (user decision; see

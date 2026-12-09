@@ -1,13 +1,13 @@
 # Super Engineer MCP
 
 Describe a business application in plain language to an AI, and it builds it for you inside a box you own.
-You install one Docker container on your own machine. After that, your AI client (Claude Code, or any MCP client)
+You install the box on your own machine, directly or in Docker. After that, your AI client (Claude Code, or any MCP client)
 writes the requirements, the database tables, the processes, the Java services and the menu, and you review and
 agree each step.
 
 What you get after the install:
 
-- **The box**: PostgreSQL, a Java platform app, an MCP server, nginx and a React app, in one container.
+- **The box**: PostgreSQL, a Java platform app, an MCP server, nginx and a React app, on one machine.
 - **An MCP endpoint** (`/mcp`): the interface your AI client works through.
 - **The main app** (`/`): the application's own web app, with sign-in and a role-based side menu.
 - **The admin app** (`/admin/`): a read-only view of requirements, users, the data model, processes, services,
@@ -17,8 +17,8 @@ What you get after the install:
 
 | | |
 | --- | --- |
-| A machine | A Linux VM, or any host that runs Docker. At least 2 GB of memory and a few GB of disk. |
-| Software | Docker with the Compose plugin, `git`, `curl` and `openssl`. |
+| A machine | A Linux VM with Ubuntu 22.04 or 24.04, or Debian 13 (the default install, no Docker, uses the least memory). At least 2 GB of memory for the first build and a few GB of disk. |
+| Software | `git`, `curl`, `openssl`, `sudo`. The installer adds everything else. For the Docker install instead (`--docker`): Docker with the Compose plugin, on any host. |
 | To reach it from outside | A domain name pointing at the machine, or its public IP address, with ports 80 and 443 open. This is optional. Without it the box is reached through an SSH tunnel. |
 | An MCP client | [Claude Code](https://claude.com/claude-code) works. A client has to send a custom `Authorization` header (see step 3). |
 
@@ -27,8 +27,14 @@ What you get after the install:
 On the empty machine:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/kristiantoyanuar/vibe-code-system/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/kristiantoyanuar/vibe-code-system/main/install.sh | sudo bash
 ```
+
+This installs on the machine itself: PostgreSQL 17, Java 21, nginx and the two Java apps as systemd services, and
+Caddy for a public `/mcp`. It builds the code there and removes the build tools afterwards. To use Docker instead
+(any host that runs Docker Compose), add `--docker` and drop `sudo`:
+`curl -fsSL .../install.sh | bash -s -- --docker`. Without Docker is newer and **not yet proven on a real machine**;
+if it fails, `--docker` is the tested path.
 
 It asks three things:
 
@@ -36,7 +42,7 @@ It asks three things:
 2. **Install password**: at least 12 characters, or Enter for a random one. The user name is `install`.
 3. **First application user**: a user with the `ADMIN` role, and its password (at least 10 characters, or random).
 
-Then it clones the code to `~/vibe-code-system`, builds the image and starts the box. **The first build takes several
+Then it clones the code to `~/vibe-code-system`, builds it and starts the box. **The first build takes several
 minutes.** At the end it prints the URLs and what to do next. Random passwords are printed once and not stored in
 plain text, so copy them then.
 
@@ -49,7 +55,7 @@ Running the installer again updates the code and restarts the box, and keeps you
 
 ```sh
 curl http://127.0.0.1:8400/api/health      # "engine":"UP"
-docker compose -f ~/vibe-code-system/compose.yaml ps
+systemctl status super-engineer-platform super-engineer-mcp nginx     # Docker install: docker compose ps
 ```
 
 ## 3. Connect your MCP client
@@ -67,7 +73,8 @@ claude mcp add --transport http box https://<domain or IP>/mcp \
 - **A bare IP address** gets a short-lived Let's Encrypt certificate if ports 80 and 443 are open to the internet.
   If that fails, the box uses its own certificate authority and the client must trust it:
   ```sh
-  docker compose -f ~/vibe-code-system/compose.yaml exec caddy cat /data/caddy/pki/authorities/local/root.crt > box-root.crt
+  sudo cat /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt > box-root.crt
+  # Docker install: docker compose exec caddy cat /data/caddy/pki/authorities/local/root.crt
   NODE_EXTRA_CA_CERTS=box-root.crt claude
   ```
 - The claude.ai web "custom connector" takes OAuth only, so it cannot use this endpoint. Use Claude Code or another
@@ -141,31 +148,35 @@ kept.
 
 ## 6. Keeping it running
 
-All commands run in `~/vibe-code-system` on the machine.
+On the machine:
 
 ```sh
-docker compose logs -f box          # what the box says; add "caddy" for the HTTPS front
-docker compose stop                 # stop, keeping data
-docker compose up -d --wait         # start again
-docker compose down -v              # DELETE the database and the Git copy
+journalctl -f -u super-engineer-platform -u super-engineer-mcp   # what the box says; add -u nginx, -u caddy
+sudo systemctl stop super-engineer-platform super-engineer-mcp   # stop, keeping data
+sudo systemctl start super-engineer-platform super-engineer-mcp  # start again
 ```
 
-If the main app or the MCP server exits, the whole box stops. Docker restarts it three times and then leaves it
-stopped; `docker compose logs box` shows why.
+systemd restarts a Java app that exits, every 5 seconds. Memory is capped with `-Xmx` (platform 512 MB, MCP 128 MB);
+to change it put `JAVA_OPTS="-XX:+UseSerialGC -Xmx768m"` in `/etc/super-engineer/platform.env` (or `mcp.env`) and
+restart. The data is in PostgreSQL 17 on the machine, the Git copy in `/var/lib/code`.
+
+With the Docker install, run in `~/vibe-code-system`: `docker compose logs -f box`, `docker compose stop`,
+`docker compose up -d --wait`, and `docker compose down -v` (**deletes** the database and the Git copy).
 
 **Update**: back up first, then run the installer again.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/kristiantoyanuar/vibe-code-system/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/kristiantoyanuar/vibe-code-system/main/install.sh | sudo bash
 ```
 
 **Back up and restore.** Your requirements, tables' data and services live in the database volume.
 
 ```sh
 mkdir -p backups
-docker compose exec -T box pg_dump -U platform -d platform --clean --if-exists > backups/platform.sql
-docker compose exec -T box psql -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -U platform -d platform < backups/platform.sql
+pg_dump -h 127.0.0.1 -U platform -d platform --clean --if-exists > backups/platform.sql
+psql -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -U platform -d platform < backups/platform.sql
 ```
+(Docker install: `docker compose exec -T box pg_dump -U platform ...` and `docker compose exec -T box psql ...`.)
 
 The second command backs up; the third **overwrites the database** with the backup. A backup taken before a later
 update does not load over the newer tables: first run `drop schema public cascade; create schema public;`, load it,
@@ -179,7 +190,7 @@ password itself cannot be recovered from it.
 | `/mcp` | The internet, if you gave a domain or IP | HTTPS (Caddy) and the install password |
 | Admin app, platform API (including user management and deploys), Git copy | This machine only (SSH tunnel) | The install password |
 | Main app's services (`/api/s/...`) | This machine only (SSH tunnel) | The application's own sign-in, with roles |
-| Database | Inside the container only | Not published |
+| Database | This machine only (127.0.0.1) | Trust login from the machine itself: use a machine that holds only the box |
 
 - **The install password gives full control of the box.** The MCP tools can change the database and deploy code.
   Use a long one, and share it with nobody who should not have that.
@@ -193,10 +204,10 @@ password itself cannot be recovered from it.
 | Symptom | Likely cause | What to do |
 | --- | --- | --- |
 | Installer says a port is in use | Something already listens on 80 or 443 | Stop it, or install with no public address and use the tunnel |
-| Installer says Docker does not answer | Docker is stopped, or your user may not use it | Start Docker; add the user to the `docker` group or run with `sudo` |
-| Build fails or the box keeps restarting | Less than 2 GB of memory | Give the machine more memory; `docker compose logs box` |
+| Installer says it needs root, apt or systemd | Not run with `sudo`, or not Ubuntu/Debian | Use `sudo`, or add `--docker` on another system |
+| Build fails or the box keeps restarting | Less than 2 GB of memory during the build | Give the machine more memory or swap; `journalctl -u super-engineer-platform -n 50` |
 | `401` from `/mcp` | Missing or wrong install password | Check the header is `Basic` and the user is `install` |
-| TLS error from the client | A bare IP got no public certificate | `docker compose logs caddy`; check ports 80 and 443 are open, or trust the box's authority (step 3) |
+| TLS error from the client | A bare IP got no public certificate | `journalctl -u caddy` (Docker: `docker compose logs caddy`); check ports 80 and 443 are open, or trust the box's authority (step 3) |
 | `404` from the public address | Only `/mcp` is public | Use the tunnel for everything else |
 | `403` | The request had an `Origin` header, or a host name that is not local | MCP clients send neither; a browser page cannot call `/mcp` |
 
@@ -246,7 +257,7 @@ script, and `caddy/` the public HTTPS front.
 
 ```sh
 docker compose up -d --build --wait    # on your own machine, no password, http://127.0.0.1:8400
-box/check.sh                           # the backend checks (plain programs, no test library)
+box/check.sh                           # the backend checks (needs Docker) (plain programs, no test library)
 ```
 
 Platform tables change with Flyway: add a numbered file in `backend/src/main/resources/platform-migrations/` and

@@ -9,8 +9,16 @@ On a machine with Docker (with the Compose plugin), git, curl and openssl, about
 and 443 if the box is to be public:
 
 ```
-curl -fsSL https://raw.githubusercontent.com/kristiantoyanuar/vibe-code-system/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/kristiantoyanuar/vibe-code-system/main/install.sh | sudo bash
 ```
+
+**Default: no Docker** (since 9 December 2026). On Ubuntu 22.04, 24.04 or Debian 13, as root, `box/native-install.sh`
+installs PostgreSQL 17, Java 21 and nginx from apt, builds the code with Maven and Node 24 (removed again), runs the
+platform and the MCP server as systemd services under the user `superengineer`, and installs Caddy for a public
+`/mcp`. It uses less memory than the container: the Java apps get `-XX:+UseSerialGC` with `-Xmx512m` and `-Xmx128m`
+(change them in `/etc/super-engineer/platform.env` and `mcp.env`). PostgreSQL trusts logins from 127.0.0.1, so use a
+machine that holds only the box. **Not yet tested on a real machine.** With **`--docker`** (add
+`| bash -s -- --docker`, no `sudo`) the box runs as the container described below; that path is tested.
 
 It asks three things:
 

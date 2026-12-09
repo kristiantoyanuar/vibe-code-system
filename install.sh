@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
-# Installs Super Engineer MCP on a machine that has Docker. See docs/installer.md.
+# Installs Super Engineer MCP. By default on the machine itself, with no Docker, on Ubuntu or Debian, as root:
 #
-#   curl -fsSL https://raw.githubusercontent.com/kristiantoyanuar/vibe-code-system/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/kristiantoyanuar/vibe-code-system/main/install.sh | sudo bash
+#
+# With Docker instead (any host that runs Docker Compose), add --docker:
+#   curl -fsSL https://raw.githubusercontent.com/kristiantoyanuar/vibe-code-system/main/install.sh | bash -s -- --docker
+# See docs/installer.md.
 #
 # It asks for: where the box is reached from outside (a domain or a public IP, or nothing), the install password
 # and the first ADMIN user. Everything can also be given as environment variables, to run without a terminal:
 #   SITE_ADDRESS INSTALL_PASSWORD ADMIN_USER ADMIN_PASSWORD   (SITE_ADDRESS=none: no public access)
 # Other settings: INSTALL_DIR (default ~/vibe-code-system), REPO, BRANCH, BOX_URL (where this script reaches the box).
-#
-# Without Docker, on Ubuntu or Debian, as root (docs/installer-native.md):
-#   curl -fsSL https://raw.githubusercontent.com/kristiantoyanuar/vibe-code-system/main/install.sh | sudo bash -s -- --native
+
 set -euo pipefail
 umask 077
 
@@ -17,9 +19,13 @@ REPO="${REPO:-https://github.com/kristiantoyanuar/vibe-code-system.git}"
 BRANCH="${BRANCH:-main}"
 DIR="${INSTALL_DIR:-$HOME/vibe-code-system}"
 BOX_URL="${BOX_URL:-http://127.0.0.1:8400}"
-MODE="${MODE:-docker}"
+MODE="${MODE:-native}"
 for arg in "$@"; do
-  case "$arg" in --native) MODE=native ;; *) echo "Unknown option: $arg" >&2; exit 1 ;; esac
+  case "$arg" in
+    --native) MODE=native ;;
+    --docker) MODE=docker ;;
+    *) echo "Unknown option: $arg (use --native or --docker)" >&2; exit 1 ;;
+  esac
 done
 NATIVE_MARK=/etc/super-engineer/installed
 
@@ -65,13 +71,13 @@ for tool in git curl openssl; do
   command -v "$tool" >/dev/null || die "$tool is not installed."
 done
 if [ "$MODE" = native ]; then
-  [ "$(id -u)" = 0 ] || die "--native needs root. Run: curl ... | sudo bash -s -- --native"
-  command -v apt-get >/dev/null || die "--native needs apt (Ubuntu or Debian)."
-  [ -d /run/systemd/system ] || die "--native needs systemd."
+  [ "$(id -u)" = 0 ] || die "Needs root. Run: curl ... | sudo bash   (or add --docker to use Docker instead)"
+  command -v apt-get >/dev/null || die "Needs apt (Ubuntu or Debian). On another system use --docker."
+  [ -d /run/systemd/system ] || die "Needs systemd. Use --docker instead."
   memory=$(awk '/MemTotal/ {print $2 * 1024}' /proc/meminfo)
   [ "$memory" -ge 1400000000 ] || echo "Warning: less than 1.5 GB of memory. The build may not fit; add swap or build elsewhere."
 else
-  command -v docker >/dev/null || die "Docker is not installed. See https://docs.docker.com/engine/install/ (or install without Docker: --native)"
+  command -v docker >/dev/null || die "Docker is not installed. See https://docs.docker.com/engine/install/ "
   docker compose version >/dev/null 2>&1 || die "The Docker Compose plugin is missing (docker compose version fails)."
   docker info >/dev/null 2>&1 || die "Docker does not answer. Is it running, and may this user use it (docker group, or run with sudo)?"
   memory=$(docker info --format '{{.MemTotal}}' 2>/dev/null || echo 0)
