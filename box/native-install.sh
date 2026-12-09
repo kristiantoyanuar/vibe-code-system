@@ -296,70 +296,116 @@ svc_enable super-engineer-platform super-engineer-mcp
 svc_restart super-engineer-platform super-engineer-mcp
 
 # ---------------------------------------------------------------- 7. Caddy, only for a public /mcp
-caddy_configured=no
-if [ -f /etc/systemd/system/caddy.service.d/super-engineer.conf ] || [ -f /etc/init.d/super-engineer-caddy ]; then
-  caddy_configured=yes
+# Settings are kept in /etc/super-engineer/caddy.env so that a later run, with no address given, keeps them.
+CADDY_ENV=/etc/super-engineer/caddy.env
+if [ -z "$SITE_ADDRESS" ] && [ -f "$CADDY_ENV" ]; then
+  # shellcheck disable=SC1090
+  . "$CADDY_ENV"
 fi
-if [ -n "$SITE_ADDRESS" ] || [ "$caddy_configured" = yes ]; then
+if [ -n "$SITE_ADDRESS" ]; then
   say "Caddy (HTTPS for /mcp)"
+  printf 'SITE_ADDRESS=%s\nTLS_MODE=%s\n' "$SITE_ADDRESS" "$TLS_MODE" > "$CADDY_ENV"
   if [ "$FAMILY" = debian ]; then
     if ! command -v caddy >/dev/null; then
       curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/gpg.key | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
       curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt > /etc/apt/sources.list.d/caddy-stable.list
       apt-get update -qq && apt-get install -y -qq caddy >/dev/null
     fi
-    install -d /etc/caddy && cp "$SRC"/caddy/* /etc/caddy/
-    if [ -n "$SITE_ADDRESS" ]; then
-      install -d /etc/systemd/system/caddy.service.d
-      cat > /etc/systemd/system/caddy.service.d/super-engineer.conf <<E
-[Service]
-Environment=SITE_ADDRESS=$SITE_ADDRESS
-Environment=TLS_MODE=$TLS_MODE
-Environment=UPSTREAM=127.0.0.1:8400
-E
-    fi
+  else
+    command -v caddy >/dev/null || apk add -q caddy || die "The caddy package is not available on this Alpine release."
+  fi
+  caddy_bin=$(command -v caddy)
+
+  # A finished Caddyfile, with no environment variables and no import, so that nothing depends on how a service
+  # manager passes settings. (caddy/Caddyfile with its variables is the template; the same file serves the Docker-based
+  # development set-up.)
+  install -d /etc/caddy
+  rm -f /etc/caddy/tls-*.caddy
+  awk -v tlsfile="$SRC/caddy/tls-$TLS_MODE.caddy" '
+    /import tls-/ { while ((getline line < tlsfile) > 0) if (line !~ /^#/) print "\t" line; next }
+    { print }' "$SRC/caddy/Caddyfile" \
+    | sed -e 's|{\$SITE_ADDRESS}|'"$SITE_ADDRESS"'|g' -e 's|{\$UPSTREAM:box:80}|127.0.0.1:8400|g' > /etc/caddy/Caddyfile
+  if grep -q '{\$' /etc/caddy/Caddyfile; then
+    die "The Caddyfile still has an unfilled variable: $(grep -n '{\$' /etc/caddy/Caddyfile | head -2)"
+  fi
+  "$caddy_bin" validate --config /etc/caddy/Caddyfile >/tmp/caddy-validate.log 2>&1 \
+    || { cat /tmp/caddy-validate.log; die "The generated /etc/caddy/Caddyfile is not valid."; }
+
+  if [ "$FAMILY" = debian ]; then
+    rm -f /etc/systemd/system/caddy.service.d/super-engineer.conf
     systemctl daemon-reload
     svc_enable caddy
     svc_restart caddy
   else
-    command -v caddy >/dev/null || apk add -q caddy || die "The caddy package is not available on this Alpine release."
-    caddy_bin=$(command -v caddy)
-    # Ports 80 and 443 without running as root.
-    setcap cap_net_bind_service=+ep "$caddy_bin" || echo "Warning: could not allow Caddy to bind ports 80 and 443."
     getent group caddy >/dev/null || addgroup -S caddy
     id caddy >/dev/null 2>&1 || adduser -S -D -H -h /var/lib/caddy -s /sbin/nologin -G caddy caddy
     install -d -o caddy -g caddy -m 755 /var/lib/caddy
-    install -d /etc/caddy && cp "$SRC"/caddy/* /etc/caddy/
-    rc-service caddy stop >/dev/null 2>&1 || true   # the package's own service, not used
-    if [ -n "$SITE_ADDRESS" ]; then
-      printf 'export SITE_ADDRESS=%s\nexport TLS_MODE=%s\nexport UPSTREAM=127.0.0.1:8400\n' \
-        "$SITE_ADDRESS" "$TLS_MODE" > /etc/conf.d/super-engineer-caddy
+    # Ports 80 and 443 need either this permission or root. Run as the unprivileged user only if the permission
+    # really took; otherwise run as root, which works everywhere.
+    setcap cap_net_bind_service=+ep "$caddy_bin" 2>/dev/null || true
+    if getcap "$caddy_bin" 2>/dev/null | grep -q cap_net_bind_service; then
+      caddy_user="caddy:caddy"
+    else
+      caddy_user="root:root"; echo "Note: Caddy will run as root (setcap did not take effect)."
     fi
-    cat > /etc/init.d/super-engineer-caddy <<E
+    # The package's own service is not used.
+    rc-service caddy stop >/dev/null 2>&1 || true
+    rc-update del caddy default >/dev/null 2>&1 || true
+    cat > /etc/init.d/super-engineer-caddy <<INITEOF
 #!/sbin/openrc-run
 description="Caddy: HTTPS in front of /mcp"
-command="$caddy_bin"
-command_args="run --config /etc/caddy/Caddyfile"
-command_user="caddy:caddy"
+command="/usr/bin/env"
+command_args="HOME=/var/lib/caddy $caddy_bin run --config /etc/caddy/Caddyfile"
+command_user="$caddy_user"
 supervisor="supervise-daemon"
 respawn_delay=5
 output_log="$LOGS/caddy.log"
 error_log="$LOGS/caddy.log"
-export HOME=/var/lib/caddy
-depend() { need net super-engineer-platform; }
-E
+depend() { need net; }
+INITEOF
     chmod 755 /etc/init.d/super-engineer-caddy
+    rm -f /etc/conf.d/super-engineer-caddy
     svc_enable super-engineer-caddy
     svc_restart super-engineer-caddy
   fi
 fi
 
-# ---------------------------------------------------------------- 8. wait until it answers
+# ---------------------------------------------------------------- 8. wait until the box answers
 say "Waiting for the box to start"
+UP=no
 for _ in $(seq 90); do
-  curl -fs http://127.0.0.1:8400/api/health 2>/dev/null | grep -q '"engine":"UP"' && { echo "The box is up."; exit 0; }
+  if curl -fs http://127.0.0.1:8400/api/health 2>/dev/null | grep -q '"engine":"UP"'; then UP=yes; break; fi
   sleep 3
 done
-if [ "$FAMILY" = debian ]; then journalctl -u super-engineer-platform -n 30 --no-pager || true
-else tail -n 30 "$LOGS/platform.log" 2>/dev/null || true; fi
-die "The box did not come up within 4.5 minutes. Look at the platform log (journalctl -u super-engineer-platform, or $LOGS/platform.log)."
+if [ "$UP" != yes ]; then
+  if [ "$FAMILY" = debian ]; then journalctl -u super-engineer-platform -n 30 --no-pager || true
+  else tail -n 30 "$LOGS/platform.log" 2>/dev/null || true; fi
+  die "The box did not come up within 4.5 minutes. Look at the platform log (journalctl -u super-engineer-platform, or $LOGS/platform.log)."
+fi
+echo "The box is up."
+
+# ---------------------------------------------------------------- 9. check the public front really answers
+if [ -n "$SITE_ADDRESS" ]; then
+  say "Checking the public HTTPS front"
+  code=000
+  for _ in $(seq 20); do
+    # -k: only to see that something answers on this machine; 401 is the right answer without the password.
+    code=$(curl -sk --max-time 8 -o /dev/null -w '%{http_code}' --resolve "$SITE_ADDRESS:443:127.0.0.1" "https://$SITE_ADDRESS/mcp" || true)
+    [ "$code" = 401 ] && break
+    sleep 3
+  done
+  if [ "$code" = 401 ]; then
+    echo "Public /mcp answers on port 443 (401 without the password, as it should)."
+  else
+    echo >&2
+    echo "WARNING: the box works, but the public HTTPS front does not answer on port 443 (got: $code)." >&2
+    echo "Caddy's log:" >&2
+    if [ "$FAMILY" = debian ]; then
+      journalctl -u caddy -n 25 --no-pager >&2 || true
+    else
+      tail -n 25 "$LOGS/caddy.log" >&2 2>/dev/null || true
+      rc-service super-engineer-caddy status >&2 || true
+    fi
+    echo "The rest of the install carries on. Fix Caddy and run the installer again, or ask for help with the lines above." >&2
+  fi
+fi

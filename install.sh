@@ -186,7 +186,11 @@ if [ -f /etc/alpine-release ]; then
 else
   echo "Logs: journalctl -u super-engineer-platform -u super-engineer-mcp -u nginx     Restart: systemctl restart super-engineer-platform"
 fi
-if [ -n "${SITE_ADDRESS:-}" ]; then
+if [ -n "${SITE_ADDRESS:-}" ] && ! (exec 3<>/dev/tcp/127.0.0.1/443) 2>/dev/null; then
+  echo
+  echo "WARNING: nothing listens on port 443 here, so the public https://$SITE_ADDRESS/mcp does NOT work yet."
+  echo "See the Caddy lines above. The rest of the box works through the ssh tunnel."
+elif [ -n "${SITE_ADDRESS:-}" ]; then
   echo
   echo "MCP, public:  https://$SITE_ADDRESS/mcp"
   echo "Claude Code:  claude mcp add --transport http box https://$SITE_ADDRESS/mcp \\"

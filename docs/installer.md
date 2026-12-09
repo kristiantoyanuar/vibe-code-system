@@ -42,6 +42,12 @@ Both: the build tools are removed after the build; nginx listens on `127.0.0.1:8
 buffers) and trusts logins from 127.0.0.1, so use a machine that holds only the box. On Ubuntu/Debian a new machine's own
 automatic update may hold the package manager; the installer waits up to 10 minutes for it.
 
+Caddy is given a finished `/etc/caddy/Caddyfile` (the template `caddy/Caddyfile` with the address filled in, validated
+with `caddy validate` before it starts), so nothing depends on how a service manager passes environment variables. On
+Alpine it runs as the user `caddy` if the permission to bind ports 80 and 443 (`setcap`) took effect, and as root if not.
+At the end the installer checks that port 443 answers (401 without the password) and, if not, prints Caddy's log and a
+warning instead of "Done"; the box itself still works through the ssh tunnel.
+
 The first user is created through the platform API: it gets a temporary password, which the installer signs in with
 and replaces with the chosen one.
 

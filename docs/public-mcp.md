@@ -36,7 +36,8 @@ Without `--profile public` (one's own machine) Caddy does not start and nothing 
   needs a machine on the internet, so check the first install on the VM (`journalctl -u caddy`, on Alpine `/var/log/super-engineer/caddy.log`).
 - A client sends no server name to an IP address, and the connection's own address on the machine is not the public
   one. So the Caddyfile sets `default_sni`; without it every connection fails with a TLS internal error.
-- To change from IP to a domain later, change `SITE_ADDRESS` and `TLS_MODE` (systemd: `/etc/systemd/system/caddy.service.d/super-engineer.conf`, then `systemctl daemon-reload && systemctl restart caddy`; Alpine: `/etc/conf.d/super-engineer-caddy`, then `rc-service super-engineer-caddy restart`).
+- To change from IP to a domain later, run the installer again with the new address: `SITE_ADDRESS=mcp.example.com bash install.sh`. It renders a
+  new `/etc/caddy/Caddyfile` and restarts Caddy. (The settings are kept in `/etc/super-engineer/caddy.env`.)
   The certificate is tied to the name, so the clients' URL changes.
 
 ## Limits
