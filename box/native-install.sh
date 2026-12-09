@@ -351,22 +351,35 @@ if [ -n "$SITE_ADDRESS" ]; then
     # The package's own service is not used.
     rc-service caddy stop >/dev/null 2>&1 || true
     rc-update del caddy default >/dev/null 2>&1 || true
+    # A small start script of its own, so that the log and the environment do not depend on OpenRC's handling of
+    # them (a log file that the unprivileged user cannot create made the service fail without a trace).
+    caddy_run=/usr/local/bin/super-engineer-caddy-run
+    cat > "$caddy_run" <<RUNEOF
+#!/bin/sh
+export HOME=/var/lib/caddy
+exec $caddy_bin run --config /etc/caddy/Caddyfile >>$LOGS/caddy.log 2>&1
+RUNEOF
+    chmod 755 "$caddy_run"
+    touch "$LOGS/caddy.log"
+    chown "${caddy_user%%:*}:${caddy_user##*:}" "$LOGS/caddy.log"
     cat > /etc/init.d/super-engineer-caddy <<INITEOF
 #!/sbin/openrc-run
 description="Caddy: HTTPS in front of /mcp"
-command="/usr/bin/env"
-command_args="HOME=/var/lib/caddy $caddy_bin run --config /etc/caddy/Caddyfile"
+command="$caddy_run"
 command_user="$caddy_user"
 supervisor="supervise-daemon"
 respawn_delay=5
-output_log="$LOGS/caddy.log"
-error_log="$LOGS/caddy.log"
-depend() { need net; }
+depend() { use net; }
 INITEOF
     chmod 755 /etc/init.d/super-engineer-caddy
     rm -f /etc/conf.d/super-engineer-caddy
     svc_enable super-engineer-caddy
-    svc_restart super-engineer-caddy
+    # What OpenRC says is kept, and shown if the front does not come up.
+    { rc-service super-engineer-caddy restart || rc-service super-engineer-caddy start; } >/tmp/caddy-start.log 2>&1 || true
+    for _ in $(seq 10); do
+      (exec 3<>/dev/tcp/127.0.0.1/443) 2>/dev/null && break
+      sleep 1
+    done
   fi
 fi
 
@@ -403,8 +416,12 @@ if [ -n "$SITE_ADDRESS" ]; then
     if [ "$FAMILY" = debian ]; then
       journalctl -u caddy -n 25 --no-pager >&2 || true
     else
-      tail -n 25 "$LOGS/caddy.log" >&2 2>/dev/null || true
-      rc-service super-engineer-caddy status >&2 || true
+      echo "--- rc-service output:" >&2; cat /tmp/caddy-start.log >&2 2>/dev/null || true
+      echo "--- status:" >&2; rc-service super-engineer-caddy status >&2 || true
+      echo "--- $LOGS/caddy.log:" >&2; tail -n 25 "$LOGS/caddy.log" >&2 2>/dev/null || echo "(no log file)" >&2
+      echo "--- the start script and the init script:" >&2
+      cat /usr/local/bin/super-engineer-caddy-run /etc/init.d/super-engineer-caddy >&2 2>/dev/null || true
+      echo "--- listening ports:" >&2; netstat -ltn >&2 2>/dev/null || true
     fi
     echo "The rest of the install carries on. Fix Caddy and run the installer again, or ask for help with the lines above." >&2
   fi
