@@ -1,0 +1,25 @@
+# The public face of the box: only /mcp, over HTTPS. Everything else is answered 404 here; the admin app, the platform
+# API, the main app and the Git copy stay on 127.0.0.1:8400 (docs/public-mcp.md).
+#
+# SITE_ADDRESS is a domain name or a public IP address, TLS_MODE is "domain" or "ip" (both from .env).
+{
+	# A client sends no server name when it connects to an IP address, and inside Docker the connection's own address
+	# is not the public one, so Caddy could not tell which certificate to use.
+	default_sni {$SITE_ADDRESS}
+}
+
+{$SITE_ADDRESS} {
+	import tls-{$TLS_MODE}.caddy
+
+	# Exactly /mcp. The box's nginx wants a local Host name, asks for the install password and refuses requests that
+	# carry an Origin header.
+	handle /mcp {
+		reverse_proxy box:80 {
+			header_up Host 127.0.0.1
+		}
+	}
+
+	handle {
+		respond "Not found" 404
+	}
+}

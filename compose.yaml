@@ -16,6 +16,27 @@ services:
     mem_limit: 1536m
     stop_grace_period: 30s
     restart: "on-failure:3"
+
+  # Only started with "--profile public" (install.sh does). Not needed on one's own machine.
+  caddy:
+    profiles: [public]
+    image: caddy:2
+    depends_on:
+      box:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-}
+      TLS_MODE: ${TLS_MODE:-domain}
+    volumes:
+      - ./caddy:/etc/caddy:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    restart: unless-stopped
 volumes:
   data:
   code:
+  caddy-data:
+  caddy-config:

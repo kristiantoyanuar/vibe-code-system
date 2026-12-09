@@ -1,0 +1,9 @@
+# A public IP address: Let's Encrypt gives IP certificates only under the short-lived profile (days, renewed by
+# Caddy). If it cannot, for example because ports 80 and 443 are not open to the internet, Caddy falls back to a
+# certificate of its own authority. A client then has to trust it: docs/public-mcp.md.
+tls {
+	issuer acme {
+		profile shortlived
+	}
+	issuer internal
+}
