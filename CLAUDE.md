@@ -23,7 +23,7 @@ and the data model, so check recent changes before restarting the box.
 
 - Run: `docker compose up -d --build --wait`, then http://127.0.0.1:8400. New machine, no Docker (user decision 2026-12-09; Ubuntu,
   Debian 13 or Alpine 3.21+): `curl -fsSL https://raw.githubusercontent.com/kristiantoyanuar/vibe-code-system/main/install.sh | bash`
-  as root (`docs/installer.md`). Untested on a real machine yet.
+  as root (`docs/installer.md`). Verified on a real Alpine machine (2026-12-09); Ubuntu and Debian not yet run.
 - Layout: `box/` (Dockerfile, nginx, start script), `backend/` (main app), `mcp-server/` (separate Java project,
   `/mcp`), `frontend/` (main app UI, `/`, Carbon; side menu from `/api/menu`), `admin-frontend/` (read-only admin UI, `/admin/`, separate on purpose; also Carbon, always light with a dark header and side menu)
 - Application tables are in schema `app`, changed only through the MCP migration tools (user decision; see

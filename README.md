@@ -38,7 +38,8 @@ curl -fsSL https://raw.githubusercontent.com/kristiantoyanuar/vibe-code-system/m
 
 It installs on the machine itself: PostgreSQL 17, Java 21, nginx and the two Java apps as services (systemd, or OpenRC
 on Alpine), and Caddy for a public `/mcp`. It builds the code there and removes the build tools afterwards. There is
-no Docker. This install is new and **not yet proven on a real machine**: if a step fails, copy its last lines when you
+no Docker. It has been run end to end on a real **Alpine Linux** machine (December 2026). Ubuntu and Debian
+are written for but **not yet run on a real machine**: if a step fails there, copy its last lines when you
 ask for help.
 
 It asks three things:

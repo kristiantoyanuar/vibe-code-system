@@ -64,7 +64,11 @@ remove `/etc/super-engineer/installed`, drop the database (`dropdb platform` as 
 
 ## Tested and not tested
 
-**Nothing in the install without Docker has been run on a real machine yet.** It was written, and its shell syntax
-checked, but no apt, apk, systemd or OpenRC step was run. Expect to fix things on the first live runs. Most likely
-trouble: the PostgreSQL 17 setup (the PGDG repository script; Alpine's data directory and service name), Alpine's
-Node version for the frontend build, the Caddy package, and the service sandbox settings.
+**Alpine Linux: run end to end on a real machine (2026-12-09).** PostgreSQL 17, the build (Java 21, Node, Maven),
+nginx, both Java services under OpenRC, Caddy on a bare public IP, the first ADMIN user and an MCP client over
+`https://<ip>/mcp` all worked, and `server_health` reports healthy. The first runs found and fixed: Caddy not starting
+under OpenRC (it now starts through a small script with its own log) and the health check looking at port 80, which
+Caddy holds on a native box (`FRONTEND_URL`).
+
+**Ubuntu 22.04/24.04 and Debian 13: written, not run on a real machine.** No apt or systemd step has run live. Most
+likely trouble: the PGDG repository script, the Node tarball, the Caddy package and the service sandbox settings.
