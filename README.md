@@ -18,7 +18,7 @@ What you get after the install:
 | | |
 | --- | --- |
 | A machine | A Linux VM or server running **Ubuntu 22.04/24.04, Debian 13, or Alpine 3.21 or newer**, with at least 2 GB of memory for the first build (about 1 GB is enough once it runs) and a few GB of disk. |
-| Software | `git`, `curl`, `openssl` and `bash`, and `root` access. The installer adds everything else (Java, PostgreSQL, nginx, and Caddy for a public address). No Docker. |
+| Software | `bash` and `curl` to start, and `root` access. The installer installs everything else it needs: git, openssl, Java, PostgreSQL, nginx, and Caddy for a public address. No Docker. |
 | To reach it from outside | A domain name pointing at the machine, or its public IP address, with ports 80 and 443 open. This is optional. Without it the box is reached through an SSH tunnel. |
 | An MCP client | [Claude Code](https://claude.com/claude-code) works. A client has to send a custom `Authorization` header (see step 3). |
 
@@ -32,7 +32,7 @@ curl -fsSL https://raw.githubusercontent.com/kristiantoyanuar/vibe-code-system/m
 
 - **Not root?** Put `sudo` in front of `bash`. **Already root, or no `sudo` installed** (Alpine, minimal images)?
   Leave it out, as above.
-- **Bare Alpine:** run `apk add --no-cache bash curl git openssl` first.
+- **Bare Alpine:** run `apk add --no-cache bash curl` first. The installer adds the rest.
 - Run it inside `tmux` on a remote machine, so a dropped connection does not stop the install
   (`apt-get install -y tmux` or `apk add tmux`).
 

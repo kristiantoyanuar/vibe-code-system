@@ -6,8 +6,8 @@ and `box/Dockerfile` stay for development on one's own computer; the installer n
 
 ## Run it
 
-As root, on **Ubuntu 22.04/24.04, Debian 13 or Alpine 3.21 or newer**, with `git`, `curl`, `openssl` and `bash`
-(Alpine: `apk add bash curl git openssl`), about 2 GB of memory for the first build, and ports 80 and 443 free if
+As root, on **Ubuntu 22.04/24.04, Debian 13 or Alpine 3.21 or newer**, with `bash` and `curl`
+(Alpine: `apk add bash curl`; the installer adds git, openssl and the rest if they are missing), about 2 GB of memory for the first build, and ports 80 and 443 free if
 `/mcp` is to be public:
 
 ```

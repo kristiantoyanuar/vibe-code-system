@@ -4,7 +4,8 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/kristiantoyanuar/vibe-code-system/main/install.sh | bash
 #
-# (with sudo in front of bash, if you are not root). On a bare Alpine, bash comes first: apk add bash curl git openssl
+# (with sudo in front of bash, if you are not root). Missing tools (curl, git, openssl) are installed for you; only
+# bash and curl are needed to start: on a bare Alpine, apk add bash curl first.
 # See docs/installer.md.
 #
 # It asks for: where the box is reached from outside (a domain or a public IP, or nothing), the install password
@@ -65,15 +66,43 @@ GENERATED=""
 # ---------------------------------------------------------------- 1. what this machine has
 say "Checking this machine"
 [ "$(id -u)" = 0 ] || die "Needs root. Run as root, or put sudo in front of bash."
-for tool in git curl openssl; do
-  command -v "$tool" >/dev/null || die "$tool is not installed. (Alpine: apk add bash curl git openssl. Debian/Ubuntu: apt-get install -y curl git openssl)"
-done
 if [ -f /etc/alpine-release ]; then
   command -v rc-service >/dev/null || die "Alpine without OpenRC is not supported."
+  FAMILY=alpine
 elif command -v apt-get >/dev/null; then
   [ -d /run/systemd/system ] || die "Debian and Ubuntu need systemd running (not a plain container)."
+  FAMILY=debian
 else
   die "Supported: Ubuntu 22.04/24.04, Debian 13 and Alpine 3.21 or newer."
+fi
+
+# The tools this script itself needs, before it can fetch and run the rest. Installed here if they are missing.
+missing=()
+for tool in bash curl git openssl; do
+  command -v "$tool" >/dev/null || missing+=("$tool")
+done
+if [ "${#missing[@]}" -gt 0 ]; then
+  say "Installing missing tools: ${missing[*]}"
+  if [ "$FAMILY" = alpine ]; then
+    apk update -q
+    apk add -q ca-certificates "${missing[@]}" || die "Could not install ${missing[*]} with apk."
+  else
+    # A new machine often runs its own update first and holds the package manager: wait for it.
+    waited=0
+    while fuser /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock >/dev/null 2>&1 \
+          || pgrep -x 'apt|apt-get|dpkg|unattended-upgr' >/dev/null; do
+      [ "$waited" -eq 0 ] && echo "Another package update is running on this machine; waiting for it to finish..."
+      waited=$((waited + 5)); [ "$waited" -le 600 ] || die "The package manager is still busy after 10 minutes."
+      sleep 5
+    done
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update -qq
+    apt-get install -y -qq -o DPkg::Lock::Timeout=600 ca-certificates "${missing[@]}" >/dev/null \
+      || die "Could not install ${missing[*]} with apt-get."
+  fi
+  for tool in "${missing[@]}"; do
+    command -v "$tool" >/dev/null || die "$tool is still missing after the install."
+  done
 fi
 memory=$(awk '/MemTotal/ {print $2 * 1024}' /proc/meminfo)
 [ "$memory" -ge 1400000000 ] || echo "Warning: less than 1.5 GB of memory. The build may not fit; add swap."
