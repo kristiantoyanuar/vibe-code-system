@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Load data/chart-of-accounts.csv through the ledgersetup service, signed in as a finance manager.
 
-Run in your own terminal: it asks for the password. Accounts already there are left alone, so it can be run again.
+Run in your own terminal: it asks for the password. They go into company MAIN. Accounts already there are left alone, so it can be run again.
 """
 import csv
 import getpass
@@ -12,6 +12,7 @@ import urllib.error
 import urllib.request
 
 BASE = "http://127.0.0.1:8400/api"
+ACCOUNTS = "/s/ledgersetup/companies/MAIN/accounts"
 CHART = pathlib.Path(__file__).with_name("chart-of-accounts.csv")
 
 
@@ -47,7 +48,7 @@ def main():
 
     with CHART.open(newline="") as file:
         rows = list(csv.DictReader(file))
-    there = {account["code"] for account in call("/s/ledgersetup/accounts", token=token)}
+    there = {account["code"] for account in call(ACCOUNTS, token=token)}
     missing = [row for row in rows if row["code"] not in there]
     if not missing:
         print("All accounts are already there.")
@@ -61,8 +62,9 @@ def main():
 
     # The file lists every parent before its children.
     for row in missing:
-        call("/s/ledgersetup/accounts",
-             {"code": row["code"], "name": row["name"], "type": row["type"], "parent": row["parent"] or None}, token)
+        call(ACCOUNTS,
+             {"code": row["code"], "name": row["name"], "type": row["type"], "parent": row["parent"] or None,
+              "cashFlowClass": row["cash_flow_class"] or None}, token)
     print(f"Created {len(missing)} accounts.")
     call("/auth/logout", {}, token)
 

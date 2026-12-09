@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sample General Ledger data for development: cost centres, periods and journals in every state.
+"""Sample General Ledger data for company MAIN: cost centres, periods and journals in every state.
 
 Everything goes through the services as the dev users (password = user name), so the real rules apply. Along the way
 it also tries things that must be refused. Run once, on a database with the chart of accounts and no journals.
@@ -12,6 +12,7 @@ import urllib.request
 import uuid
 
 BASE = "http://127.0.0.1:8400/api"
+SETUP = "/s/ledgersetup/companies/MAIN"
 TOKENS = {}
 CHECKS = []
 
@@ -44,7 +45,7 @@ def refused(what, method, address, body=None, user=None, expected=409):
 
 
 def setup(method, address, body=None):
-    return ok(method, "/s/ledgersetup" + address, body, "kristianto")
+    return ok(method, SETUP + address, body, "kristianto")
 
 
 def line(account, debit=0, credit=0, centre=None):
@@ -56,8 +57,8 @@ def pair(debit, credit, amount, centre=None):
 
 
 def draft(date, description, lines):
-    return ok("POST", "/s/journal/journals", {"date": date, "description": description, "lines": lines},
-              "accountant")["id"]
+    return ok("POST", "/s/journal/journals", {"company": "MAIN", "date": date, "description": description,
+                                      "lines": lines}, "accountant")["id"]
 
 
 def act(journal, action, user, body=None):
@@ -75,28 +76,28 @@ def post(date, description, lines):
 def main():
     for user in ("kristianto", "accountant", "approver"):
         TOKENS[user] = ok("POST", "/auth/login", {"username": user, "password": user})["token"]
-    if ok("GET", "/s/journal/journals", user="accountant"):
+    if ok("GET", "/s/journal/journals?company=MAIN", user="accountant"):
         sys.exit("there are journals already; nothing done")
 
     for code, name in [("ADM", "Administration"), ("SLS", "Sales"), ("WHS", "Warehouse"), ("MKT", "Marketing"),
                        ("OLD", "Closed branch")]:
         setup("POST", "/cost-centres", {"code": code, "name": name})
-    refused("a cost centre code used twice (AC-36)", "POST", "/s/ledgersetup/cost-centres",
+    refused("a cost centre code used twice (AC-36)", "POST", SETUP + "/cost-centres",
             {"code": "ADM", "name": "x"}, "kristianto")
     setup("POST", "/cost-centres/OLD/deactivate", {"reason": "Sample data: branch closed"})
     refused("a line with an inactive cost centre (AC-37)", "POST", "/s/journal/journals",
-            {"date": "2026-01-05", "description": "x", "lines": pair("5600", "1120", 1, "OLD")}, "accountant")
+            {"company": "MAIN", "date": "2026-01-05", "description": "x", "lines": pair("5600", "1120", 1, "OLD")}, "accountant")
 
     refused("a period after a gap is checked once one exists: month 13", "POST",
-            "/s/ledgersetup/periods/2026/13/open", {}, "kristianto", 400)
+            SETUP + "/periods/2026/13/open", {}, "kristianto", 400)
     setup("POST", "/periods/2026/1/open")
-    refused("March opened while January is the latest (AC-21)", "POST", "/s/ledgersetup/periods/2026/3/open",
+    refused("March opened while January is the latest (AC-21)", "POST", SETUP + "/periods/2026/3/open",
             {}, "kristianto")
     for month in range(2, 12):
         setup("POST", f"/periods/2026/{month}/open")
 
     refused("posting to an account that has accounts under it", "POST", "/s/journal/journals",
-            {"date": "2026-01-05", "description": "x", "lines": pair("1100", "3100", 1)}, "accountant")
+            {"company": "MAIN", "date": "2026-01-05", "description": "x", "lines": pair("1100", "3100", 1)}, "accountant")
 
     post("2026-01-02", "Share capital paid in", pair("1120", "3100", 2_000_000_000))
     post("2026-01-06", "Bank loan received", pair("1120", "2400", 600_000_000))
@@ -131,7 +132,7 @@ def main():
         post(day(28), f"Depreciation, month {month}", pair("5700", "1590", 6_000_000, "WHS"))
         owed_by_customers, owed_to_suppliers = sold + output_vat, bought + input_vat
 
-    refused("February closed before January (RULE-16)", "POST", "/s/ledgersetup/periods/2026/2/close", {},
+    refused("February closed before January (RULE-16)", "POST", SETUP + "/periods/2026/2/close", {},
             "kristianto")
     for month in range(1, 10):
         setup("POST", f"/periods/2026/{month}/close")
@@ -140,9 +141,9 @@ def main():
     waiting = draft("2026-10-31", "October accrued electricity", pair("5300", "2300", 14_500_000, "ADM"))
     act(waiting, "submit", "accountant")
     refused("October closed with a journal awaiting approval (AC-22)", "POST",
-            "/s/ledgersetup/periods/2026/10/close", {}, "kristianto")
+            SETUP + "/periods/2026/10/close", {}, "kristianto")
     refused("August reopened while September is closed too (AC-23)", "POST",
-            "/s/ledgersetup/periods/2026/8/reopen", {"reason": "x"}, "kristianto")
+            SETUP + "/periods/2026/8/reopen", {"reason": "x"}, "kristianto")
     setup("POST", "/periods/2026/9/reopen", {"reason": "Sample data: a late September correction"})
     setup("POST", "/periods/2026/9/close")
 
@@ -189,17 +190,17 @@ def main():
     act(removed, "remove", "accountant", {"reason": "Duplicate"})
 
     # Rules on accounts that now have entries. All must be refused, so nothing changes.
-    version = {a["code"]: a["row_version"] for a in ok("GET", "/s/ledgersetup/accounts", user="kristianto")}
-    refused("type of an account with posted lines (AC-19)", "PUT", "/s/ledgersetup/accounts/1120",
+    version = {a["code"]: a["row_version"] for a in ok("GET", SETUP + "/accounts", user="kristianto")}
+    refused("type of an account with posted lines (AC-19)", "PUT", SETUP + "/accounts/1120",
             {"rowVersion": version["1120"], "type": "liability"}, "kristianto")
-    refused("an account put under one with posted lines (RULE-09)", "POST", "/s/ledgersetup/accounts",
+    refused("an account put under one with posted lines (RULE-09)", "POST", SETUP + "/accounts",
             {"code": "1121", "name": "x", "type": "asset", "parent": "1120"}, "kristianto")
-    refused("deactivating an account with a balance (AC-20)", "POST", "/s/ledgersetup/accounts/1120/deactivate",
+    refused("deactivating an account with a balance (AC-20)", "POST", SETUP + "/accounts/1120/deactivate",
             {"reason": "x"}, "kristianto")
-    refused("deactivating an account a draft uses (RULE-13)", "POST", "/s/ledgersetup/accounts/5900/deactivate",
+    refused("deactivating an account a draft uses (RULE-13)", "POST", SETUP + "/accounts/5900/deactivate",
             {"reason": "x"}, "kristianto")
     refused("deactivating an account with active accounts under it", "POST",
-            "/s/ledgersetup/accounts/1100/deactivate", {"reason": "x"}, "kristianto")
+            SETUP + "/accounts/1100/deactivate", {"reason": "x"}, "kristianto")
 
     for user in TOKENS:
         ok("POST", "/auth/logout", {}, user)
