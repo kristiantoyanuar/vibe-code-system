@@ -69,7 +69,8 @@ Because the platform API can deploy code and has no sign-in, nginx accepts only 
 | What service code may use of the platform | `backend/src/main/java/dev/superengineer/api/` |
 | Tests | `ServiceCheck.java` in `box/check.sh` |
 
-The code is only in the box's database, not in Git. Database backups include it.
+The master copy is in the box's database, and database backups include it. Each deploy is also committed to a
+read-only Git repository: see `git-copy-design.md`.
 
 ## Not built
 

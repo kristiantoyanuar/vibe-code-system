@@ -1,6 +1,6 @@
 # A Git copy of what is built
 
-**Status:** step 1 built, awaiting review.
+**Status:** steps 1 to 3 built, awaiting review.
 **Date:** 28 November 2026
 
 ## Goal
@@ -69,9 +69,19 @@ git pull
 
 Read only, and only from this machine, like the admin app. nginx serves the files; pushing is refused.
 
+## The Git tab in Veridia HQ
+
+Read only, from the same repository, through the platform API (`GET /api/git/commits` and `/api/git/commits/<id>`; the
+history shows the newest 1000).
+
+- **History:** commits newest first, with date, note and requirement codes. Filter by service, process or requirement
+  code. A commit shows its changed files with added and removed lines.
+- **Files:** the folders as of any commit; a file's content and its own history.
+- **Blame:** for each line of a file, the publish that last changed it.
+
 ## Not now
 
-Pushing to another server, branches, writing code through Git, requirements as files, a Git view in the admin app.
+Pushing to another server, branches, writing code through Git, requirements as files.
 
 ## Build steps
 
@@ -81,4 +91,5 @@ Each step is reviewed before the next.
 | --- | --- | --- |
 | 1 | `git` in the box, the volume, the application writes the repository from the database | A check builds a repository from sample versions with the right files, dates and messages |
 | 2 | Run it after each publish and at startup, `/api/health`, nginx `/git/` | `git clone` on the Mac shows the past history, and a new deploy appears after `git pull` |
-| 3 | Veridia HQ shows the clone address; docs updated | The address can be copied from the Services tab |
+| 3 | Git tab in Veridia HQ: history and diffs, with the clone address; docs updated | A commit's changed lines can be read, filtered by service, process or requirement code |
+| 4 | Git tab: file browser and blame | A file can be opened as of any commit, with the publish that last changed each line |

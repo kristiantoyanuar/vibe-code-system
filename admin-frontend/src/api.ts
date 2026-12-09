@@ -13,6 +13,18 @@ export type Item = {
   release: string | null;
 };
 
+/** A commit of the Git copy. `at` is in seconds; `subject` is what it published, such as "service journal". */
+export type GitCommit = {
+  id: string;
+  at: number;
+  title: string;
+  note: string;
+  codes: string[];
+  subject: string;
+  files: { path: string; change: string }[];
+};
+export type GitContent = { path: string; change: string; before: string | null; after: string | null };
+
 export type Release = { code: string; name: string; position: number; requirements: number };
 
 export type Change = {

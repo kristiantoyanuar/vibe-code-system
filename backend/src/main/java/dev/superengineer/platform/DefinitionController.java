@@ -39,9 +39,11 @@ class DefinitionController {
 
     private final Implementations implementations;
     private final ChangeLog changes;
+    private final GitCopy git;
 
     DefinitionController(JdbcTemplate jdbc, ProcessRegistry processes, Implementations implementations,
-            ChangeLog changes) {
+            ChangeLog changes, GitCopy git) {
+        this.git = git;
         this.implementations = implementations;
         this.changes = changes;
         this.jdbc = jdbc;
@@ -94,6 +96,7 @@ class DefinitionController {
             @Override
             public void afterCommit() {
                 processes.add(name, version, built);
+                git.update();
             }
         });
         return Map.of("type", type, "name", name, "version", version);

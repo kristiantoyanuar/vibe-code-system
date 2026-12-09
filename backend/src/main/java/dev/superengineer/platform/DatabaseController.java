@@ -39,10 +39,12 @@ class DatabaseController {
     private final Implementations implementations;
     private final ChangeLog changes;
     private final TableRows tables;
+    private final GitCopy git;
     private final TransactionTemplate transaction;
 
     DatabaseController(JdbcTemplate jdbc, Migrations migrations, Implementations implementations, ChangeLog changes,
-            PlatformTransactionManager transactions, TableRows tables) {
+            PlatformTransactionManager transactions, TableRows tables, GitCopy git) {
+        this.git = git;
         this.tables = tables;
         this.implementations = implementations;
         this.changes = changes;
@@ -120,6 +122,7 @@ class DatabaseController {
             changes.reason(request.note());
             implementations.record(targets, "migration", request.name(), (Integer) applied.get("number"), request.note());
         });
+        git.update();
         return applied;
     }
 

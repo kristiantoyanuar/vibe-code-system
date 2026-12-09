@@ -1,4 +1,4 @@
-import { Code, DataBase, Flow, ListChecked, Locked, RecentlyViewed, Renew, UserMultiple } from "@carbon/icons-react";
+import { Branch, Code, DataBase, Flow, ListChecked, Locked, RecentlyViewed, Renew, UserMultiple } from "@carbon/icons-react";
 import {
   Content,
   Header,
@@ -22,6 +22,7 @@ export const TABS = {
   processes: { title: "Processes", icon: Flow },
   services: { title: "Services", icon: Code },
   changes: { title: "Changes", icon: RecentlyViewed },
+  git: { title: "Git", icon: Branch },
 };
 
 export type Tab = keyof typeof TABS;

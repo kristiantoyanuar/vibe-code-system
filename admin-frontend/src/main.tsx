@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { Changes } from "./Changes";
 import { Documents } from "./Documents";
 import { DataModel } from "./DataModel";
+import { GitTab } from "./GitTab";
 import { Permissions } from "./Permissions";
 import { Requirements } from "./Requirements";
 import { Services } from "./Services";
@@ -43,6 +44,7 @@ function App() {
       {current === "processes" && <Documents selected={selected} refresh={refresh} />}
       {current === "services" && <Services selected={selected} params={params} refresh={refresh} />}
       {current === "changes" && <Changes params={params} refresh={refresh} />}
+      {current === "git" && <GitTab selected={selected} params={params} refresh={refresh} />}
     </Shell>
   );
 }

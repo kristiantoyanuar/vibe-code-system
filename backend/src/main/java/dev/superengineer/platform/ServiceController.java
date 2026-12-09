@@ -58,9 +58,12 @@ class ServiceController {
     private final ChangeLog changes;
 
     private final Implementations implementations;
+    private final GitCopy git;
 
     ServiceController(JdbcTemplate jdbc, PlatformTransactionManager transactions, ServiceHost host,
-            ServiceCompiler compiler, ObjectMapper json, ChangeLog changes, Implementations implementations) {
+            ServiceCompiler compiler, ObjectMapper json, ChangeLog changes, Implementations implementations,
+            GitCopy git) {
+        this.git = git;
         this.implementations = implementations;
         this.changes = changes;
         this.jdbc = jdbc;
@@ -235,6 +238,7 @@ class ServiceController {
             }
         }
         host.activate(next);
+        git.update();
         return Map.of("name", name, "version", version, "apis", next.apis, "actions", next.actions);
     }
 
@@ -255,6 +259,7 @@ class ServiceController {
         }
         record(request.reason(), () -> jdbc.update("update adm_service set live_version = null where name = ?", name));
         host.remove(name);
+        git.update();
         return Map.of("name", name, "result", "removed; its versions and draft are kept");
     }
 

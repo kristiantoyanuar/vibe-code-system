@@ -16,9 +16,11 @@ class HealthController {
     private final JdbcTemplate jdbc;
     private final ProcessRegistry saved;
     private final ServiceHost services;
+    private final GitCopy git;
 
     HealthController(Application engine, ObjectProvider<Processes> processes, JdbcTemplate jdbc, ProcessRegistry saved,
-            ServiceHost services) {
+            ServiceHost services, GitCopy git) {
+        this.git = git;
         this.services = services;
         this.engine = engine;
         this.processes = processes;
@@ -36,6 +38,7 @@ class HealthController {
                 "processDefinitions", (definitions == null ? 0 : definitions.processIds().size()) + status.loaded().size(),
                 "processes", status,
                 "services", services.status(),
+                "git", git.status(),
                 "database", jdbc.queryForObject("select current_setting('server_version')", String.class),
                 "java", Runtime.version().feature());
     }

@@ -15,7 +15,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -38,13 +42,53 @@ class GitCopy {
     private record Publish(String source, Instant at, String title, String note, List<String> codes, String folder,
             Map<String, String> files) {}
 
+    /** The newest commits the history shows. */
+    private static final int SHOWN = 1000;
+
+    /** A file a commit touched: {@code change} is A (added), M (changed) or D (deleted). */
+    record Touched(String path, String change) {}
+
+    /** A commit as it is read back. {@code subject} is what it published, such as "service journal". */
+    record Commit(String id, long at, String title, String note, List<String> codes, String subject,
+            List<Touched> files) {}
+
+    /** A touched file's text before and after the commit; null where there was no file. */
+    record Content(String path, String change, String before, String after) {}
+
+    private static final Logger log = LoggerFactory.getLogger(GitCopy.class);
+
+    /** How the last update went: the commits the repository has, or why it could not be brought up to date. */
+    record Status(int commits, String problem) {}
+
     private final JdbcTemplate jdbc;
     private final Path repository;
+    private volatile Status status = new Status(0, "not written yet");
     private final ObjectMapper json = new ObjectMapper();
 
     GitCopy(JdbcTemplate jdbc, @Value("${platform.git.directory:/var/lib/code/app.git}") Path repository) {
         this.jdbc = jdbc;
         this.repository = repository;
+    }
+
+    Status status() {
+        return status;
+    }
+
+    /**
+     * Brings the copy up to date, at startup and after each publish. Never fails: a publish has already happened and
+     * must not look as if it did not. What went wrong shows in the health answer, and the next update tries again.
+     */
+    @EventListener(ApplicationReadyEvent.class)
+    synchronized void update() {
+        try {
+            sync();
+            int commits = git(null, "for-each-ref", BRANCH).isBlank() ? 0
+                    : Integer.parseInt(git(null, "rev-list", "--count", BRANCH).strip());
+            status = new Status(commits, "");
+        } catch (IOException | RuntimeException e) {
+            log.warn("the Git copy could not be updated", e);
+            status = new Status(status.commits(), String.valueOf(e.getMessage()));
+        }
     }
 
     /** Adds the commits that are missing, oldest first, and says how many. */
@@ -79,6 +123,76 @@ class GitCopy {
         // Lets the repository be cloned from plain files over HTTP.
         git(null, "update-server-info");
         return missing.size();
+    }
+
+    /** The commits, newest first. None before anything is published. */
+    List<Commit> history() throws IOException {
+        if (!Files.exists(repository.resolve("HEAD")) || git(null, "for-each-ref", BRANCH).isBlank()) {
+            return List.of();
+        }
+        return log("--max-count=" + SHOWN, BRANCH);
+    }
+
+    /** What one commit did to each file, or null if there is no such commit. */
+    List<Content> changes(String id) throws IOException {
+        // Looked up among the commits, so that nothing else can be passed to git.
+        Commit commit = history().stream().filter(found -> found.id().equals(id)).findFirst().orElse(null);
+        if (commit == null) {
+            return null;
+        }
+        List<Content> contents = new ArrayList<>();
+        for (Touched file : commit.files()) {
+            contents.add(new Content(file.path(), file.change(),
+                    file.change().equals("A") ? null : git(null, "cat-file", "blob", id + "^:" + file.path()),
+                    file.change().equals("D") ? null : git(null, "cat-file", "blob", id + ":" + file.path())));
+        }
+        return contents;
+    }
+
+    private List<Commit> log(String... range) throws IOException {
+        // Each commit starts with a record separator; its parts end with a unit separator.
+        List<String> arguments = new ArrayList<>(
+                List.of("log", "--name-status", "--no-renames", "--format=%x1e%H%x1f%ct%x1f%B%x1f"));
+        arguments.addAll(List.of(range));
+        List<Commit> commits = new ArrayList<>();
+        for (String entry : git(null, arguments.toArray(String[]::new)).split("\u001e")) {
+            if (entry.isEmpty()) {
+                continue;
+            }
+            String[] part = entry.split("\u001f", -1);
+            // The note may hold a separator of its own, so the files are what follows the last one.
+            String message = String.join("\u001f", java.util.Arrays.copyOfRange(part, 2, part.length - 1));
+            List<Touched> files = part[part.length - 1].lines()
+                    .filter(line -> line.contains("\t"))
+                    .map(line -> new Touched(line.substring(line.indexOf('\t') + 1), line.substring(0, 1)))
+                    .toList();
+            commits.add(commit(part[0], Long.parseLong(part[1]), message.strip(), files));
+        }
+        return commits;
+    }
+
+    /** Takes a message written by {@link #message} apart. */
+    private static Commit commit(String id, long at, String message, List<Touched> files) {
+        List<String> lines = new ArrayList<>(message.lines().toList());
+        String title = lines.isEmpty() ? "" : lines.remove(0);
+        String subject = "";
+        List<String> codes = List.of();
+        if (!lines.isEmpty() && lines.get(lines.size() - 1).startsWith(SOURCE)) {
+            // "service journal 3", "removal journal 12", "process x 1" or "migration 3".
+            String[] source = lines.remove(lines.size() - 1).substring(SOURCE.length()).split(" ");
+            subject = switch (source[0]) {
+                case "migration" -> "migrations";
+                case "removal" -> "service " + source[1];
+                default -> source[0] + " " + source[1];
+            };
+        }
+        while (!lines.isEmpty() && lines.get(lines.size() - 1).isBlank()) {
+            lines.remove(lines.size() - 1);
+        }
+        if (!lines.isEmpty() && lines.get(lines.size() - 1).startsWith("Implements: ")) {
+            codes = List.of(lines.remove(lines.size() - 1).substring("Implements: ".length()).split(", "));
+        }
+        return new Commit(id, at, title, String.join("\n", lines).strip(), codes, subject, files);
     }
 
     private List<Publish> publishes() {

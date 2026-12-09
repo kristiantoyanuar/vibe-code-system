@@ -56,16 +56,20 @@ final class GitCheck {
             "service journal v3: back again");
 
     private static void first(GitCopy copy, JdbcTemplate jdbc) throws Exception {
-        check(copy.sync() == 0, "nothing built, nothing to commit");
+        check(copy.status().equals(new GitCopy.Status(0, "")), "written at startup, empty: " + copy.status());
         check(git("for-each-ref").isBlank(), "and no branch yet");
 
+        // Nothing here asks for an update: each publish does that itself.
         post("/db/migrations", Map.of("name", "first_table", "sql", "create table account (code text primary key);",
                 "note", "a table", "requirements", List.of("FR-01")));
+        commits(1, "the migration");
+        // Not through the application, so the next publish picks it up.
         jdbc.update("insert into adm_definition (type, name, version, content, note) "
                 + "values ('bpmn', 'sample', 1, '<definitions/>', 'first process')");
         post("/services", Map.of("name", "journal", "reason", "start"));
+        commits(1, "a draft is not published");
         post("/services/journal/deploy", Map.of("note", "the shell", "requirements", List.of("FR-01")));
-        check(copy.sync() == 3, "three publishes");
+        commits(3, "the deploy, and the process that was missing");
         String before = git("rev-parse", "main").strip();
         check(copy.sync() == 0, "nothing twice");
 
@@ -74,25 +78,48 @@ final class GitCheck {
         post("/services/journal/deploy",
                 Map.of("note", "now with a note: päid ✓\nSource: service journal 3\nsecond line",
                         "requirements", List.of("FR-01")));
-        check(copy.sync() == 1, "one more");
+        commits(4, "one more");
         check(git("rev-parse", "main~1").strip().equals(before), "added on top of what was there");
         check(git("ls-tree", "-r", "--name-only", "main").contains("services/journal/Extra.java"), "the new file");
 
         post("/services/journal/remove", Map.of("reason", "not needed"));
-        check(copy.sync() == 1, "the removal");
+        commits(5, "the removal");
         check(!git("ls-tree", "-r", "--name-only", "main").contains("services/"), "the folder is gone");
 
+        // A repository that cannot be written does not stop a publish.
+        Path aside = repository.resolveSibling("aside");
+        Files.move(repository, aside);
+        Files.writeString(repository, "in the way");
         post("/services/journal/files", Map.of("path", "Extra.java", "content", "", "reason", "less"));
         post("/services/journal/deploy", Map.of("note", "back again", "requirements", List.of("FR-01")));
+        check(!copy.status().problem().isEmpty() && copy.status().commits() == 5, "the problem: " + copy.status());
+        check(health().contains("\"git\":{\"commits\":5,\"problem\":\"git "), "in the health answer: " + health());
+        Files.delete(repository);
+        Files.move(aside, repository);
         // A note that only looks like a commit's last line must not hide version 3.
-        check(copy.sync() == 1, "version 3 is not taken for present");
+        copy.update();
+        commits(6, "version 3 is not taken for present");
+        check(health().contains("\"git\":{\"commits\":6,\"problem\":\"\"}"), "and healthy again: " + health());
         contents();
     }
 
     private static void restarted(GitCopy copy) throws Exception {
-        check(!Files.exists(repository), "no repository is left");
-        check(copy.sync() == SUBJECTS.size(), "the whole history is built again");
+        check(copy.status().equals(new GitCopy.Status(SUBJECTS.size(), "")),
+                "the whole history is built again at startup: " + copy.status());
         contents();
+    }
+
+    private static void commits(int expected, String what) throws Exception {
+        String count = git("for-each-ref").isBlank() ? "0" : git("rev-list", "--count", "main").strip();
+        check(count.equals(String.valueOf(expected)), what + ": " + count + " commits");
+    }
+
+    private static String health() throws Exception {
+        return get("/health").body();
+    }
+
+    private static HttpResponse<String> get(String path) throws Exception {
+        return http.send(HttpRequest.newBuilder(URI.create(base + path)).build(), HttpResponse.BodyHandlers.ofString());
     }
 
     private static void contents() throws Exception {
@@ -114,6 +141,28 @@ final class GitCheck {
         String dates = git("log", "--reverse", "--format=%ct", "main");
         List<Long> times = new ArrayList<>(dates.lines().map(Long::parseLong).toList());
         check(times.equals(times.stream().sorted().toList()) && times.get(0) > 1_000_000_000L, "dated: " + times);
+        // What the admin page reads.
+        com.fasterxml.jackson.databind.JsonNode history = json.readTree(get("/git/commits").body());
+        check(history.size() == SUBJECTS.size() && history.get(0).path("title").asText().equals(SUBJECTS.get(5)),
+                "newest first: " + history);
+        com.fasterxml.jackson.databind.JsonNode noted = history.get(2);
+        check(noted.path("subject").asText().equals("service journal")
+                && noted.path("codes").toString().equals("[\"FR-01\"]")
+                && noted.path("note").asText().equals("Source: service journal 3\nsecond line"),
+                "the message taken apart: " + noted);
+        check(history.get(1).path("subject").asText().equals("service journal")
+                && history.get(5).path("subject").asText().equals("migrations"), "what each published");
+        check(noted.path("files").toString().equals("[{\"path\":\"services/journal/Extra.java\",\"change\":\"A\"}]"),
+                "its files: " + noted.path("files"));
+        com.fasterxml.jackson.databind.JsonNode added =
+                json.readTree(get("/git/commits/" + noted.path("id").asText()).body()).get(0);
+        check(added.path("before").isNull() && added.path("after").asText().contains("// ünïcode"), "added: " + added);
+        com.fasterxml.jackson.databind.JsonNode removed =
+                json.readTree(get("/git/commits/" + history.get(1).path("id").asText()).body());
+        check(removed.size() > 1 && removed.get(0).path("after").isNull() && !removed.get(0).path("before").isNull(),
+                "removed: " + removed.size());
+        check(get("/git/commits/main").statusCode() == 404 && get("/git/commits/--all").statusCode() == 404,
+                "only a commit's id is taken");
         git("fsck", "--strict");
         check(Files.readString(repository.resolve("info/refs")).contains("refs/heads/main"), "ready to serve as files");
     }
