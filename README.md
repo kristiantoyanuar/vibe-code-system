@@ -1,88 +1,165 @@
 # Super Engineer MCP
 
-One Docker container with Java 21, jBPM 10.2.0 (embedded in a Spring Boot app), PostgreSQL 17, nginx and
-a React app. A separate Java app, the MCP server, runs in the same box.
+Describe a business application in plain language to an AI, and it builds it for you inside a box you own.
+You install one Docker container on your own machine. After that, your AI client (Claude Code, or any MCP client)
+writes the requirements, the database tables, the processes, the Java services and the menu, and you review and
+agree each step.
 
-## Run
+What you get after the install:
 
-```sh
-docker compose up -d --build --wait
-```
+- **The box**: PostgreSQL, a Java platform app, an MCP server, nginx and a React app, in one container.
+- **An MCP endpoint** (`/mcp`): the interface your AI client works through.
+- **The main app** (`/`): the application's own web app, with sign-in and a role-based side menu.
+- **The admin app** (`/admin/`): a read-only view of requirements, users, the data model, processes, services,
+  changes and the Git copy of what was built.
 
-Open <http://127.0.0.1:8400>. It is reachable only from this Mac.
+## 1. What you need
 
-The main app (`frontend/`, React with IBM's Carbon Design System) is a shell so far: sign in, replace a temporary
-password, change the password, sign out, a side menu and a Home page with the user's roles. Users are made with the
-MCP tools (see `docs/users-and-sign-in.md`). Carbon's packages report usage to IBM from an install script, so
-`frontend/.npmrc` turns install scripts off; keep it that way.
-
-## Check
-
-```sh
-curl http://127.0.0.1:8400/api/health
-docker compose exec box java -version
-docker compose exec box psql -h 127.0.0.1 -U platform -d platform -c '\dt'
-```
-
-## Connect Claude Code
-
-URL: `http://127.0.0.1:8400/mcp`
-
-```sh
-claude mcp add --transport http super-engineer http://127.0.0.1:8400/mcp
-```
-
-The box holds one application. Requirements are grouped in modules, two levels at most
-(Finance, then General Ledger).
-
-| Tool | What it does |
+| | |
 | --- | --- |
-| `server_health` | Main app, database and frontend status |
-| `module_list`, `module_save` | List, create, rename and move modules, with a reason |
-| `requirement_list`, `requirement_get` | Search requirements; read one with its links, history and timeline |
-| `requirement_link_list` | Links, by relation or module |
-| `release_list`, `release_save` | Releases and their order, with a reason |
-| `change_list` | What changed, when and why, by item, module or time |
-| `requirement_save` | Add or change requirements and links, with a reason |
-| `role_list`, `user_list`, `user_save`, `user_password_reset` | The application's users and their roles; see `docs/users-and-sign-in.md` |
-| `menu_list`, `menu_save`, `menu_remove` | The main app's side menu; see `docs/menus.md` |
-| `process_list`, `process_get`, `process_save`, `process_versions` | BPMN process documents |
-| `db_schema`, `migration_list`, `migration_check`, `migration_apply` | The application's real tables (schema `app`) and the SQL migrations that change them; see `docs/db-migration-design.md` |
+| A machine | A Linux VM, or any host that runs Docker. At least 2 GB of memory and a few GB of disk. |
+| Software | Docker with the Compose plugin, `git`, `curl` and `openssl`. |
+| To reach it from outside | A domain name pointing at the machine, or its public IP address, with ports 80 and 443 open. This is optional. Without it the box is reached through an SSH tunnel. |
+| An MCP client | [Claude Code](https://claude.com/claude-code) works. A client has to send a custom `Authorization` header (see step 3). |
 
-Requirement rules: new or reworded content is a draft and is agreed in a separate step. Every change adds a
-version. Nothing is deleted, only marked dropped. Rewording or dropping something once agreed flags what is
-linked to it. The data model is the application's real tables; only migrations change them.
+## 2. Install
 
-BPMN saved with `process_save` is checked and refused with the reason if wrong. Otherwise it is loaded at once,
-without a restart; nothing can start a run yet. Saved process versions cannot be edited or deleted.
-`/api/health` lists the loaded versions and any that could not be loaded. Only
-processes the application has code for are accepted (now `journal-approval`), with a note. Rules:
-`docs/process-runtime-design.md` section 5; example: `backend/src/test/resources/journal-approval.bpmn`.
+On the empty machine:
 
-`depends_on` means one requirement cannot work without another: functional to functional, or business to
-business. Self-dependencies and cycles are refused. Its review flag goes one way: changing the prerequisite
-flags what depends on it, not the reverse.
+```sh
+curl -fsSL https://raw.githubusercontent.com/kristiantoyanuar/vibe-code-system/main/install.sh | bash
+```
 
-Business, functional and non-functional requirements can have a priority (`must`, `should`, `could`, `wont`)
-and a release. Changing either makes no new version and leaves an agreed item agreed; the change record keeps
-the history. `requirement_get` warns when a prerequisite has a lower priority or a later release.
+It asks three things:
 
-Every change to requirements, links, modules and review flags is recorded with old value, new value, reason
-and time (not who: there is no sign-in). Database triggers write the record and refuse to edit or delete it.
+1. **Domain or public IP**: where `/mcp` is reached from outside. Press Enter for "not public".
+2. **Install password**: at least 12 characters, or Enter for a random one. The user name is `install`.
+3. **First application user**: a user with the `ADMIN` role, and its password (at least 10 characters, or random).
 
-## Admin app
+Then it clones the code to `~/vibe-code-system`, builds the image and starts the box. **The first build takes several
+minutes.** At the end it prints the URLs and what to do next. Random passwords are printed once and not stored in
+plain text, so copy them then.
 
-<http://127.0.0.1:8400/admin/> shows requirements, role permissions, users, the data model (a diagram and a table list of the application's real tables, each with its structure and its rows), processes and changes. A saved
-process is drawn as a diagram with every route listed, from what the application reads (`GET
-/api/definitions/bpmn/{name}/flow`), not from any layout in the file. It
-only reads. Requirements are a tree (module, business requirement, function, then rules, tests and questions)
-that can be rearranged by priority, release or status inside each module, filtered and sorted. The view is
-kept in the address. It is a separate React project (`admin-frontend/`) from the main app (`frontend/`).
+To run it with no terminal, set `SITE_ADDRESS` (`none` for not public), `INSTALL_PASSWORD`, `ADMIN_USER` and
+`ADMIN_PASSWORD` first. More in [`docs/installer.md`](docs/installer.md).
 
-## Database changes and backup
+Running the installer again updates the code and restarts the box, and keeps your data and settings.
 
-Platform tables are changed with Flyway: add a numbered file in
-`backend/src/main/resources/platform-migrations/`, and never edit one that has been applied.
+**Check it works** (on the machine):
+
+```sh
+curl http://127.0.0.1:8400/api/health      # "engine":"UP"
+docker compose -f ~/vibe-code-system/compose.yaml ps
+```
+
+## 3. Connect your MCP client
+
+The MCP address is `https://<domain or IP>/mcp`. Every request needs the install password, sent as HTTP Basic
+authentication for the user `install`:
+
+```sh
+claude mcp add --transport http box https://<domain or IP>/mcp \
+  --header "Authorization: Basic $(printf 'install:<install password>' | base64 | tr -d '\n')"
+```
+
+- **Not public**: open a tunnel from your own computer, `ssh -L 8400:127.0.0.1:8400 <user>@<machine>`, and use
+  `http://127.0.0.1:8400/mcp` with the same header.
+- **A bare IP address** gets a short-lived Let's Encrypt certificate if ports 80 and 443 are open to the internet.
+  If that fails, the box uses its own certificate authority and the client must trust it:
+  ```sh
+  docker compose -f ~/vibe-code-system/compose.yaml exec caddy cat /data/caddy/pki/authorities/local/root.crt > box-root.crt
+  NODE_EXTRA_CA_CERTS=box-root.crt claude
+  ```
+- The claude.ai web "custom connector" takes OAuth only, so it cannot use this endpoint. Use Claude Code or another
+  client that accepts a header.
+
+Details and limits: [`docs/public-mcp.md`](docs/public-mcp.md).
+
+## 4. Open the apps
+
+These are never public. Reach them through the tunnel (`ssh -L 8400:127.0.0.1:8400 <user>@<machine>`):
+
+- **Main app**: <http://127.0.0.1:8400>. Sign in as your `ADMIN` user. The side menu is empty until menu entries
+  exist (step 5).
+- **Admin app**: <http://127.0.0.1:8400/admin/>. The browser asks for a user and password once: `install` and the
+  install password.
+- **Git copy of what is built**: `git clone http://install:<install password>@127.0.0.1:8400/git/app.git`. It is
+  read only.
+
+## 5. First steps with the AI
+
+You talk to your client in plain language; it calls the tools. A new box is empty, so start with the plan rather than
+with code. Each example below says what the AI will use, so you can see that it is doing the right thing.
+
+**1. Check the connection.**
+
+> Call `server_health` and list the modules.
+
+It should answer that the engine, database and frontend are up, and that there are no modules yet.
+
+**2. Describe what you want, as requirements.**
+
+> I run a small distribution business. Write the requirements for a sales order module: customers, sales orders with
+> lines, and an approval before an order is confirmed. Keep everything as drafts and show me before you save.
+
+It uses `module_save` and `requirement_save`. New or reworded requirements are always **drafts**. Read them, correct
+them, and then tell it which ones are agreed. It must not mark them agreed by itself.
+
+**3. Roles and users.**
+
+> Add roles for SALES_CLERK and SALES_MANAGER, and a user `ana` who is a clerk.
+
+Roles are requirements of type role. Once they are agreed, it uses `user_save`. The answer carries a **temporary
+password, shown once**; Ana must replace it at her first sign-in to the main app.
+
+**4. Build it, one step at a time.**
+
+> Create the tables for the agreed customer and order requirements. Show me the SQL and what it would change before
+> you apply it.
+
+It uses `migration_check` and then `migration_apply`. Every publishing step must name the requirement codes it
+implements. Application tables are changed only this way. Then:
+
+> Write the service for sales orders, check that it compiles, and show me the code before you deploy it.
+
+It uses `service_create`, `service_file_save`, `service_check` and `service_deploy`. **Service code has all
+rights in the box, so read it before you say yes.** Finally:
+
+> Add a menu entry for sales orders for the roles that may use them.
+
+It uses `menu_save`. Ana now sees it in the main app. Her roles decide what she can see.
+
+**5. Ask what was done and why.**
+
+> What changed today, and which requirements are built, in progress or not started?
+
+It uses `change_list` and `implementation_list`. Every change keeps its reason. When something looks finished, the
+AI proposes marking it complete and asks you first.
+
+Work in small steps and look at each one before the next. Nothing is deleted, only marked dropped, and the history is
+kept.
+
+## 6. Keeping it running
+
+All commands run in `~/vibe-code-system` on the machine.
+
+```sh
+docker compose logs -f box          # what the box says; add "caddy" for the HTTPS front
+docker compose stop                 # stop, keeping data
+docker compose up -d --wait         # start again
+docker compose down -v              # DELETE the database and the Git copy
+```
+
+If the main app or the MCP server exits, the whole box stops. Docker restarts it three times and then leaves it
+stopped; `docker compose logs box` shows why.
+
+**Update**: back up first, then run the installer again.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/kristiantoyanuar/vibe-code-system/main/install.sh | bash
+```
+
+**Back up and restore.** Your requirements, tables' data and services live in the database volume.
 
 ```sh
 mkdir -p backups
@@ -90,28 +167,89 @@ docker compose exec -T box pg_dump -U platform -d platform --clean --if-exists >
 docker compose exec -T box psql -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -U platform -d platform < backups/platform.sql
 ```
 
-The second command backs up, the third overwrites the database with the backup. A backup taken before a
-later migration does not load over the newer tables: first run
-`drop schema public cascade; create schema public;`, load it, then restart the box.
+The second command backs up; the third **overwrites the database** with the backup. A backup taken before a later
+update does not load over the newer tables: first run `drop schema public cascade; create schema public;`, load it,
+then restart the box. Keep `.env` and your passwords safe too: `.env` holds only the install password's hash, so the
+password itself cannot be recovered from it.
 
-## Stop or reset
+## 7. Security
+
+| What | Who can reach it | Guarded by |
+| --- | --- | --- |
+| `/mcp` | The internet, if you gave a domain or IP | HTTPS (Caddy) and the install password |
+| Admin app, platform API (including user management and deploys), Git copy | This machine only (SSH tunnel) | The install password |
+| Main app's services (`/api/s/...`) | This machine only (SSH tunnel) | The application's own sign-in, with roles |
+| Database | Inside the container only | Not published |
+
+- **The install password gives full control of the box.** The MCP tools can change the database and deploy code.
+  Use a long one, and share it with nobody who should not have that.
+- The install password is one shared password, not a user. The platform and MCP do not record who made a change.
+- Never give a client an `http://` address for a public box: the password would travel in the clear before the
+  redirect to HTTPS.
+- Details: [`docs/install-password.md`](docs/install-password.md), [`docs/users-and-sign-in.md`](docs/users-and-sign-in.md).
+
+## 8. Troubleshooting
+
+| Symptom | Likely cause | What to do |
+| --- | --- | --- |
+| Installer says a port is in use | Something already listens on 80 or 443 | Stop it, or install with no public address and use the tunnel |
+| Installer says Docker does not answer | Docker is stopped, or your user may not use it | Start Docker; add the user to the `docker` group or run with `sudo` |
+| Build fails or the box keeps restarting | Less than 2 GB of memory | Give the machine more memory; `docker compose logs box` |
+| `401` from `/mcp` | Missing or wrong install password | Check the header is `Basic` and the user is `install` |
+| TLS error from the client | A bare IP got no public certificate | `docker compose logs caddy`; check ports 80 and 443 are open, or trust the box's authority (step 3) |
+| `404` from the public address | Only `/mcp` is public | Use the tunnel for everything else |
+| `403` | The request had an `Origin` header, or a host name that is not local | MCP clients send neither; a browser page cannot call `/mcp` |
+
+## 9. Reference
+
+### MCP tools
+
+| Area | Tools | What they do |
+| --- | --- | --- |
+| Health | `server_health` | Main app, database and frontend status, loaded processes and services |
+| Modules | `module_list`, `module_save` | Group requirements, two levels at most |
+| Requirements | `requirement_list`, `requirement_get`, `requirement_save`, `requirement_link_list` | Search, read and change requirements and their links, with a reason |
+| Releases | `release_list`, `release_save` | Releases and their order |
+| History | `change_list` | What changed, when and why |
+| Users | `role_list`, `user_list`, `user_save`, `user_password_reset` | The application's users and roles |
+| Menu | `menu_list`, `menu_save`, `menu_remove` | The main app's side menu ([`docs/menus.md`](docs/menus.md)) |
+| Processes | `process_list`, `process_get`, `process_save`, `process_versions` | BPMN documents ([`docs/process-runtime-design.md`](docs/process-runtime-design.md)) |
+| Database | `db_schema`, `migration_list`, `migration_check`, `migration_apply` | The application's real tables and the SQL migrations that change them ([`docs/db-migration-design.md`](docs/db-migration-design.md)) |
+| Services | `service_list`, `service_get`, `service_create`, `service_file_save`, `service_check`, `service_deploy`, `service_remove` | The application's Java code, swapped without a restart ([`docs/services.md`](docs/services.md)) |
+| Progress | `implementation_list`, `implementation_link`, `implementation_complete` | Which requirements are built by what ([`docs/implementations.md`](docs/implementations.md)) |
+
+### How requirements behave
+
+- New or reworded content is a draft and is agreed in a separate step. Every change adds a version. Nothing is
+  deleted, only marked dropped. Rewording or dropping something once agreed flags what is linked to it.
+- `depends_on` means one requirement cannot work without another. Self-dependencies and cycles are refused.
+- Business, functional and non-functional requirements can have a priority (`must`, `should`, `could`, `wont`) and a
+  release. Changing either makes no new version.
+- Every change to requirements, links, modules and review flags is recorded with old value, new value, reason and
+  time. Database triggers write the record and refuse to edit or delete it.
+- Publishing (`migration_apply`, `process_save`, `service_deploy`) must name requirement codes.
+
+### Limits
+
+- The main web app has no business screens yet: a menu entry opens a placeholder.
+- BPMN saved with `process_save` is checked and loaded at once, but nothing can start a run yet.
+- The box holds one application.
+
+More: the architecture draft [`docs/super_engineer_mcp_product_architecture_draft.md`](docs/super_engineer_mcp_product_architecture_draft.md)
+and the plan [`PLAN.md`](PLAN.md).
+
+## For contributors
+
+The code is in `backend/` (platform app), `mcp-server/` (MCP server, a separate Java project), `frontend/` (main
+app) and `admin-frontend/` (admin app); both frontends use IBM Carbon. `box/` holds the Dockerfile, nginx and start
+script, and `caddy/` the public HTTPS front.
 
 ```sh
-docker compose stop        # keep data
-docker compose down -v     # delete the database
+docker compose up -d --build --wait    # on your own machine, no password, http://127.0.0.1:8400
+box/check.sh                           # the backend checks (plain programs, no test library)
 ```
 
-## Limits
-
-- Sign-in protects only the application's services (`/api/s/...`). On a box installed with `install.sh`, the admin
-  app, the platform API (including user management), the MCP server and the Git copy also need the install
-  password (`docs/install-password.md`). Without it (started with plain `docker compose`) they rely on being
-  reachable from this Mac only. The MCP server rejects requests from web pages.
-- TLS only in front of `/mcp`, with the installer's Caddy (`docs/public-mcp.md`). No backups.
-- If the main app or the MCP server exits, the whole box stops.
-- The main web app has no business screens yet.
-- BPMN saved with `process_save` is loaded while the box runs. A BPMN file put in `backend/src/main/resources`
-  is still compiled into the application when the image is built, and needs a `drools:packageName` under
-  `dev.superengineer`.
-- If the box fails to start, Docker retries three times and then leaves it stopped.
-  See why with `docker compose logs box`.
+Platform tables change with Flyway: add a numbered file in `backend/src/main/resources/platform-migrations/` and
+never edit one that was applied. Carbon's packages report usage to IBM from an install script, so
+`frontend/.npmrc` turns install scripts off; keep it that way. Never use `docker build --no-cache` here. Read
+[`CLAUDE.md`](CLAUDE.md) before changing anything.
