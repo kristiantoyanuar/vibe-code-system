@@ -7,6 +7,9 @@
 # and the first ADMIN user. Everything can also be given as environment variables, to run without a terminal:
 #   SITE_ADDRESS INSTALL_PASSWORD ADMIN_USER ADMIN_PASSWORD   (SITE_ADDRESS=none: no public access)
 # Other settings: INSTALL_DIR (default ~/vibe-code-system), REPO, BRANCH, BOX_URL (where this script reaches the box).
+#
+# Without Docker, on Ubuntu or Debian, as root (docs/installer-native.md):
+#   curl -fsSL https://raw.githubusercontent.com/kristiantoyanuar/vibe-code-system/main/install.sh | sudo bash -s -- --native
 set -euo pipefail
 umask 077
 
@@ -14,6 +17,11 @@ REPO="${REPO:-https://github.com/kristiantoyanuar/vibe-code-system.git}"
 BRANCH="${BRANCH:-main}"
 DIR="${INSTALL_DIR:-$HOME/vibe-code-system}"
 BOX_URL="${BOX_URL:-http://127.0.0.1:8400}"
+MODE="${MODE:-docker}"
+for arg in "$@"; do
+  case "$arg" in --native) MODE=native ;; *) echo "Unknown option: $arg" >&2; exit 1 ;; esac
+done
+NATIVE_MARK=/etc/super-engineer/installed
 
 say() { printf '\n==> %s\n' "$*"; }
 die() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
@@ -56,16 +64,24 @@ say "Checking this machine"
 for tool in git curl openssl; do
   command -v "$tool" >/dev/null || die "$tool is not installed."
 done
-command -v docker >/dev/null || die "Docker is not installed. See https://docs.docker.com/engine/install/"
-docker compose version >/dev/null 2>&1 || die "The Docker Compose plugin is missing (docker compose version fails)."
-docker info >/dev/null 2>&1 || die "Docker does not answer. Is it running, and may this user use it (docker group, or run with sudo)?"
-memory=$(docker info --format '{{.MemTotal}}' 2>/dev/null || echo 0)
-[ "$memory" -ge 1900000000 ] || echo "Warning: Docker sees less than 2 GB of memory. The build and the box may not fit."
+if [ "$MODE" = native ]; then
+  [ "$(id -u)" = 0 ] || die "--native needs root. Run: curl ... | sudo bash -s -- --native"
+  command -v apt-get >/dev/null || die "--native needs apt (Ubuntu or Debian)."
+  [ -d /run/systemd/system ] || die "--native needs systemd."
+  memory=$(awk '/MemTotal/ {print $2 * 1024}' /proc/meminfo)
+  [ "$memory" -ge 1400000000 ] || echo "Warning: less than 1.5 GB of memory. The build may not fit; add swap or build elsewhere."
+else
+  command -v docker >/dev/null || die "Docker is not installed. See https://docs.docker.com/engine/install/ (or install without Docker: --native)"
+  docker compose version >/dev/null 2>&1 || die "The Docker Compose plugin is missing (docker compose version fails)."
+  docker info >/dev/null 2>&1 || die "Docker does not answer. Is it running, and may this user use it (docker group, or run with sudo)?"
+  memory=$(docker info --format '{{.MemTotal}}' 2>/dev/null || echo 0)
+  [ "$memory" -ge 1900000000 ] || echo "Warning: Docker sees less than 2 GB of memory. The build and the box may not fit."
+fi
 
 # ---------------------------------------------------------------- 2. the questions
 say "Settings"
-if [ -f "$DIR/.env" ]; then
-  echo "$DIR/.env exists: keeping its settings. (To start again, remove it, and the Docker volumes if the data is not wanted.)"
+if { [ "$MODE" = docker ] && [ -f "$DIR/.env" ]; } || { [ "$MODE" = native ] && [ -f "$NATIVE_MARK" ]; }; then
+  echo "An earlier install is here: keeping its settings. (To start again, see docs/installer.md.)"
   KEEP_ENV=yes
 else
   KEEP_ENV=no
@@ -111,8 +127,10 @@ cd "$DIR"
 
 # ---------------------------------------------------------------- 4. .env
 if [ "$KEEP_ENV" = no ]; then
-  say "Writing .env"
   hash=$(openssl passwd -apr1 "$INSTALL_PASSWORD")
+fi
+if [ "$MODE" = docker ] && [ "$KEEP_ENV" = no ]; then
+  say "Writing .env"
   {
     echo "# Written by install.sh. Holds a password hash, so it is private to its owner."
     echo "INSTALL_PASSWORD_HASH='$hash'"
@@ -126,8 +144,14 @@ if [ "$KEEP_ENV" = no ]; then
 fi
 
 # ---------------------------------------------------------------- 5. build and start
-say "Building and starting (the first build takes several minutes)"
-docker compose up -d --build --wait
+if [ "$MODE" = native ]; then
+  say "Installing without Docker (the first build takes several minutes)"
+  SRC="$DIR" SITE_ADDRESS="${SITE_ADDRESS:-}" TLS_MODE="$TLS_MODE" INSTALL_PASSWORD_HASH="${hash:-}" bash "$DIR/box/native-install.sh"
+  install -d -m 755 /etc/super-engineer && date -u +%FT%TZ > "$NATIVE_MARK"
+else
+  say "Building and starting (the first build takes several minutes)"
+  docker compose up -d --build --wait
+fi
 
 # ---------------------------------------------------------------- 6. the first user
 if [ "$KEEP_ENV" = no ]; then
@@ -135,7 +159,7 @@ if [ "$KEEP_ENV" = no ]; then
   auth=(-u "install:$INSTALL_PASSWORD")
   made=$(curl -fsS "${auth[@]}" -H 'Content-Type: application/json' "$BOX_URL/api/users" \
     -d "{\"username\":\"$ADMIN_USER\",\"displayName\":\"$ADMIN_USER\",\"roles\":[\"ADMIN\"]}") \
-    || die "Could not create the user. The box is running: look at 'docker compose logs box'."
+    || die "Could not create the user. The box is running: look at its log (docker compose logs box, or journalctl -u super-engineer-platform)."
   temporary=$(printf '%s' "$made" | sed -n 's/.*"temporaryPassword":"\([^"]*\)".*/\1/p')
   [ -n "$temporary" ] || die "The user already exists, so no password was set. Answer was: $made"
   token=$(curl -fsS -H 'Content-Type: application/json' "$BOX_URL/api/auth/login" \
@@ -150,6 +174,7 @@ fi
 say "Done"
 echo "On this machine:  $BOX_URL  (main app), $BOX_URL/admin/ (admin app; user 'install' and the install password)"
 echo "From your computer: ssh -L 8400:127.0.0.1:8400 <this machine>, then open http://127.0.0.1:8400"
+[ "$MODE" = native ] && echo "Logs: journalctl -u super-engineer-platform -u super-engineer-mcp -u nginx   (restart: systemctl restart super-engineer-platform)"
 if [ -n "${SITE_ADDRESS:-}" ]; then
   echo
   echo "MCP, public:  https://$SITE_ADDRESS/mcp"
@@ -159,7 +184,11 @@ if [ -n "${SITE_ADDRESS:-}" ]; then
     echo
     echo "An IP address gets a short-lived Let's Encrypt certificate if ports 80 and 443 are open to the internet."
     echo "If 'docker compose logs caddy' shows it failed, the box uses its own certificate authority, and a client must"
-    echo "trust it: docker compose exec caddy cat /data/caddy/pki/authorities/local/root.crt > box-root.crt"
+    if [ "$MODE" = native ]; then
+      echo "trust it: cat /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt > box-root.crt"
+    else
+      echo "trust it: docker compose exec caddy cat /data/caddy/pki/authorities/local/root.crt > box-root.crt"
+    fi
     echo "then start the client with NODE_EXTRA_CA_CERTS=box-root.crt. See docs/public-mcp.md."
   fi
 fi

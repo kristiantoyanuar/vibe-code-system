@@ -14,7 +14,7 @@
 	# Exactly /mcp. The box's nginx wants a local Host name, asks for the install password and refuses requests that
 	# carry an Origin header.
 	handle /mcp {
-		reverse_proxy box:80 {
+		reverse_proxy {$UPSTREAM:box:80} {
 			header_up Host 127.0.0.1
 		}
 	}
