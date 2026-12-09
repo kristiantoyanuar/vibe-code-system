@@ -2,6 +2,16 @@
 # Runs PostgreSQL, the Java app, the MCP server and nginx. If any one of them exits, the container stops.
 set -euo pipefail
 
+# The install password: INSTALL_PASSWORD_HASH is an nginx-readable hash ($apr1$...). Empty means no password, as on a
+# developer's own machine. nginx reads this file at start, so it is written first.
+if [ -n "${INSTALL_PASSWORD_HASH:-}" ]; then
+  printf 'install:%s\n' "$INSTALL_PASSWORD_HASH" > /etc/nginx/install.htpasswd
+  chmod 640 /etc/nginx/install.htpasswd && chgrp www-data /etc/nginx/install.htpasswd
+  printf 'auth_basic "Super Engineer";\nauth_basic_user_file /etc/nginx/install.htpasswd;\n' > /etc/nginx/install-auth.conf
+else
+  echo 'auth_basic off;' > /etc/nginx/install-auth.conf
+fi
+
 docker-entrypoint.sh postgres -c listen_addresses=127.0.0.1 &
 postgres_pid=$!
 

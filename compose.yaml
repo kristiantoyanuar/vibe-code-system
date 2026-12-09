@@ -10,6 +10,9 @@ services:
     volumes:
       - data:/var/lib/postgresql/data
       - code:/var/lib/code
+    environment:
+      # Empty means no password. install.sh sets it in .env (docs/install-password.md).
+      INSTALL_PASSWORD_HASH: ${INSTALL_PASSWORD_HASH:-}
     mem_limit: 1536m
     stop_grace_period: 30s
     restart: "on-failure:3"
