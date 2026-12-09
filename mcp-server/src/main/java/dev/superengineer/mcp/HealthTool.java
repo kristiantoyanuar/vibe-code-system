@@ -20,6 +20,9 @@ class HealthTool {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(5);
 
+    /** Where nginx answers. Port 80 in the Docker box; a native box moves nginx aside for Caddy and sets this. */
+    private static final String FRONTEND_URL = System.getenv().getOrDefault("FRONTEND_URL", "http://127.0.0.1:80/");
+
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(TIMEOUT).build();
 
     @McpTool(
@@ -31,7 +34,7 @@ class HealthTool {
     BoxHealth checkHealth() {
         Check application = get("http://127.0.0.1:8080/api/health", "\"engine\":\"UP\"");
         Check database = database();
-        Check frontend = get("http://127.0.0.1:80/", "<div id=\"root\">");
+        Check frontend = get(FRONTEND_URL, "<div id=\"root\">");
         return new BoxHealth(application.up() && database.up() && frontend.up(), application, database, frontend);
     }
 

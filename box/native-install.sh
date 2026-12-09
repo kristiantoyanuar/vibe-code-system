@@ -248,6 +248,7 @@ Wants=super-engineer-platform.service
 User=superengineer
 WorkingDirectory=$CODE
 Environment="JAVA_OPTS=-XX:+UseSerialGC -Xmx128m"
+Environment="FRONTEND_URL=http://127.0.0.1:8400/"
 EnvironmentFile=-/etc/super-engineer/mcp.env
 ExecStart=$JAVA_HOME/bin/java \$JAVA_OPTS -jar $APP/mcp-server.jar
 Restart=on-failure
@@ -280,6 +281,7 @@ E
   cat > /etc/init.d/super-engineer-mcp <<E
 #!/sbin/openrc-run
 description="Super Engineer MCP server (Java)"
+export FRONTEND_URL="http://127.0.0.1:8400/"
 command="$JAVA_HOME/bin/java"
 command_user="superengineer:superengineer"
 directory="$CODE"
