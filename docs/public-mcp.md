@@ -4,7 +4,7 @@
 
 ## What is public
 
-A Caddy container (`caddy/`, service `caddy` in `compose.yaml`, started only with `--profile public`) listens on ports
+Caddy (configured by `caddy/Caddyfile`, installed by `box/native-install.sh` as a system service) listens on ports
 80 and 443 and passes **exactly `/mcp`** to the box. Every other path answers 404: the admin app, the platform API,
 the main app and the Git copy. Those stay on `127.0.0.1:8400` of the VM, reached by `ssh -L 8400:127.0.0.1:8400 vm`.
 
@@ -28,15 +28,15 @@ Without `--profile public` (one's own machine) Caddy does not start and nothing 
   about 6 days, renewed by Caddy; needs the same open ports). If that fails, it falls back to a certificate from its
   own authority. A client must then trust that authority:
   ```
-  docker compose exec caddy cat /data/caddy/pki/authorities/local/root.crt > box-root.crt
+  cat /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt > box-root.crt
   NODE_EXTRA_CA_CERTS=box-root.crt claude mcp add --transport http box https://IP/mcp \
     --header "Authorization: Basic $(printf 'install:PASSWORD' | base64)"
   ```
   The fallback was tested here (with `127.0.0.1`). Issuing from Let's Encrypt for a real public IP was **not**: it
-  needs a machine on the internet, so check the first install on the VM (`docker compose logs caddy`).
-- A client sends no server name to an IP address, and inside Docker the connection's own address is not the public
+  needs a machine on the internet, so check the first install on the VM (`journalctl -u caddy`, on Alpine `/var/log/super-engineer/caddy.log`).
+- A client sends no server name to an IP address, and the connection's own address on the machine is not the public
   one. So the Caddyfile sets `default_sni`; without it every connection fails with a TLS internal error.
-- To change from IP to a domain later, change both values in `.env` and run `docker compose --profile public up -d`.
+- To change from IP to a domain later, change `SITE_ADDRESS` and `TLS_MODE` (systemd: `/etc/systemd/system/caddy.service.d/super-engineer.conf`, then `systemctl daemon-reload && systemctl restart caddy`; Alpine: `/etc/conf.d/super-engineer-caddy`, then `rc-service super-engineer-caddy restart`).
   The certificate is tied to the name, so the clients' URL changes.
 
 ## Limits

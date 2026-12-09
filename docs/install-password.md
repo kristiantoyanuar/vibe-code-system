@@ -14,7 +14,9 @@ that has the password set.
 
 ## How it is set
 
-`INSTALL_PASSWORD_HASH` in `.env`, passed by `compose.yaml` to the box. It is an nginx-readable hash, never the
+`install.sh` writes it to `/etc/nginx/install.htpasswd` (user `install`) and includes it through
+`/etc/nginx/install-auth.conf`. (For development, `INSTALL_PASSWORD_HASH` in `.env`, passed by `compose.yaml` to the
+box, does the same.) It is an nginx-readable hash, never the
 password itself:
 
 ```

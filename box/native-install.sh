@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Installs the box on the machine itself, with no Docker: PostgreSQL 17, the two Java apps and nginx as systemd
-# services, and Caddy in front of /mcp when there is a public address. Run by install.sh --native as root, on
-# Ubuntu or Debian (docs/installer-native.md). Safe to run again: it rebuilds and restarts.
+# Installs the box on the machine itself, with no Docker: PostgreSQL 17, the two Java apps and nginx as services, and
+# Caddy in front of /mcp when there is a public address. Run by install.sh as root, on
+#   - Ubuntu 22.04/24.04 or Debian 13 (apt, systemd), or
+#   - Alpine 3.21 or newer (apk, OpenRC).
+# See docs/installer.md. Safe to run again: it rebuilds and restarts.
 #
 # Input (environment): SRC (this repository), SITE_ADDRESS and TLS_MODE (empty: not public),
 # INSTALL_PASSWORD_HASH (empty: keep the current password settings, or none on a first install).
@@ -14,85 +16,152 @@ TLS_MODE="${TLS_MODE:-domain}"
 INSTALL_PASSWORD_HASH="${INSTALL_PASSWORD_HASH:-}"
 APP=/opt/platform
 CODE=/var/lib/code
+LOGS=/var/log/super-engineer
 export DEBIAN_FRONTEND=noninteractive
 
 say() { printf '\n--> %s\n' "$*"; }
 die() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
 
-[ "$(id -u)" = 0 ] || die "Run as root (sudo)."
-command -v apt-get >/dev/null || die "This needs apt: Ubuntu or Debian."
-[ -d /run/systemd/system ] || die "This needs systemd as the init system."
-arch=$(dpkg --print-architecture)
-case "$arch" in amd64) node_arch=x64 ;; arm64) node_arch=arm64 ;; *) die "Unsupported CPU: $arch" ;; esac
+[ "$(id -u)" = 0 ] || die "Run as root."
+if [ -f /etc/alpine-release ] && command -v apk >/dev/null && command -v rc-service >/dev/null; then
+  FAMILY=alpine
+elif command -v apt-get >/dev/null && [ -d /run/systemd/system ]; then
+  FAMILY=debian
+else
+  die "This needs Ubuntu or Debian with systemd, or Alpine with OpenRC."
+fi
+
+# ---------------------------------------------------------------- helpers that differ by system
+svc_enable() { # svc_enable name...
+  for s in "$@"; do
+    if [ "$FAMILY" = alpine ]; then rc-update add "$s" default >/dev/null 2>&1 || true
+    else systemctl enable "$s" >/dev/null 2>&1 || true; fi
+  done
+}
+svc_restart() {
+  for s in "$@"; do
+    if [ "$FAMILY" = alpine ]; then rc-service "$s" restart >/dev/null 2>&1 || rc-service "$s" start
+    else systemctl restart "$s"; fi
+  done
+}
+svc_stop() {
+  for s in "$@"; do
+    if [ "$FAMILY" = alpine ]; then rc-service "$s" stop >/dev/null 2>&1 || true
+    else systemctl stop "$s" 2>/dev/null || true; fi
+  done
+}
+as_pg() { su -s /bin/sh postgres -c "$(printf '%q ' "$@")"; }
 
 # ---------------------------------------------------------------- 1. packages
-# A new machine often runs its own automatic update in its first minutes and holds the apt lock. Wait for it, up to
-# 10 minutes, rather than fail; and tell every later apt call to wait too.
-printf 'DPkg::Lock::Timeout "600";\n' > /etc/apt/apt.conf.d/99super-engineer-wait
-waited=0
-while fuser /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock >/dev/null 2>&1 \
-      || pgrep -x 'apt|apt-get|dpkg|unattended-upgr' >/dev/null; do
-  [ "$waited" -eq 0 ] && echo "Another package update is running on this machine; waiting for it to finish..."
-  waited=$((waited + 5)); [ "$waited" -le 600 ] || die "The package manager is still busy after 10 minutes."
-  sleep 5
-done
-say "Installing packages (nginx, git, Java 21)"
-apt-get update -qq
-apt-get install -y -qq ca-certificates curl gnupg git nginx openssl xz-utils lsb-release postgresql-common >/dev/null
-apt-get install -y -qq openjdk-21-jdk-headless >/dev/null \
-  || die "openjdk-21-jdk-headless is not available on this system. Ubuntu 22.04, 24.04 or Debian 13 have it."
-# The JDK, not only the JRE: the box compiles service code while it runs.
-JAVA_HOME=$(dirname "$(dirname "$(readlink -f "$(ls /usr/lib/jvm/java-21-openjdk-*/bin/javac | head -1)")")")
-[ -x "$JAVA_HOME/bin/javac" ] || die "No Java 21 compiler found."
+say "Installing packages (nginx, git, Java 21, PostgreSQL 17)"
+if [ "$FAMILY" = debian ]; then
+  # A new machine often runs its own automatic update in its first minutes and holds the apt lock. Wait for it, up
+  # to 10 minutes, rather than fail; and tell every later apt call to wait too.
+  printf 'DPkg::Lock::Timeout "600";\n' > /etc/apt/apt.conf.d/99super-engineer-wait
+  waited=0
+  while fuser /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock >/dev/null 2>&1 \
+        || pgrep -x 'apt|apt-get|dpkg|unattended-upgr' >/dev/null; do
+    [ "$waited" -eq 0 ] && echo "Another package update is running on this machine; waiting for it to finish..."
+    waited=$((waited + 5)); [ "$waited" -le 600 ] || die "The package manager is still busy after 10 minutes."
+    sleep 5
+  done
+  arch=$(dpkg --print-architecture)
+  case "$arch" in amd64) node_arch=x64 ;; arm64) node_arch=arm64 ;; *) die "Unsupported CPU: $arch" ;; esac
+  apt-get update -qq
+  apt-get install -y -qq ca-certificates curl gnupg git nginx openssl xz-utils lsb-release postgresql-common >/dev/null
+  apt-get install -y -qq openjdk-21-jdk-headless >/dev/null \
+    || die "openjdk-21-jdk-headless is not available on this system. Ubuntu 22.04, 24.04 or Debian 13 have it."
+  # The JDK, not only the JRE: the box compiles service code while it runs.
+  JAVA_HOME=$(dirname "$(dirname "$(readlink -f "$(ls /usr/lib/jvm/java-21-openjdk-*/bin/javac | head -1)")")")
+  NGINX_CONF=/etc/nginx/conf.d/super-engineer.conf
+  if ! ls /usr/lib/postgresql/17/bin/postgres >/dev/null 2>&1; then
+    /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+    apt-get install -y -qq postgresql-17 >/dev/null
+  fi
+  PG_SERVICE=postgresql
+else
+  apk update -q
+  apk add -q bash curl git openssl nginx libcap-utils
+  apk add -q nginx-openrc >/dev/null 2>&1 || true
+  apk add -q postgresql17 postgresql17-client \
+    || die "PostgreSQL 17 is not available. It needs Alpine 3.21 or newer (cat /etc/alpine-release)."
+  apk add -q postgresql17-openrc >/dev/null 2>&1 || true
+  apk add -q openjdk21-jdk >/dev/null 2>&1 || apk add -q openjdk21 \
+    || die "OpenJDK 21 is not available on this Alpine release."
+  JAVA_HOME=/usr/lib/jvm/java-21-openjdk
+  NGINX_CONF=/etc/nginx/http.d/super-engineer.conf
+  PG_SERVICE=$(ls /etc/init.d | grep -E '^postgresql' | head -1 || true)
+  [ -n "$PG_SERVICE" ] || die "No PostgreSQL OpenRC service found in /etc/init.d."
+fi
+[ -x "$JAVA_HOME/bin/javac" ] || die "No Java 21 compiler found at $JAVA_HOME."
 
 # ---------------------------------------------------------------- 2. PostgreSQL 17
 say "PostgreSQL 17"
-if ! ls /usr/lib/postgresql/17/bin/postgres >/dev/null 2>&1; then
-  /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
-  apt-get install -y -qq postgresql-17 >/dev/null
-fi
-PGCONF=/etc/postgresql/17/main
-[ -d "$PGCONF" ] || die "PostgreSQL 17 has no cluster 'main' ($PGCONF)."
-# Small, for a small machine. Listens on this machine only.
-cat > "$PGCONF/conf.d/super-engineer.conf" <<'E'
-listen_addresses = '127.0.0.1'
+# Small settings, for a small machine; it listens on this machine only.
+PG_SETTINGS='listen_addresses = '"'"'127.0.0.1'"'"'
 shared_buffers = 64MB
 max_connections = 60
 work_mem = 4MB
-maintenance_work_mem = 32MB
-E
-# The apps log in over 127.0.0.1 without a password, as in the container. Anyone who can log in to this machine can
-# therefore use the database: this is for a machine that holds only the box.
-if ! grep -q '^# super-engineer' "$PGCONF/pg_hba.conf"; then
-  { printf '# super-engineer\nhost platform platform 127.0.0.1/32 trust\nhost platform app_runtime 127.0.0.1/32 trust\n'
-    cat "$PGCONF/pg_hba.conf"; } > /tmp/pg_hba.new
-  cat /tmp/pg_hba.new > "$PGCONF/pg_hba.conf"; rm /tmp/pg_hba.new
+maintenance_work_mem = 32MB'
+# The apps log in over 127.0.0.1 without a password, as in the old container set-up. Anyone who can log in to this
+# machine can therefore use the database: this is for a machine that holds only the box.
+PG_HBA='# super-engineer
+host platform platform 127.0.0.1/32 trust
+host platform app_runtime 127.0.0.1/32 trust'
+
+if [ "$FAMILY" = debian ]; then
+  PGDIR=/etc/postgresql/17/main
+  [ -d "$PGDIR" ] || die "PostgreSQL 17 has no cluster 'main' ($PGDIR)."
+  printf '%s\n' "$PG_SETTINGS" > "$PGDIR/conf.d/super-engineer.conf"
+  PG_HBA_FILE="$PGDIR/pg_hba.conf"
+else
+  data_dir=/var/lib/postgresql/17/data
+  if [ -f "/etc/conf.d/$PG_SERVICE" ]; then
+    data_dir=$(. "/etc/conf.d/$PG_SERVICE"; echo "${data_dir:-/var/lib/postgresql/17/data}")
+  fi
+  if [ ! -f "$data_dir/PG_VERSION" ]; then
+    rc-service "$PG_SERVICE" setup >/dev/null 2>&1 || die "Could not create the PostgreSQL cluster (rc-service $PG_SERVICE setup)."
+  fi
+  PGDIR=$data_dir
+  # The last setting wins, so ours go at the end.
+  grep -q '^# super-engineer' "$PGDIR/postgresql.conf" || printf '\n# super-engineer\n%s\n' "$PG_SETTINGS" >> "$PGDIR/postgresql.conf"
+  PG_HBA_FILE="$PGDIR/pg_hba.conf"
 fi
-systemctl enable postgresql >/dev/null 2>&1 || true
-systemctl restart postgresql
+if ! grep -q '^# super-engineer' "$PG_HBA_FILE"; then
+  { printf '%s\n' "$PG_HBA"; cat "$PG_HBA_FILE"; } > /tmp/pg_hba.new
+  cat /tmp/pg_hba.new > "$PG_HBA_FILE"; rm /tmp/pg_hba.new
+fi
+svc_enable "$PG_SERVICE"
+svc_restart "$PG_SERVICE"
 for _ in $(seq 30); do pg_isready -q -h 127.0.0.1 -p 5432 && break; sleep 1; done
 pg_isready -q -h 127.0.0.1 -p 5432 || die "PostgreSQL does not answer."
-as_pg() { runuser -u postgres -- "$@"; }
 as_pg psql -tAc "select 1 from pg_roles where rolname='platform'" | grep -q 1 || as_pg createuser --superuser platform
 as_pg psql -tAc "select 1 from pg_database where datname='platform'" | grep -q 1 || as_pg createdb -O platform platform
 
 # ---------------------------------------------------------------- 3. build
-say "Building (Maven, Node 24; removed again afterwards). This takes several minutes."
-apt-get install -y -qq maven >/dev/null
+say "Building (Maven and Node; removed again afterwards). This takes several minutes."
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-sums="https://nodejs.org/dist/latest-v24.x/SHASUMS256.txt"
-node_file=$(curl -fsSL "$sums" | grep "linux-$node_arch.tar.xz" | awk '{print $2}')
-[ -n "$node_file" ] || die "Could not find Node 24 for $node_arch."
-curl -fsSL "https://nodejs.org/dist/latest-v24.x/$node_file" -o "$work/node.tar.xz"
-expected=$(curl -fsSL "$sums" | grep " $node_file\$" | awk '{print $1}')
-echo "$expected  $work/node.tar.xz" | sha256sum -c --status || die "The Node download does not match its checksum."
-mkdir "$work/node" && tar -xJf "$work/node.tar.xz" -C "$work/node" --strip-components=1
-export PATH="$work/node/bin:$PATH" IBM_TELEMETRY_DISABLED=true NODE_OPTIONS=--max-old-space-size=768 JAVA_HOME
+if [ "$FAMILY" = debian ]; then
+  apt-get install -y -qq maven >/dev/null
+  sums="https://nodejs.org/dist/latest-v24.x/SHASUMS256.txt"
+  node_file=$(curl -fsSL "$sums" | grep "linux-$node_arch.tar.xz" | awk '{print $2}')
+  [ -n "$node_file" ] || die "Could not find Node 24 for $node_arch."
+  curl -fsSL "https://nodejs.org/dist/latest-v24.x/$node_file" -o "$work/node.tar.xz"
+  expected=$(curl -fsSL "$sums" | grep " $node_file\$" | awk '{print $1}')
+  echo "$expected  $work/node.tar.xz" | sha256sum -c --status || die "The Node download does not match its checksum."
+  mkdir "$work/node" && tar -xJf "$work/node.tar.xz" -C "$work/node" --strip-components=1
+  export PATH="$work/node/bin:$PATH"
+else
+  # Alpine's own Node (the current release it ships), because Node's official builds are not for musl.
+  apk add -q maven nodejs npm
+fi
+export IBM_TELEMETRY_DISABLED=true NODE_OPTIONS=--max-old-space-size=768 JAVA_HOME
+echo "Java: $("$JAVA_HOME/bin/java" -version 2>&1 | head -1)   Node: $(node -v)   Maven: $(mvn -v 2>/dev/null | head -1)"
 
 cd "$SRC"
-JAVA_HOME="$JAVA_HOME" mvn -B -q -f backend/pom.xml package -DskipTests
-JAVA_HOME="$JAVA_HOME" mvn -B -q -f mcp-server/pom.xml package -DskipTests
+mvn -B -q -f backend/pom.xml package -DskipTests
+mvn -B -q -f mcp-server/pom.xml package -DskipTests
 rm -rf "$work/app" && "$JAVA_HOME/bin/java" -Djarmode=tools -jar backend/target/platform.jar extract --destination "$work/app"
 for web in frontend admin-frontend; do
   (cd "$web" && npm ci --no-audit --no-fund >/dev/null && npm run build >/dev/null)
@@ -100,9 +169,14 @@ done
 
 # ---------------------------------------------------------------- 4. files
 say "Putting the files in place"
-id superengineer >/dev/null 2>&1 || useradd --system --home-dir "$CODE" --shell /usr/sbin/nologin superengineer
-install -d -o superengineer -g superengineer -m 755 "$CODE"
-systemctl stop super-engineer-mcp super-engineer-platform 2>/dev/null || true
+if [ "$FAMILY" = alpine ]; then
+  getent group superengineer >/dev/null || addgroup -S superengineer
+  id superengineer >/dev/null 2>&1 || adduser -S -D -H -h "$CODE" -s /sbin/nologin -G superengineer superengineer
+else
+  id superengineer >/dev/null 2>&1 || useradd --system --home-dir "$CODE" --shell /usr/sbin/nologin superengineer
+fi
+install -d -o superengineer -g superengineer -m 755 "$CODE" "$LOGS"
+svc_stop super-engineer-mcp super-engineer-platform
 rm -rf "$APP/app" /srv/frontend /srv/admin
 install -d -m 755 "$APP" /srv
 cp -r "$work/app" "$APP/app"
@@ -112,29 +186,37 @@ cp -r admin-frontend/dist /srv/admin
 chmod -R a+rX "$APP" /srv/frontend /srv/admin
 
 # Build tools are not needed to run the box; they take disk, and Maven's cache is large.
-apt-get purge -y -qq maven >/dev/null 2>&1 || true
-apt-get autoremove -y -qq >/dev/null 2>&1 || true
-rm -rf /root/.m2 "$SRC"/frontend/node_modules "$SRC"/admin-frontend/node_modules
+if [ "$FAMILY" = debian ]; then
+  apt-get purge -y -qq maven >/dev/null 2>&1 || true
+  apt-get autoremove -y -qq >/dev/null 2>&1 || true
+else
+  apk del -q maven nodejs npm >/dev/null 2>&1 || true
+fi
+rm -rf /root/.m2 /root/.npm "$SRC"/frontend/node_modules "$SRC"/admin-frontend/node_modules
 
 # ---------------------------------------------------------------- 5. nginx
 say "nginx"
-# The container's nginx listens on 80 inside it; here it listens on this machine only.
-sed 's/listen 80;/listen 127.0.0.1:8400;/' "$SRC/box/nginx.conf" > /etc/nginx/conf.d/super-engineer.conf
-rm -f /etc/nginx/sites-enabled/default
+# The container's nginx listened on 80 inside it; here it listens on this machine only.
+sed 's/listen 80;/listen 127.0.0.1:8400;/' "$SRC/box/nginx.conf" > "$NGINX_CONF"
+rm -f /etc/nginx/sites-enabled/default /etc/nginx/http.d/default.conf
+ngx_user=$(awk '/^user[ \t]/ {gsub(";", "", $2); print $2; exit}' /etc/nginx/nginx.conf)
+ngx_user=${ngx_user:-www-data}
 if [ -n "$INSTALL_PASSWORD_HASH" ]; then
   printf 'install:%s\n' "$INSTALL_PASSWORD_HASH" > /etc/nginx/install.htpasswd
-  chmod 640 /etc/nginx/install.htpasswd && chgrp www-data /etc/nginx/install.htpasswd
+  chmod 640 /etc/nginx/install.htpasswd && chgrp "$ngx_user" /etc/nginx/install.htpasswd
   printf 'auth_basic "Super Engineer";\nauth_basic_user_file /etc/nginx/install.htpasswd;\n' > /etc/nginx/install-auth.conf
 elif [ ! -f /etc/nginx/install-auth.conf ]; then
   echo 'auth_basic off;' > /etc/nginx/install-auth.conf
 fi
 nginx -t 2>&1 | tail -1
-systemctl enable nginx >/dev/null 2>&1
-systemctl restart nginx
+svc_enable nginx
+svc_restart nginx
 
 # ---------------------------------------------------------------- 6. the two Java apps
 say "Services"
-cat > /etc/systemd/system/super-engineer-platform.service <<E
+install -d -m 755 /etc/super-engineer
+if [ "$FAMILY" = debian ]; then
+  cat > /etc/systemd/system/super-engineer-platform.service <<E
 [Unit]
 Description=Super Engineer platform (Java)
 After=postgresql.service network.target
@@ -156,7 +238,7 @@ ProtectHome=true
 [Install]
 WantedBy=multi-user.target
 E
-cat > /etc/systemd/system/super-engineer-mcp.service <<E
+  cat > /etc/systemd/system/super-engineer-mcp.service <<E
 [Unit]
 Description=Super Engineer MCP server (Java)
 After=super-engineer-platform.service
@@ -177,32 +259,99 @@ ProtectHome=true
 [Install]
 WantedBy=multi-user.target
 E
-install -d -m 755 /etc/super-engineer
-systemctl daemon-reload
-systemctl enable super-engineer-platform super-engineer-mcp >/dev/null 2>&1
-systemctl restart super-engineer-platform super-engineer-mcp
+  systemctl daemon-reload
+else
+  # OpenRC. Settings that an administrator may change are in /etc/conf.d/<service>, kept if they already exist.
+  [ -f /etc/conf.d/super-engineer-platform ] || echo 'JAVA_OPTS="-XX:+UseSerialGC -Xmx512m"' > /etc/conf.d/super-engineer-platform
+  [ -f /etc/conf.d/super-engineer-mcp ] || echo 'JAVA_OPTS="-XX:+UseSerialGC -Xmx128m"' > /etc/conf.d/super-engineer-mcp
+  cat > /etc/init.d/super-engineer-platform <<E
+#!/sbin/openrc-run
+description="Super Engineer platform (Java)"
+command="$JAVA_HOME/bin/java"
+command_user="superengineer:superengineer"
+directory="$CODE"
+supervisor="supervise-daemon"
+respawn_delay=5
+output_log="$LOGS/platform.log"
+error_log="$LOGS/platform.log"
+depend() { need net $PG_SERVICE; }
+start_pre() { command_args="\${JAVA_OPTS} -jar $APP/app/platform.jar"; }
+E
+  cat > /etc/init.d/super-engineer-mcp <<E
+#!/sbin/openrc-run
+description="Super Engineer MCP server (Java)"
+command="$JAVA_HOME/bin/java"
+command_user="superengineer:superengineer"
+directory="$CODE"
+supervisor="supervise-daemon"
+respawn_delay=5
+output_log="$LOGS/mcp.log"
+error_log="$LOGS/mcp.log"
+depend() { need net; use super-engineer-platform; }
+start_pre() { command_args="\${JAVA_OPTS} -jar $APP/mcp-server.jar"; }
+E
+  chmod 755 /etc/init.d/super-engineer-platform /etc/init.d/super-engineer-mcp
+fi
+svc_enable super-engineer-platform super-engineer-mcp
+svc_restart super-engineer-platform super-engineer-mcp
 
 # ---------------------------------------------------------------- 7. Caddy, only for a public /mcp
-if [ -n "$SITE_ADDRESS" ] || [ -f /etc/systemd/system/caddy.service.d/super-engineer.conf ]; then
+caddy_configured=no
+if [ -f /etc/systemd/system/caddy.service.d/super-engineer.conf ] || [ -f /etc/init.d/super-engineer-caddy ]; then
+  caddy_configured=yes
+fi
+if [ -n "$SITE_ADDRESS" ] || [ "$caddy_configured" = yes ]; then
   say "Caddy (HTTPS for /mcp)"
-  if ! command -v caddy >/dev/null; then
-    curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/gpg.key | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
-    curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt > /etc/apt/sources.list.d/caddy-stable.list
-    apt-get update -qq && apt-get install -y -qq caddy >/dev/null
-  fi
-  cp "$SRC"/caddy/* /etc/caddy/
-  if [ -n "$SITE_ADDRESS" ]; then
-    install -d /etc/systemd/system/caddy.service.d
-    cat > /etc/systemd/system/caddy.service.d/super-engineer.conf <<E
+  if [ "$FAMILY" = debian ]; then
+    if ! command -v caddy >/dev/null; then
+      curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/gpg.key | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+      curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt > /etc/apt/sources.list.d/caddy-stable.list
+      apt-get update -qq && apt-get install -y -qq caddy >/dev/null
+    fi
+    install -d /etc/caddy && cp "$SRC"/caddy/* /etc/caddy/
+    if [ -n "$SITE_ADDRESS" ]; then
+      install -d /etc/systemd/system/caddy.service.d
+      cat > /etc/systemd/system/caddy.service.d/super-engineer.conf <<E
 [Service]
 Environment=SITE_ADDRESS=$SITE_ADDRESS
 Environment=TLS_MODE=$TLS_MODE
 Environment=UPSTREAM=127.0.0.1:8400
 E
+    fi
+    systemctl daemon-reload
+    svc_enable caddy
+    svc_restart caddy
+  else
+    command -v caddy >/dev/null || apk add -q caddy || die "The caddy package is not available on this Alpine release."
+    caddy_bin=$(command -v caddy)
+    # Ports 80 and 443 without running as root.
+    setcap cap_net_bind_service=+ep "$caddy_bin" || echo "Warning: could not allow Caddy to bind ports 80 and 443."
+    getent group caddy >/dev/null || addgroup -S caddy
+    id caddy >/dev/null 2>&1 || adduser -S -D -H -h /var/lib/caddy -s /sbin/nologin -G caddy caddy
+    install -d -o caddy -g caddy -m 755 /var/lib/caddy
+    install -d /etc/caddy && cp "$SRC"/caddy/* /etc/caddy/
+    rc-service caddy stop >/dev/null 2>&1 || true   # the package's own service, not used
+    if [ -n "$SITE_ADDRESS" ]; then
+      printf 'export SITE_ADDRESS=%s\nexport TLS_MODE=%s\nexport UPSTREAM=127.0.0.1:8400\n' \
+        "$SITE_ADDRESS" "$TLS_MODE" > /etc/conf.d/super-engineer-caddy
+    fi
+    cat > /etc/init.d/super-engineer-caddy <<E
+#!/sbin/openrc-run
+description="Caddy: HTTPS in front of /mcp"
+command="$caddy_bin"
+command_args="run --config /etc/caddy/Caddyfile"
+command_user="caddy:caddy"
+supervisor="supervise-daemon"
+respawn_delay=5
+output_log="$LOGS/caddy.log"
+error_log="$LOGS/caddy.log"
+export HOME=/var/lib/caddy
+depend() { need net super-engineer-platform; }
+E
+    chmod 755 /etc/init.d/super-engineer-caddy
+    svc_enable super-engineer-caddy
+    svc_restart super-engineer-caddy
   fi
-  systemctl daemon-reload
-  systemctl enable caddy >/dev/null 2>&1
-  systemctl restart caddy
 fi
 
 # ---------------------------------------------------------------- 8. wait until it answers
@@ -211,5 +360,6 @@ for _ in $(seq 90); do
   curl -fs http://127.0.0.1:8400/api/health 2>/dev/null | grep -q '"engine":"UP"' && { echo "The box is up."; exit 0; }
   sleep 3
 done
-journalctl -u super-engineer-platform -n 30 --no-pager || true
-die "The box did not come up within 4 minutes. See: journalctl -u super-engineer-platform"
+if [ "$FAMILY" = debian ]; then journalctl -u super-engineer-platform -n 30 --no-pager || true
+else tail -n 30 "$LOGS/platform.log" 2>/dev/null || true; fi
+die "The box did not come up within 4.5 minutes. Look at the platform log (journalctl -u super-engineer-platform, or $LOGS/platform.log)."

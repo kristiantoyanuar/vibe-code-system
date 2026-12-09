@@ -1,7 +1,7 @@
 # Super Engineer MCP
 
 Describe a business application in plain language to an AI, and it builds it for you inside a box you own.
-You install the box on your own machine, directly or in Docker. After that, your AI client (Claude Code, or any MCP client)
+You install the box directly on your own machine, with no Docker. After that, your AI client (Claude Code, or any MCP client)
 writes the requirements, the database tables, the processes, the Java services and the menu, and you review and
 agree each step.
 
@@ -17,35 +17,29 @@ What you get after the install:
 
 | | |
 | --- | --- |
-| A machine | A Linux VM with Ubuntu 22.04 or 24.04, or Debian 13 (the default install, no Docker, uses the least memory). At least 2 GB of memory for the first build and a few GB of disk. |
-| Software | `git`, `curl`, `openssl`, `sudo`. The installer adds everything else. For the Docker install instead (`--docker`): Docker with the Compose plugin, on any host. |
+| A machine | A Linux VM or server running **Ubuntu 22.04/24.04, Debian 13, or Alpine 3.21 or newer**, with at least 2 GB of memory for the first build (about 1 GB is enough once it runs) and a few GB of disk. |
+| Software | `git`, `curl`, `openssl` and `bash`, and `root` access. The installer adds everything else (Java, PostgreSQL, nginx, and Caddy for a public address). No Docker. |
 | To reach it from outside | A domain name pointing at the machine, or its public IP address, with ports 80 and 443 open. This is optional. Without it the box is reached through an SSH tunnel. |
 | An MCP client | [Claude Code](https://claude.com/claude-code) works. A client has to send a custom `Authorization` header (see step 3). |
 
 ## 2. Install
 
-On the empty machine:
+On the empty machine, as root:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/kristiantoyanuar/vibe-code-system/main/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/kristiantoyanuar/vibe-code-system/main/install.sh | bash
 ```
 
-This installs on the machine itself, with no Docker: PostgreSQL 17, Java 21, nginx and the two Java apps as systemd
-services, and Caddy for a public `/mcp`. It builds the code there and removes the build tools afterwards. It works
-on **Ubuntu 22.04, 24.04 and Debian 13 only**. It is newer and **not yet proven on a real machine**.
+- **Not root?** Put `sudo` in front of `bash`. **Already root, or no `sudo` installed** (Alpine, minimal images)?
+  Leave it out, as above.
+- **Bare Alpine:** run `apk add --no-cache bash curl git openssl` first.
+- Run it inside `tmux` on a remote machine, so a dropped connection does not stop the install
+  (`apt-get install -y tmux` or `apk add tmux`).
 
-- **Already logged in as root, or no `sudo` installed?** Leave `sudo` out: `curl -fsSL ... | bash`.
-- **Any other system (Alpine, Fedora, macOS, Debian 12...)**: use Docker. Install Docker with the Compose plugin,
-  then add `--docker` (and no `sudo` if you are root):
-  ```sh
-  curl -fsSL https://raw.githubusercontent.com/kristiantoyanuar/vibe-code-system/main/install.sh | bash -s -- --docker
-  ```
-  This is the tested path. On a bare **Alpine** first run:
-  ```sh
-  apk add --no-cache bash curl git openssl tmux docker docker-cli-compose docker-cli-buildx
-  rc-update add docker default && service docker start
-  ```
-- Run it inside `tmux` on a remote machine, so a dropped connection does not stop the install.
+It installs on the machine itself: PostgreSQL 17, Java 21, nginx and the two Java apps as services (systemd, or OpenRC
+on Alpine), and Caddy for a public `/mcp`. It builds the code there and removes the build tools afterwards. There is
+no Docker. This install is new and **not yet proven on a real machine**: if a step fails, copy its last lines when you
+ask for help.
 
 It asks three things:
 
@@ -66,7 +60,7 @@ Running the installer again updates the code and restarts the box, and keeps you
 
 ```sh
 curl http://127.0.0.1:8400/api/health      # "engine":"UP"
-systemctl status super-engineer-platform super-engineer-mcp nginx     # Docker install: docker compose ps
+systemctl status super-engineer-platform super-engineer-mcp nginx     # Alpine: rc-service super-engineer-platform status
 ```
 
 ## 3. Connect your MCP client
@@ -84,8 +78,7 @@ claude mcp add --transport http box https://<domain or IP>/mcp \
 - **A bare IP address** gets a short-lived Let's Encrypt certificate if ports 80 and 443 are open to the internet.
   If that fails, the box uses its own certificate authority and the client must trust it:
   ```sh
-  sudo cat /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt > box-root.crt
-  # Docker install: docker compose exec caddy cat /data/caddy/pki/authorities/local/root.crt
+  cat /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt > box-root.crt   # on the machine; copy it to your computer
   NODE_EXTRA_CA_CERTS=box-root.crt claude
   ```
 - The claude.ai web "custom connector" takes OAuth only, so it cannot use this endpoint. Use Claude Code or another
@@ -159,7 +152,7 @@ kept.
 
 ## 6. Keeping it running
 
-On the machine:
+On the machine (Ubuntu/Debian, systemd):
 
 ```sh
 journalctl -f -u super-engineer-platform -u super-engineer-mcp   # what the box says; add -u nginx, -u caddy
@@ -167,29 +160,29 @@ sudo systemctl stop super-engineer-platform super-engineer-mcp   # stop, keeping
 sudo systemctl start super-engineer-platform super-engineer-mcp  # start again
 ```
 
-systemd restarts a Java app that exits, every 5 seconds. Memory is capped with `-Xmx` (platform 512 MB, MCP 128 MB);
-to change it put `JAVA_OPTS="-XX:+UseSerialGC -Xmx768m"` in `/etc/super-engineer/platform.env` (or `mcp.env`) and
-restart. The data is in PostgreSQL 17 on the machine, the Git copy in `/var/lib/code`.
+On Alpine (OpenRC): `tail -f /var/log/super-engineer/*.log`, `rc-service super-engineer-platform stop`,
+`rc-service super-engineer-platform start`; the same for `super-engineer-mcp`.
 
-With the Docker install, run in `~/vibe-code-system`: `docker compose logs -f box`, `docker compose stop`,
-`docker compose up -d --wait`, and `docker compose down -v` (**deletes** the database and the Git copy).
+A Java app that exits is restarted after 5 seconds. Memory is capped with `-Xmx` (platform 512 MB, MCP 128 MB). To
+change it, set `JAVA_OPTS="-XX:+UseSerialGC -Xmx768m"` in `/etc/super-engineer/platform.env` (or `mcp.env`) on
+Ubuntu/Debian, or in `/etc/conf.d/super-engineer-platform` (or `-mcp`) on Alpine, and restart. The data is in
+PostgreSQL 17 on the machine, the Git copy in `/var/lib/code`. Alpine's logs are not rotated: trim
+`/var/log/super-engineer/` now and then.
 
 **Update**: back up first, then run the installer again.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/kristiantoyanuar/vibe-code-system/main/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/kristiantoyanuar/vibe-code-system/main/install.sh | bash
 ```
 
-**Back up and restore.** Your requirements, tables' data and services live in the database volume.
+**Back up and restore.** Your requirements, tables' data and services live in the PostgreSQL database.
 
 ```sh
 mkdir -p backups
 pg_dump -h 127.0.0.1 -U platform -d platform --clean --if-exists > backups/platform.sql
 psql -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -U platform -d platform < backups/platform.sql
 ```
-(Docker install: `docker compose exec -T box pg_dump -U platform ...` and `docker compose exec -T box psql ...`.)
-
-The second command backs up; the third **overwrites the database** with the backup. A backup taken before a later
+The first command backs up; the second **overwrites the database** with the backup. A backup taken before a later
 update does not load over the newer tables: first run `drop schema public cascade; create schema public;`, load it,
 then restart the box. Keep `.env` and your passwords safe too: `.env` holds only the install password's hash, so the
 password itself cannot be recovered from it.
@@ -215,10 +208,11 @@ password itself cannot be recovered from it.
 | Symptom | Likely cause | What to do |
 | --- | --- | --- |
 | Installer says a port is in use | Something already listens on 80 or 443 | Stop it, or install with no public address and use the tunnel |
-| Installer says it needs root, apt or systemd | Not run with `sudo`, or not Ubuntu/Debian | Use `sudo`, or add `--docker` on another system |
+| Installer says it needs root | Not run as root | Run as root, or put `sudo` in front of `bash` |
+| Installer says the system is not supported | Not Ubuntu, Debian 13 or Alpine 3.21+ | Use one of those (Debian 12 and older Alpine lack Java 21 or PostgreSQL 17) |
 | Build fails or the box keeps restarting | Less than 2 GB of memory during the build | Give the machine more memory or swap; `journalctl -u super-engineer-platform -n 50` |
 | `401` from `/mcp` | Missing or wrong install password | Check the header is `Basic` and the user is `install` |
-| TLS error from the client | A bare IP got no public certificate | `journalctl -u caddy` (Docker: `docker compose logs caddy`); check ports 80 and 443 are open, or trust the box's authority (step 3) |
+| TLS error from the client | A bare IP got no public certificate | `journalctl -u caddy` (Alpine: `/var/log/super-engineer/caddy.log`); check ports 80 and 443 are open, or trust the box's authority (step 3) |
 | `404` from the public address | Only `/mcp` is public | Use the tunnel for everything else |
 | `403` | The request had an `Origin` header, or a host name that is not local | MCP clients send neither; a browser page cannot call `/mcp` |
 
