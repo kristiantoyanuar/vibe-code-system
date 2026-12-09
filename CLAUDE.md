@@ -33,7 +33,8 @@ and the data model, so check recent changes before restarting the box.
 - Publishing (`migration_apply`, `process_save`, `service_deploy`) must name requirement codes; see
   `docs/implementations.md`.
 - Menu entries (`menu_*` tools, `docs/menus.md`) name requirements: agreed `can` links give who sees them and the
-  requirements' module groups them. Entries open a placeholder; metadata pages come later (user decision 2026-11-28).
+  requirements' module groups them, with an optional section as a heading inside
+  the group. Entries open a placeholder; metadata pages come later (user decision 2026-11-28).
 - Sign-in protects only `/api/s/...` (user decision 2026-11-27; admin app, platform API and MCP stay open).
   Roles are role requirement codes plus `ADMIN`. Services take the user from `dev.superengineer.api.Users`.
   See `docs/users-and-sign-in.md`.

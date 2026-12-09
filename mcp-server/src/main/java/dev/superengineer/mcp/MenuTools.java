@@ -18,8 +18,8 @@ class MenuTools {
     }
 
     @McpTool(name = "menu_list",
-            description = "Entries of the main app's side menu, in order: title, requirement codes, module path and "
-                    + "the roles that see each one.",
+            description = "Entries of the main app's side menu, in order: title, section, requirement codes, module "
+                    + "path and the roles that see each one.",
             annotations = @McpTool.McpAnnotations(
                     readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
     String list() {
@@ -28,8 +28,8 @@ class MenuTools {
 
     @McpTool(name = "menu_save",
             description = "Add a menu entry, or change one. It names requirements: users with a role that has an "
-                    + "agreed 'can' link to one of them see it, and the requirements' module groups it. It is used at "
-                    + "once. The entry opens a placeholder page; screens are not built yet. It does not count as "
+                    + "agreed 'can' link to one of them see it. The requirements' module is its group, and a section "
+                    + "is a heading inside the group. It is used at once. The entry opens a placeholder page; screens are not built yet. It does not count as "
                     + "implementing a requirement. Do this only after the user agrees.",
             annotations = @McpTool.McpAnnotations(
                     readOnlyHint = false, destructiveHint = false, idempotentHint = true, openWorldHint = false))
@@ -39,12 +39,16 @@ class MenuTools {
             @McpToolParam(description = "What the menu shows; needed for a new entry", required = false) String title,
             @McpToolParam(description = "All the entry's requirement codes, such as [\"FR-25\"], from one module; "
                     + "replaces the old list. Needed for a new entry", required = false) List<String> requirements,
+            @McpToolParam(description = "Heading inside the module's group, such as Reports, up to 40 characters; "
+                    + "left out keeps it, empty removes it. Sections follow their lowest position",
+                    required = false) String section,
             @McpToolParam(description = "Order within its group, lowest first; a new entry goes last if left out",
                     required = false) Integer position,
             @McpToolParam(description = "Why this change is made; kept in the history") String reason) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("code", code);
         body.put("title", title);
+        body.put("section", section);
         body.put("requirements", requirements);
         body.put("position", position);
         body.put("reason", reason);

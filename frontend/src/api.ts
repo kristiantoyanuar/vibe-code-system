@@ -2,10 +2,11 @@ export type Me = { username: string; displayName: string; roles: string[]; mustC
 
 export type Role = { code: string; title: string };
 
-/** One entry of the signed-in user's menu. The path is its module, from the top. */
+/** One entry of the signed-in user's menu. The path is its module, from the top; the section is inside it. */
 export type MenuEntry = {
   code: string;
   title: string;
+  section: string | null;
   requirements: string[];
   path: { code: string; name: string }[];
 };

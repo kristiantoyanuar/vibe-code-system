@@ -6,17 +6,17 @@ import { menuHash } from "./pages";
 type Props = { entries: MenuEntry[]; hash: string; onChoose: () => void };
 
 /**
- * The user's entries, in the order the server gives them. A top module is a group that opens and closes; a module
- * under it is a heading inside, because the menu has no second level of groups.
+ * The user's entries, in the order the server gives them. An entry's own module is a group that opens and closes;
+ * its section is a heading inside. The module above is not shown, because the menu has no second level of groups.
  */
 export function SideMenu({ entries, hash, onChoose }: Props) {
   const groups: { code: string; name: string; entries: MenuEntry[] }[] = [];
   const loose: MenuEntry[] = [];
   for (const entry of entries) {
-    const top = entry.path[0];
-    if (!top) loose.push(entry);
-    else if (groups.at(-1)?.code === top.code) groups.at(-1)!.entries.push(entry);
-    else groups.push({ ...top, entries: [entry] });
+    const module = entry.path.at(-1);
+    if (!module) loose.push(entry);
+    else if (groups.at(-1)?.code === module.code) groups.at(-1)!.entries.push(entry);
+    else groups.push({ ...module, entries: [entry] });
   }
 
   const item = (entry: MenuEntry) => (
@@ -36,11 +36,10 @@ export function SideMenu({ entries, hash, onChoose }: Props) {
       {groups.map((group) => (
         <SideNavMenu key={group.code} title={group.name} defaultExpanded>
           {group.entries.map((entry, n) => {
-            const under = entry.path[1];
             return (
               <Fragment key={entry.code}>
-                {under && under.code !== group.entries[n - 1]?.path[1]?.code && (
-                  <li className="menu-heading">{under.name}</li>
+                {entry.section && entry.section !== group.entries[n - 1]?.section && (
+                  <li className="menu-heading">{entry.section}</li>
                 )}
                 {item(entry)}
               </Fragment>

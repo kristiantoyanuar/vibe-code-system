@@ -102,6 +102,23 @@ final class MenuCheck {
         expect(save("journals", "All journals", null), 200, "updated");
         expect(save("journals", null, List.of("FR-02")), 400, "nobody would see");
         expect(get("/api/menus", null), 200, "\"requirements\":[\"FR-01\"]");
+        // Sections: after entries without one, placed by their first entry; left out keeps, empty clears.
+        expect(place("journals", "Zed", 5), 200, "updated");
+        expect(save("plain", "Plain", List.of("FR-01")), 200, "created");
+        expect(place("plain", null, 9), 200, "updated");
+        expect(save("late", "Late", List.of("FR-01")), 200, "created");
+        expect(place("late", "Alpha", 7), 200, "updated");
+        expect(save("early", "Early", List.of("FR-01")), 200, "created");
+        expect(place("early", "Alpha", 1), 200, "updated");
+        order("plain", "early", "late", "journals");
+        expect(place("early", "", 1), 200, "updated");
+        order("early", "plain", "journals", "late");
+        expect(save("journals", "All journals", null), 200, "updated");
+        expect(get("/api/menus", null), 200, "\"section\":\"Zed\"");
+        expect(place("journals", "x".repeat(41), 5), 400, "40 characters");
+        expect(get("/api/changes?kind=menus", null), 200, "\"field\":\"section\"");
+        expect(get("/api/menu", token), 200, "[]");
+
         expect(post("/api/menus/other/remove", Map.of("reason", "not needed"), null), 200, "removed");
         expect(post("/api/menus/other/remove", Map.of("reason", "again"), null), 404, "no menu entry");
         expect(get("/api/changes?kind=menus", null), 200, "\"old_value\":\"Journals\",\"new_value\":\"All journals\"");
@@ -114,6 +131,24 @@ final class MenuCheck {
         expect(get("/api/changes?module=FIN&kind=menus", null), 200, "All journals");
         check(!get("/api/changes?module=FIN&kind=menus", null).body().contains("\"code\":\"other\""),
                 "another module's entry is left out");
+    }
+
+    private static HttpResponse<String> place(String code, String section, int position) throws Exception {
+        Map<String, Object> body = new java.util.HashMap<>();
+        body.put("code", code);
+        body.put("section", section);
+        body.put("position", position);
+        body.put("reason", "place " + code);
+        return post("/api/menus", body, null);
+    }
+
+    /** These entries appear in this order. */
+    private static void order(String... codes) throws Exception {
+        String all = get("/api/menus", null).body();
+        for (int n = 1; n < codes.length; n++) {
+            check(all.indexOf("\"code\":\"" + codes[n - 1] + "\"") < all.indexOf("\"code\":\"" + codes[n] + "\""),
+                    codes[n - 1] + " before " + codes[n] + ": " + all);
+        }
     }
 
     private static RequirementService.ItemChange item(String ref, String type, String title, String module) {

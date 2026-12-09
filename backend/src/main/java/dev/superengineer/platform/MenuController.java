@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -35,7 +36,8 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api")
 class MenuController {
 
-    record MenuChange(String code, String title, List<String> requirements, Integer position, String reason) {}
+    record MenuChange(String code, String title, String section, List<String> requirements, Integer position,
+            String reason) {}
 
     record Removal(String reason) {}
 
@@ -55,7 +57,7 @@ class MenuController {
     @GetMapping("/menus")
     List<Map<String, Object>> list() {
         List<Map<String, Object>> entries = new ArrayList<>();
-        for (Map<String, Object> row : jdbc.queryForList("select code, title, position from adm_menu")) {
+        for (Map<String, Object> row : jdbc.queryForList("select code, title, section, position from adm_menu")) {
             String code = (String) row.get("code");
             Map<String, Object> entry = new LinkedHashMap<>(row);
             entry.put("requirements", jdbc.queryForList("""
@@ -65,8 +67,13 @@ class MenuController {
             entry.put("roles", roles(code));
             entries.add(entry);
         }
+        // A section takes the place of its first entry.
+        Map<List<Object>, Integer> starts = new HashMap<>();
+        for (Map<String, Object> entry : entries) {
+            starts.merge(sectionOf(entry), (Integer) entry.get("position"), Math::min);
+        }
         entries.sort((a, b) -> {
-            int order = Arrays.compare(sortKey(a), sortKey(b));
+            int order = Arrays.compare(sortKey(a, starts), sortKey(b, starts));
             return order != 0 ? order : ((String) a.get("code")).compareTo((String) b.get("code"));
         });
         return entries;
@@ -99,9 +106,13 @@ class MenuController {
         if (title != null && title.length() > 60) {
             throw bad("title is up to 60 characters");
         }
+        if (change.section() != null && change.section().trim().length() > 40) {
+            throw bad("section is up to 40 characters");
+        }
         changes.reason(change.reason());
         jdbc.execute("lock table adm_menu in exclusive mode");
-        Map<String, Object> current = jdbc.queryForList("select title, position from adm_menu where code = ?", code)
+        Map<String, Object> current = jdbc
+                .queryForList("select title, section, position from adm_menu where code = ?", code)
                 .stream().findFirst().orElse(null);
         if (current == null && (title == null || change.requirements() == null)) {
             throw bad("a new entry needs a title and requirements");
@@ -111,11 +122,15 @@ class MenuController {
                 : current != null ? (Integer) current.get("position")
                 : jdbc.queryForObject("select coalesce(max(position), 0) + 1 from adm_menu", Integer.class);
 
+        // Left out keeps the section, empty takes the entry out of it.
+        String section = change.section() == null ? current == null ? null : (String) current.get("section")
+                : change.section().isBlank() ? null : change.section().trim();
         if (current == null) {
-            jdbc.update("insert into adm_menu (code, title, position) values (?, ?, ?)", code, title, position);
+            jdbc.update("insert into adm_menu (code, title, section, position) values (?, ?, ?, ?)", code, title,
+                    section, position);
         } else {
-            jdbc.update("update adm_menu set title = ?, position = ? where code = ?",
-                    Objects.requireNonNullElse(title, (String) current.get("title")), position, code);
+            jdbc.update("update adm_menu set title = ?, section = ?, position = ? where code = ?",
+                    Objects.requireNonNullElse(title, (String) current.get("title")), section, position, code);
         }
         if (items != null) {
             List<Long> had = jdbc.queryForList("select item_id from adm_menu_requirement where menu = ?", Long.class,
@@ -202,13 +217,29 @@ class MenuController {
         return path;
     }
 
-    /** Entries without a module first, then by module, a module's own entries before those of modules under it. */
+    /** The module and section of an entry. */
+    private static List<Object> sectionOf(Map<String, Object> entry) {
+        return Arrays.asList(entry.get("path"), entry.get("section"));
+    }
+
+    /**
+     * Entries without a module first, then by module, a module's own entries before those of modules under it.
+     * Inside a module, entries without a section come first, then the sections, then position.
+     */
     @SuppressWarnings("unchecked")
-    private static String[] sortKey(Map<String, Object> entry) {
+    private static String[] sortKey(Map<String, Object> entry, Map<List<Object>, Integer> starts) {
         List<Map<String, String>> path = (List<Map<String, String>>) entry.get("path");
+        String section = (String) entry.get("section");
         return new String[] {
                 path.isEmpty() ? "" : path.get(0).get("code"),
                 path.size() < 2 ? "" : path.get(1).get("code"),
-                "%011d".formatted((Integer) entry.get("position") + 1_000_000_000L)};
+                section == null ? "" : ordered(starts.get(sectionOf(entry))),
+                section == null ? "" : section,
+                ordered((Integer) entry.get("position"))};
+    }
+
+    /** A number as text that sorts like the number, negative ones too. */
+    private static String ordered(int number) {
+        return "%011d".formatted(number + 3_000_000_000L);
     }
 }

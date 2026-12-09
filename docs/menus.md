@@ -2,18 +2,22 @@
 
 28 November 2026.
 
-A menu entry has a code (`journals`, used in the page address `#m/journals`), a title, a position and one or more
-requirement codes. Nothing else is stored.
+A menu entry has a code (`journals`, used in the page address `#m/journals`), a title, a position, one or more
+requirement codes and optionally a section. Nothing else is stored.
 
 | What | Follows from |
 | --- | --- |
 | Who sees an entry | Roles with an agreed `can` link to one of its requirements. `ADMIN` has no links, so it adds nothing |
-| Where it sits | The requirements' module: the top module is a group, a module under it a heading in the group. Entries without a module come first |
-| Order in a group | Position, then code |
+| Where it sits | The requirements' module is its group, such as General Ledger. The module above is not shown. Entries without a module come first |
+| Heading in the group | The entry's section, such as Reports (up to 40 characters). Entries without one come first |
+| Order in a group | Sections by the lowest position in them; entries by position, then code |
 
 - All requirements of an entry are in one module. If one is moved later, the module of the first code counts.
 - Saving requirements that no role can use is refused. If the links are dropped later, the entry stays but nobody
   sees it; `menu_list` shows empty `roles`.
+- A section is only text on the entry (`V14`, user decision 28 November 2026: the side menu has no third level, and
+  modules stop at two). Entries with the same text in a module share the heading. In `menu_save`, leaving `section`
+  out keeps it and an empty one removes it.
 - An entry does not count as implementing a requirement.
 - **Hiding an entry protects nothing.** Each service checks the roles itself.
 
@@ -28,7 +32,7 @@ requirement codes. Nothing else is stored.
 
 ## Change record
 
-Triggers record creation, title, position, each requirement added or removed, and removal. The admin app's
+Triggers record creation, title, section, position, each requirement added or removed, and removal. The admin app's
 **Changes** tab shows them (filter **Menus**, also found by item code and module), as does `change_list`.
 
 ## Where it lives
