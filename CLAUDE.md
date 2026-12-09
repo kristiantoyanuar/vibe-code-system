@@ -21,7 +21,8 @@ Ahead of step 2: `docs/requirements-organisation-design.md` (change record, `dep
 release and the admin tree with a Changes tab done 2026-11-27). The user has another agent working on GL content
 and the data model, so check recent changes before restarting the box.
 
-- Run: `docker compose up -d --build --wait`, then http://127.0.0.1:8400
+- Run: `docker compose up -d --build --wait`, then http://127.0.0.1:8400. New machine: `curl -fsSL
+  https://raw.githubusercontent.com/kristiantoyanuar/vibe-code-system/main/install.sh | bash` (`docs/installer.md`).
 - Layout: `box/` (Dockerfile, nginx, start script), `backend/` (main app), `mcp-server/` (separate Java project,
   `/mcp`), `frontend/` (main app UI, `/`, Carbon; side menu from `/api/menu`), `admin-frontend/` (read-only admin UI, `/admin/`, separate on purpose; also Carbon, always light with a dark header and side menu)
 - Application tables are in schema `app`, changed only through the MCP migration tools (user decision; see
@@ -35,13 +36,16 @@ and the data model, so check recent changes before restarting the box.
 - Menu entries (`menu_*` tools, `docs/menus.md`) name requirements: agreed `can` links give who sees them and the
   requirements' module groups them, with an optional section as a heading inside
   the group. Entries open a placeholder; metadata pages come later (user decision 2026-11-28).
-- Sign-in protects only `/api/s/...` (user decision 2026-11-27; admin app, platform API and MCP stay open).
+- Sign-in protects only `/api/s/...` (user decision 2026-11-27). On a box installed with `install.sh` the admin app,
+  platform API, `/mcp` and `/git/` also need the install password (nginx, user decision 2026-12-09; empty means
+  none, as on a developer's machine): `docs/install-password.md`. Only `/mcp` may be public (Caddy, HTTPS, domain or
+  IP): `docs/public-mcp.md`. Install on a new machine with `install.sh`: `docs/installer.md`.
   Roles are role requirement codes plus `ADMIN`. Services take the user from `dev.superengineer.api.Users`.
   See `docs/users-and-sign-in.md`.
 - Platform tables: Flyway files in `backend/src/main/resources/platform-migrations/`. Add new ones, never edit
   applied ones. The user's real requirements are in the database: back up before upgrading.
 - Requirements are grouped in modules (two levels; roles have none). Tables and processes are not grouped yet.
-- The MCP server is kept separate from the main app. No MCP token at this stage (user decision)
+- The MCP server is kept separate from the main app. No MCP token of its own; the install password at nginx guards it (user decision 2026-12-09)
 - Today jBPM compiles BPMN at build time. Such a BPMN file's `drools:packageName` must be under `dev.superengineer`,
   otherwise the application fails to start.
 

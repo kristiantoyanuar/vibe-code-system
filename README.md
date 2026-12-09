@@ -103,10 +103,11 @@ docker compose down -v     # delete the database
 
 ## Limits
 
-- Sign-in protects only the application's services (`/api/s/...`). The admin app, the platform API (including
-  user management) and the MCP server need none; they rely on being reachable from this Mac only. The MCP server
-  rejects requests from web pages.
-- No TLS or backups. Local use only.
+- Sign-in protects only the application's services (`/api/s/...`). On a box installed with `install.sh`, the admin
+  app, the platform API (including user management), the MCP server and the Git copy also need the install
+  password (`docs/install-password.md`). Without it (started with plain `docker compose`) they rely on being
+  reachable from this Mac only. The MCP server rejects requests from web pages.
+- TLS only in front of `/mcp`, with the installer's Caddy (`docs/public-mcp.md`). No backups.
 - If the main app or the MCP server exits, the whole box stops.
 - The main web app has no business screens yet.
 - BPMN saved with `process_save` is loaded while the box runs. A BPMN file put in `backend/src/main/resources`

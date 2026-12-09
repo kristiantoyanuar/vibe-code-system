@@ -5,9 +5,14 @@
 ## What is protected
 
 Only the application's services, `/api/s/...` (user decision). The admin app, the platform API (including user
-management) and `/mcp` need no sign-in. So anyone who can reach this Mac's port 8400 can create a user or reset
-a password. **Sign-in separates the application's users from each other; it does not protect the box from
-whoever uses this Mac.** Add sign-in to the platform API before the box is reachable from anywhere else.
+management) and `/mcp` need no sign-in of their own. Without more, anyone who can reach port 8400 can create a
+user or reset a password. **Sign-in separates the application's users from each other; it does not protect the box
+from whoever can reach it.**
+
+Since 9 December 2026 a box installed with `install.sh` has an **install password** (user `install`, checked by
+nginx) on the admin app, the platform API (including user management), `/mcp` and `/git/`; see
+`install-password.md`. It is one shared password, not a user: the platform API and MCP still have no sign-in of
+their own and do not know who calls. Without it (plain `docker compose up`) nothing changes.
 
 Service code can read and change the user tables, like any other platform table (see `services.md`, Security).
 
@@ -79,4 +84,5 @@ What a user sees in the side menu follows the same roles; see `menus.md`.
 ## Not built
 
 A record of who changed users and roles (they are not in the change record), a record of who changed
-requirements, sign-in for the platform API and MCP, and enforcing the `can` links.
+requirements, sign-in of their own for the platform API and MCP (today one shared install password at nginx;
+no OAuth, so a claude.ai web connector cannot use it), and enforcing the `can` links.
