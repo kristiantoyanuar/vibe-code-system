@@ -12,6 +12,11 @@ and 443 if the box is to be public:
 curl -fsSL https://raw.githubusercontent.com/kristiantoyanuar/vibe-code-system/main/install.sh | sudo bash
 ```
 
+**Already root, or no `sudo` (Alpine, minimal images)?** Run `... | bash` without `sudo`. **Not Ubuntu/Debian with
+systemd (Alpine, Fedora...)?** Use `... | bash -s -- --docker` after installing Docker with the Compose plugin (on
+Alpine: `apk add --no-cache bash curl git openssl docker docker-cli-compose docker-cli-buildx`, then
+`rc-update add docker default && service docker start`).
+
 **Default: no Docker** (since 9 December 2026). On Ubuntu 22.04, 24.04 or Debian 13, as root, `box/native-install.sh`
 installs PostgreSQL 17, Java 21 and nginx from apt, builds the code with Maven and Node 24 (removed again), runs the
 platform and the MCP server as systemd services under the user `superengineer`, and installs Caddy for a public

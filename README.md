@@ -30,11 +30,22 @@ On the empty machine:
 curl -fsSL https://raw.githubusercontent.com/kristiantoyanuar/vibe-code-system/main/install.sh | sudo bash
 ```
 
-This installs on the machine itself: PostgreSQL 17, Java 21, nginx and the two Java apps as systemd services, and
-Caddy for a public `/mcp`. It builds the code there and removes the build tools afterwards. To use Docker instead
-(any host that runs Docker Compose), add `--docker` and drop `sudo`:
-`curl -fsSL .../install.sh | bash -s -- --docker`. Without Docker is newer and **not yet proven on a real machine**;
-if it fails, `--docker` is the tested path.
+This installs on the machine itself, with no Docker: PostgreSQL 17, Java 21, nginx and the two Java apps as systemd
+services, and Caddy for a public `/mcp`. It builds the code there and removes the build tools afterwards. It works
+on **Ubuntu 22.04, 24.04 and Debian 13 only**. It is newer and **not yet proven on a real machine**.
+
+- **Already logged in as root, or no `sudo` installed?** Leave `sudo` out: `curl -fsSL ... | bash`.
+- **Any other system (Alpine, Fedora, macOS, Debian 12...)**: use Docker. Install Docker with the Compose plugin,
+  then add `--docker` (and no `sudo` if you are root):
+  ```sh
+  curl -fsSL https://raw.githubusercontent.com/kristiantoyanuar/vibe-code-system/main/install.sh | bash -s -- --docker
+  ```
+  This is the tested path. On a bare **Alpine** first run:
+  ```sh
+  apk add --no-cache bash curl git openssl tmux docker docker-cli-compose docker-cli-buildx
+  rc-update add docker default && service docker start
+  ```
+- Run it inside `tmux` on a remote machine, so a dropped connection does not stop the install.
 
 It asks three things:
 

@@ -71,9 +71,9 @@ for tool in git curl openssl; do
   command -v "$tool" >/dev/null || die "$tool is not installed."
 done
 if [ "$MODE" = native ]; then
-  [ "$(id -u)" = 0 ] || die "Needs root. Run: curl ... | sudo bash   (or add --docker to use Docker instead)"
-  command -v apt-get >/dev/null || die "Needs apt (Ubuntu or Debian). On another system use --docker."
-  [ -d /run/systemd/system ] || die "Needs systemd. Use --docker instead."
+  [ "$(id -u)" = 0 ] || die "Needs root. Run it as root without sudo (curl ... | bash), or with sudo (curl ... | sudo bash)."
+  command -v apt-get >/dev/null || die "The no-Docker install needs apt (Ubuntu or Debian). On this system use Docker instead: install Docker with Compose, then run: curl -fsSL https://raw.githubusercontent.com/kristiantoyanuar/vibe-code-system/main/install.sh | bash -s -- --docker"
+  [ -d /run/systemd/system ] || die "The no-Docker install needs systemd. Use Docker instead: curl -fsSL https://raw.githubusercontent.com/kristiantoyanuar/vibe-code-system/main/install.sh | bash -s -- --docker"
   memory=$(awk '/MemTotal/ {print $2 * 1024}' /proc/meminfo)
   [ "$memory" -ge 1400000000 ] || echo "Warning: less than 1.5 GB of memory. The build may not fit; add swap or build elsewhere."
 else
