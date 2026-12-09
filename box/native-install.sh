@@ -26,6 +26,16 @@ arch=$(dpkg --print-architecture)
 case "$arch" in amd64) node_arch=x64 ;; arm64) node_arch=arm64 ;; *) die "Unsupported CPU: $arch" ;; esac
 
 # ---------------------------------------------------------------- 1. packages
+# A new machine often runs its own automatic update in its first minutes and holds the apt lock. Wait for it, up to
+# 10 minutes, rather than fail; and tell every later apt call to wait too.
+printf 'DPkg::Lock::Timeout "600";\n' > /etc/apt/apt.conf.d/99super-engineer-wait
+waited=0
+while fuser /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock >/dev/null 2>&1 \
+      || pgrep -x 'apt|apt-get|dpkg|unattended-upgr' >/dev/null; do
+  [ "$waited" -eq 0 ] && echo "Another package update is running on this machine; waiting for it to finish..."
+  waited=$((waited + 5)); [ "$waited" -le 600 ] || die "The package manager is still busy after 10 minutes."
+  sleep 5
+done
 say "Installing packages (nginx, git, Java 21)"
 apt-get update -qq
 apt-get install -y -qq ca-certificates curl gnupg git nginx openssl xz-utils lsb-release postgresql-common >/dev/null
