@@ -153,7 +153,7 @@ reset_admin_check() {
   local list line name admins="" found=no
   list=$(curl -fsS "$API_URL/api/users") \
     || die "The box does not answer on $API_URL, so the password of $ADMIN_USER cannot be reset. It must be running. Check: systemctl status super-engineer-platform (Alpine: rc-service super-engineer-platform status), log: journalctl -u super-engineer-platform (Alpine: /var/log/super-engineer/platform.log). Start: systemctl start super-engineer-platform (Alpine: rc-service super-engineer-platform start)."
-  while IFS= read -r line; do
+  while IFS= read -r line || [ -n "$line" ]; do   # the last line may have no newline
     case "$line" in *'"roles":['*'"ADMIN"'*) ;; *) continue ;; esac
     name=$(printf '%s' "$line" | sed -n 's/.*"username":"\([^"]*\)".*/\1/p')
     admins="$admins $name"
