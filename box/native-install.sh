@@ -105,9 +105,47 @@ work_mem = 4MB
 maintenance_work_mem = 32MB'
 # The apps log in over 127.0.0.1 without a password, as in the old container set-up. Anyone who can log in to this
 # machine can therefore use the database: this is for a machine that holds only the box.
-PG_HBA='# super-engineer
-host platform platform 127.0.0.1/32 trust
-host platform app_runtime 127.0.0.1/32 trust'
+# This block is rewritten on every run (also on a box installed before it had these lines), between its two marker
+# lines. "all" for the platform user: an import creates, restores into and renames other databases of this server, and
+# a rename must be run from a database other than the one renamed. app_builder logs in without a password too
+# (Migrations): Alpine's own rules let it in, Debian's and Ubuntu's ask for a password.
+HBA_BEGIN='# >>> super-engineer (rewritten on every run of the installer, do not edit)'
+HBA_END='# <<< super-engineer'
+PG_HBA="$HBA_BEGIN
+host all platform 127.0.0.1/32 trust
+host platform app_runtime 127.0.0.1/32 trust
+host platform app_builder 127.0.0.1/32 trust
+$HBA_END"
+
+# Puts PG_HBA at the top of the file $1 and removes what an earlier run wrote: the marked block, and the three
+# unmarked lines the first version wrote. Nothing else is touched. The file keeps its owner and mode (it is
+# overwritten, not replaced). A begin marker with no end marker is an error, not a reason to delete the rest.
+write_hba() {
+  _f=$1
+  _rest=$(mktemp) || return 1
+  _new=$(mktemp) || { rm -f "$_rest"; return 1; }
+  if ! awk -v begin="$HBA_BEGIN" -v end="$HBA_END" '
+    { line[NR] = $0 }
+    END {
+      for (i = 1; i <= NR; i++) {
+        if (line[i] == begin) {
+          for (j = i + 1; j <= NR && line[j] != end; j++) ;
+          if (j > NR) { print "the begin marker has no end marker" > "/dev/stderr"; exit 3 }
+          i = j
+          continue
+        }
+        if (line[i] == "# super-engineer" && line[i+1] == "host platform platform 127.0.0.1/32 trust" \
+            && line[i+2] == "host platform app_runtime 127.0.0.1/32 trust") { i += 2; continue }
+        print line[i]
+      }
+    }' "$_f" > "$_rest"; then
+    rm -f "$_rest" "$_new"
+    return 1
+  fi
+  { printf '%s\n' "$PG_HBA"; cat "$_rest"; } > "$_new"
+  cat "$_new" > "$_f"
+  rm -f "$_rest" "$_new"
+}
 
 if [ "$FAMILY" = debian ]; then
   PGDIR=/etc/postgresql/17/main
@@ -127,10 +165,7 @@ else
   grep -q '^# super-engineer' "$PGDIR/postgresql.conf" || printf '\n# super-engineer\n%s\n' "$PG_SETTINGS" >> "$PGDIR/postgresql.conf"
   PG_HBA_FILE="$PGDIR/pg_hba.conf"
 fi
-if ! grep -q '^# super-engineer' "$PG_HBA_FILE"; then
-  { printf '%s\n' "$PG_HBA"; cat "$PG_HBA_FILE"; } > /tmp/pg_hba.new
-  cat /tmp/pg_hba.new > "$PG_HBA_FILE"; rm /tmp/pg_hba.new
-fi
+write_hba "$PG_HBA_FILE" || die "Could not write the super-engineer block in $PG_HBA_FILE (see above)."
 svc_enable "$PG_SERVICE"
 svc_restart "$PG_SERVICE"
 for _ in $(seq 30); do pg_isready -q -h 127.0.0.1 -p 5432 && break; sleep 1; done
