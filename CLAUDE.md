@@ -17,6 +17,8 @@ Before any jBPM work read `docs/process-runtime-handoff.md`. Never use `docker b
 Requirement plan: step 1 items and links (done), step 2 BRD document and baselines (role matrix is in the admin app), step 3 tracking
 which artifacts implement which item version (Claude proposes "complete" and asks the user before recording).
 Work one step at a time and let the user review each step.
+Box to box migration (`docs/box-migration.md`, 2026-12-10): step 2 (admin API on port 8082, admin sign-in) is built and
+awaits review; steps 3 to 5 (export, import, the move) are not built.
 Ahead of step 2: `docs/requirements-organisation-design.md` (change record, `depends_on`, priority and
 release and the admin tree with a Changes tab done 2026-11-27). The user has another agent working on GL content
 and the data model, so check recent changes before restarting the box.
@@ -37,12 +39,16 @@ and the data model, so check recent changes before restarting the box.
 - Menu entries (`menu_*` tools, `docs/menus.md`) name requirements: agreed `can` links give who sees them and the
   requirements' module groups them, with an optional section as a heading inside
   the group. Entries open a placeholder; metadata pages come later (user decision 2026-11-28).
-- Sign-in protects only `/api/s/...` (user decision 2026-11-27). On a box installed with `install.sh` the admin app,
-  platform API, `/mcp` and `/git/` also need the install password (nginx, user decision 2026-12-09; empty means
+- Sign-in protects `/api/s/...` (user decision 2026-11-27). The admin app has its own API (user decision 2026-12-10):
+  the same controllers on port 8082 (loopback), reached as `/admin-api/`, open only to a signed-in `ADMIN`
+  (`AdminSignIn`, admin sign-in page). Through nginx a browser reaches only `/api/s/`, `/api/auth/`, `/api/menu`,
+  `/api/roles`, `/api/health` and `/admin-api/`; other `/api/...` answers 404. The MCP server and `install.sh` use
+  `127.0.0.1:8080` directly. On a box installed with `install.sh` the admin app,
+  `/admin-api/`, `/mcp` and `/git/` also need the install password (nginx, user decision 2026-12-09; empty means
   none, as on a developer's machine): `docs/install-password.md`. Only `/mcp` may be public (Caddy, HTTPS, domain or
   IP): `docs/public-mcp.md`. Install on a new machine with `install.sh`: `docs/installer.md`.
   Roles are role requirement codes plus `ADMIN`. Services take the user from `dev.superengineer.api.Users`.
-  See `docs/users-and-sign-in.md`.
+  See `docs/users-and-sign-in.md`. A box needs an ADMIN user before its admin app can be used (`user_save`).
 - Platform tables: Flyway files in `backend/src/main/resources/platform-migrations/`. Add new ones, never edit
   applied ones. The user's real requirements are in the database: back up before upgrading.
 - Requirements are grouped in modules (two levels; roles have none). Tables and processes are not grouped yet.

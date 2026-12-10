@@ -1,6 +1,6 @@
 # Box to box migration, and admin sign-in
 
-**Status:** design, awaiting review. No code yet.
+**Status:** design reviewed; step 2 built, awaiting review (see the build steps). Steps 3 to 5 not built.
 **Date:** 10 December 2026
 
 ## Goal
@@ -199,7 +199,7 @@ own size on the same machine, which the screen says.
 | Step | What | Check |
 | --- | --- | --- |
 | 1 | This document | Reviewed |
-| 2 | Admin API apart from the main app's: port 8082 and its filter, nginx `/admin-api/` (old `/api/` catch-all removed), `install.sh` fix, sign-in page, header user and sign-out, `api.ts` base; docs updated | `AdminSignInCheck` in `box/check.sh`: on 8082 no session 401, no `ADMIN` 403, `ADMIN` 200; on 8080 as before |
+| 2 | Admin API apart from the main app's: port 8082 and its filter, nginx `/admin-api/` (old `/api/` catch-all removed), `install.sh` fix, sign-in page, header user and sign-out, `api.ts` base; docs updated | **Built 2026-12-10, awaiting review.** `AdminSignInCheck` in `box/check.sh`: on 8082 no session 401, no `ADMIN` 403, `ADMIN` 200; on 8080 as before. Not yet tried on a live box or in a browser. One change to the design: login now sets the cookie for the path `/admin-api` as well as `/api` (the cookie is only sent under its own path) |
 | 3 | Export: endpoint, manifest, Box tab with download | `BoxExportCheck`: the file opens, the manifest counts equal the database |
 | 4 | Import: upload, checks, restore beside, swap, reload, undo; Box tab | `BoxImportCheck`: round trip into a scratch database; a refused file changes nothing; a failed swap is undone |
 | 5 | Move the local box to the VM at 191.222.32.221 with it | By hand, on the live box |

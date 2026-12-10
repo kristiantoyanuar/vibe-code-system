@@ -4,15 +4,25 @@
 
 ## What is protected
 
-Only the application's services, `/api/s/...` (user decision). The admin app, the platform API (including user
-management) and `/mcp` need no sign-in of their own. Without more, anyone who can reach port 8400 can create a
-user or reset a password. **Sign-in separates the application's users from each other; it does not protect the box
-from whoever can reach it.**
+Three kinds of address (user decisions 2026-11-27 and 2026-12-10):
+
+| What | Protection |
+| --- | --- |
+| The application's services, `/api/s/...` | A signed-in user; the service checks the roles. |
+| The admin app's API, `/admin-api/...` | A signed-in user with the role **`ADMIN`** (see "The admin API" below). |
+| `/mcp`, `/git/` | Nothing of their own on a developer's machine; the install password on an installed box. |
+
+Through nginx a browser reaches only `/api/s/`, `/api/auth/`, `/api/menu`, `/api/roles`, `/api/health` and
+`/admin-api/`; every other `/api/...` answers `404`. The platform API (user management, migrations, deploys) is
+reached by the programs on the box on `127.0.0.1:8080`, which only they can reach: the MCP server, and `install.sh`
+for the first user. They send no sign-in. Without more, anyone who can run a program on the box, or reach `/mcp`,
+can create a user or reset a password. **Sign-in separates the application's users from each other and keeps the
+admin app to its ADMINs; it does not protect `/mcp` from whoever can reach it.**
 
 Since 9 December 2026 a box installed with `install.sh` has an **install password** (user `install`, checked by
-nginx) on the admin app, the platform API (including user management), `/mcp` and `/git/`; see
-`install-password.md`. It is one shared password, not a user: the platform API and MCP still have no sign-in of
-their own and do not know who calls. Without it (plain `docker compose up`) nothing changes.
+nginx) on the admin app, `/admin-api/`, `/mcp` and `/git/`; see `install-password.md`. It is one shared password,
+not a user: MCP still has no sign-in of its own and does not know who calls. Without it (plain `docker compose up`)
+nothing changes.
 
 Service code can read and change the user tables, like any other platform table (see `services.md`, Security).
 
@@ -29,7 +39,8 @@ Service code can read and change the user tables, like any other platform table 
 
 MCP tools `role_list`, `user_list`, `user_save` and `user_password_reset`. No tool takes a password: a new user
 and a reset get a temporary one, shown once, which must be changed before any service answers. The admin app's
-**Users** tab only reads.
+**Users** tab only reads. A box needs one active user with `ADMIN` before its admin app can be used: `install.sh`
+makes the first one; on a machine without it use `user_save`.
 
 ## Signing in
 
@@ -55,12 +66,40 @@ Without a user a service answers `401`; with a temporary password `403`.
 - Passwords are stored as PBKDF2 hashes, tokens as SHA-256 hashes.
 - The cookie is `HttpOnly` and `SameSite=Strict`. A change made with it is refused if the browser says it comes
   from another address. It is not `Secure`: the box has no TLS.
+- Login sets the cookie twice, with the same token: for the path `/api` (the main app) and for `/admin-api` (the
+  admin app). A cookie is only sent under its own path, and `/admin-api` is not under `/api`.
 
 ## In the main app
 
 `frontend/` (at `/`) has the sign-in page. It uses the cookie and never keeps the token. A user with a temporary
 password can only replace it or sign out. It asks `/api/auth/me` again when the page or the window changes, so an
 ended session or changed roles show. It shows role titles from `/api/roles`, which needs no sign-in today.
+
+## The admin API and its sign-in
+
+The admin app (`admin-frontend/`, at `/admin/`) reads its data from `/admin-api/...`. nginx sends that to the main
+app's **second port, 8082** (loopback only, set by `admin.port`), with `/admin-api/` turned into `/api/`: the same
+controllers as on 8080. A servlet filter (`AdminSignIn`) looks at the port a request arrived on and, on 8082 only,
+lets it through only for a signed-in user with `ADMIN`:
+
+| Answer | When |
+| --- | --- |
+| `401` | No session |
+| `403` | The cookie came from another site (`Sec-Fetch-Site`, for changes), or the password is temporary, or the user has no `ADMIN` |
+
+On 8082 these stay open to every signed-in or signed-out caller, so that the sign-in page works: `/api/auth/login`,
+`/api/auth/me`, `/api/auth/logout`, `/api/auth/password` and `/api/health`. (A browser reaches the first four
+through the main app's `/api/auth/`, not through `/admin-api/`.) Port 8080 is not checked by this filter. The role is
+read on every request, so taking `ADMIN` away shuts the admin app at once.
+
+The admin app has a sign-in page like the main app's: the cookie, never the token in the page; a user without
+`ADMIN` is told so and signed out; a user with a temporary password can only replace it; the header shows the name
+and a sign-out button; the page asks `/api/auth/me` again when the window gains focus, and when `/admin-api` answers
+`401` or `403`. **The cookie is shared with the main app** (same address): signing in to one signs in to the other,
+and signing out ends both.
+
+With a script: send the install password as Basic (if the box has one) and the session as the cookie, not as a bearer
+token, because nginx clears `Authorization` on `/admin-api/`. On the box, port 8082 itself takes the bearer token.
 
 ## In service code
 
@@ -75,7 +114,7 @@ It works in requests and in process actions that a request runs, not in backgrou
 ## Where it lives
 
 Tables `sec_user`, `sec_user_role`, `sec_session` (`V12`). `AuthController`, `UserController`, `Sessions`,
-`Passwords`, `ServiceSignIn`. Test: `AuthCheck` in `box/check.sh`.
+`Passwords`, `ServiceSignIn`, `AdminSignIn`. Tests: `AuthCheck` and `AdminSignInCheck` in `box/check.sh`.
 
 ## Menu
 
@@ -84,5 +123,6 @@ What a user sees in the side menu follows the same roles; see `menus.md`.
 ## Not built
 
 A record of who changed users and roles (they are not in the change record), a record of who changed
-requirements, sign-in of their own for the platform API and MCP (today one shared install password at nginx;
-no OAuth, so a claude.ai web connector cannot use it), and enforcing the `can` links.
+requirements, sign-in of their own for MCP (today one shared install password at nginx;
+no OAuth, so a claude.ai web connector cannot use it), and enforcing the `can` links. The platform API on port
+8080 has no sign-in: it relies on being reachable from the box only.

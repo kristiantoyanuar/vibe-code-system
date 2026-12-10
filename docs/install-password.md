@@ -5,7 +5,10 @@
 ## What it is
 
 One password, kept by nginx in the box, user name `install`. It guards everything that gives control of the box:
-`/admin/`, `/mcp`, the platform API (`/api/...`, including user management, migrations and deploys) and `/git/`.
+`/admin/`, `/admin-api/` (the admin app's API, which also needs a signed-in `ADMIN`: two gates, the box and then the
+user), `/mcp` and `/git/`. The rest of the platform API (user management, migrations, deploys) is no longer reached
+through nginx at all: `/api/...` other than the open paths below answers `404` (since 10 December 2026; before, it was
+behind this password). The programs on the box call it on `127.0.0.1:8080`.
 
 It stays open, because the main app and the container's health check need it: `/` (the main app's files),
 `/api/s/...` (services, with the application's own sign-in), `/api/auth/...`, `/api/menu`, `/api/roles` and
@@ -31,14 +34,17 @@ In `.env` write it in single quotes, because it contains `$`: `INSTALL_PASSWORD_
 ## Using it
 
 ```
-curl -u install:PASSWORD http://127.0.0.1:8400/api/health
+curl -u install:PASSWORD http://127.0.0.1:8400/admin/
 claude mcp add --transport http box http://127.0.0.1:8400/mcp --header "Authorization: Basic $(printf 'install:PASSWORD' | base64)"
 ```
 
 A browser asks once for `/admin/`.
 
-nginx removes the `Authorization` header before it passes a request on, so the app and the MCP server never see
-the password.
+nginx removes the `Authorization` header before it passes a request on to `/mcp` and `/admin-api/`, so the app and
+the MCP server never see the password. (On `/admin-api/` the admin app signs in with the cookie, so nothing is lost;
+see `users-and-sign-in.md`.) Not yet seen in a real browser: that it sends the password to `/admin-api/` by itself
+after it has asked for it once for `/admin/` (the old `/api/` calls of the admin app relied on the same thing). If a
+browser asks again, that is the first thing to look at.
 
 ## Limits
 

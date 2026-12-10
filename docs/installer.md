@@ -48,8 +48,12 @@ Alpine it runs as the user `caddy` if the permission to bind ports 80 and 443 (`
 At the end the installer checks that port 443 answers (401 without the password) and, if not, prints Caddy's log and a
 warning instead of "Done"; the box itself still works through the ssh tunnel.
 
-The first user is created through the platform API: it gets a temporary password, which the installer signs in with
-and replaces with the chosen one.
+The first user is created through the platform API on **`http://127.0.0.1:8080`**, not through nginx (user management
+is not reachable there since 10 December 2026; the installer runs on the box, so it needs no install password for
+this): it gets a temporary password, which the installer signs in with (`$BOX_URL/api/auth/login`, an open path) and
+replaces with the chosen one. This ADMIN is the user who signs in to the admin app (`/admin/`): the install password
+first, then this user. nginx has one more location, `/admin-api/` (to port 8082, inside the same Java process, so no
+new service or port is opened); a box installed before that date gets it when the installer is run again.
 
 ## Without a terminal
 
