@@ -208,10 +208,11 @@ class BoxImport {
                 } catch (RuntimeException | SQLException dropping) {
                     log.warn("import: the staged database was not dropped: {}", dropping.getMessage());
                 }
+                // The text can hold what pg_restore printed, which can hold a row: it goes to the ADMIN, not to the log.
+                log.warn("import: staging failed while {} ({})", step, asStatus(e).getStatusCode());
                 state = "failed";
                 step = "staging failed";
                 error = message(e);
-                log.warn("import: staging failed: {}", error);
                 throw asStatus(e);
             } finally {
                 if (directory != null) {

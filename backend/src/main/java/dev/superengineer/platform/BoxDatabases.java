@@ -45,11 +45,12 @@ class BoxDatabases {
         this.password = password;
         this.uri = URI.create(url.substring("jdbc:".length()));
         this.live = uri.getPath().substring(1);
-        // The names are put into SQL as identifiers; refuse anything unusual rather than quote it.
-        if (!SAFE.matcher(live).matches()) {
-            throw new IllegalStateException("the database name in spring.datasource.url is not one an import can work with: " + live);
-        }
+        // The names are put into SQL as identifiers; refuse anything unusual rather than quote it. Only an import
+        // refuses: the application itself starts as before.
+        this.usable = SAFE.matcher(live).matches();
     }
+
+    private final boolean usable;
 
     String live() {
         return live;
@@ -91,6 +92,10 @@ class BoxDatabases {
 
     /** The maintenance connection, for create, drop and rename. */
     Connection admin() throws SQLException {
+        if (!usable) {
+            throw new SQLException("the database name in spring.datasource.url ('" + live
+                    + "') is not one an import can work with: lower case letters, digits and _ only");
+        }
         Connection connection = connect("postgres");
         connection.setAutoCommit(true);
         return connection;
