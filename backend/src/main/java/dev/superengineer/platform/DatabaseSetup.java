@@ -29,9 +29,17 @@ class DatabaseSetup implements ApplicationListener<ApplicationEnvironmentPrepare
     @Override
     public void onApplicationEvent(ApplicationEnvironmentPreparedEvent event) {
         Environment environment = event.getEnvironment();
-        try (Connection connection = DriverManager.getConnection(environment.getRequiredProperty("spring.datasource.url"),
-                        environment.getRequiredProperty("spring.flyway.user"),
-                        environment.getProperty("spring.flyway.password", ""));
+        run(environment.getRequiredProperty("spring.datasource.url"),
+                environment.getRequiredProperty("spring.flyway.user"),
+                environment.getProperty("spring.flyway.password", ""));
+    }
+
+    /**
+     * The whole set-up on one database. At start it is the platform database; an import runs it on the copy it has
+     * restored, before that copy is swapped in, so that a failure changes nothing. Safe to run again.
+     */
+    static void run(String url, String user, String password) {
+        try (Connection connection = DriverManager.getConnection(url, user, password);
                 Statement statement = connection.createStatement()) {
             connection.setAutoCommit(false);
             for (String role : List.of("app_runtime", "app_builder")) {

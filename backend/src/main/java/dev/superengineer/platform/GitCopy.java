@@ -91,6 +91,43 @@ class GitCopy {
         }
     }
 
+    /**
+     * Empties the repository and writes it again from the database. For an import, after which the old commits
+     * describe another box. The directory itself stays, with its owner and mode (nginx serves it). Only something
+     * that is empty or is a bare Git repository is emptied.
+     */
+    synchronized void rebuild() {
+        try {
+            if (Files.exists(repository)) {
+                boolean empty;
+                try (var entries = Files.list(repository)) {
+                    empty = entries.findAny().isEmpty();
+                }
+                if (!empty && !(Files.exists(repository.resolve("HEAD")) && Files.isDirectory(repository.resolve("objects")))) {
+                    throw new IOException("not a Git repository, left alone: " + repository);
+                }
+                try (var entries = Files.list(repository)) {
+                    for (Path entry : entries.toList()) {
+                        deleteTree(entry);
+                    }
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            log.warn("the Git copy could not be emptied", e);
+            status = new Status(status.commits(), "could not be emptied: " + e.getMessage());
+            return;
+        }
+        update();
+    }
+
+    private static void deleteTree(Path root) throws IOException {
+        try (var files = Files.walk(root)) {
+            for (Path file : files.sorted(Comparator.reverseOrder()).toList()) {
+                Files.delete(file);
+            }
+        }
+    }
+
     /** Adds the commits that are missing, oldest first, and says how many. */
     synchronized int sync() throws IOException {
         if (!Files.exists(repository.resolve("HEAD"))) {

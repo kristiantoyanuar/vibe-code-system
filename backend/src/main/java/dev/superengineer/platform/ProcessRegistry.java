@@ -77,6 +77,21 @@ class ProcessRegistry implements SmartInitializingSingleton {
     /** After the database migrations and before the first request. */
     @Override
     public void afterSingletonsInstantiated() {
+        load();
+    }
+
+    /**
+     * Forgets everything and loads again from the database, as at start. For an import, which swaps the database
+     * under the running application (docs/box-migration.md): runs while no request is being served.
+     */
+    void reloadAll() {
+        loaded.clear();
+        broken.clear();
+        newest.clear();
+        load();
+    }
+
+    private void load() {
         jdbc.query("""
                 select d.name, d.version, d.content from adm_definition d
                 where d.type = 'bpmn' and (
