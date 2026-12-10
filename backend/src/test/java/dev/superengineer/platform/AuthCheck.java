@@ -154,12 +154,32 @@ final class AuthCheck {
         jdbc.update("update sec_session set expires_at = now() - interval '1 second'");
         expect(get("/api/s/who/me", token), 401, "");
 
+        // The cookie is Secure only when the request came over HTTPS (Caddy sets X-Forwarded-Proto, nginx passes it
+        // on); without it, as through the ssh tunnel, it is not. Both cookies (/api and /admin-api), login and logout.
+        for (String proto : new String[] {"https", "HTTPS", null, "http", ""}) {
+            boolean secure = proto != null && proto.equalsIgnoreCase("https");
+            HttpResponse<String> in = send(withProto(request("/api/auth/login", null), proto).POST(
+                    HttpRequest.BodyPublishers.ofString(json.writeValueAsString(
+                            Map.of("username", "ana", "password", PASSWORD)))));
+            expect(in, 200, "token");
+            secureOnBoth("login, X-Forwarded-Proto " + proto, in, secure);
+            HttpResponse<String> out = send(withProto(request("/api/auth/logout", token(in)), proto)
+                    .POST(HttpRequest.BodyPublishers.ofString("{}")));
+            expect(out, 200, "signed out");
+            secureOnBoth("logout, X-Forwarded-Proto " + proto, out, secure);
+        }
+
         // Too many wrong tries lock the user, even for the right password. A reset unlocks.
-        for (int i = 0; i < 5; i++) {
+        expect(login("wrong"), 401, "locked for 15 minutes");
+        for (int i = 1; i < 5; i++) {
             expect(login("wrong"), 401, "");
         }
         expect(login(PASSWORD), 401, "");
         expect(get("/api/users", null), 200, "\"locked\":true");
+        check(AuthController.LOCK_MINUTES == 15, "the lock is 15 minutes in the code");
+        Long left = jdbc.queryForObject("select round(extract(epoch from locked_until - now()) / 60) "
+                + "from sec_user where username = 'ana'", Long.class);
+        check(left != null && left == 15, "the lock in the database ends in 15 minutes, not " + left);
         HttpResponse<String> reset = post("/api/users/ana/reset-password", Map.of(), null);
         expect(reset, 200, "temporaryPassword");
         temporary = json.readTree(reset.body()).get("temporaryPassword").asText();
@@ -192,6 +212,19 @@ final class AuthCheck {
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(base + path))
                 .header("Content-Type", "application/json");
         return token == null ? request : request.header("Authorization", "Bearer " + token);
+    }
+
+    private static HttpRequest.Builder withProto(HttpRequest.Builder request, String proto) {
+        return proto == null ? request : request.header("X-Forwarded-Proto", proto);
+    }
+
+    /** Two Set-Cookie headers, for /api and /admin-api, all with or all without Secure. */
+    private static void secureOnBoth(String what, HttpResponse<String> answer, boolean secure) {
+        List<String> cookies = answer.headers().allValues("Set-Cookie");
+        check(cookies.size() == 2 && cookies.stream().anyMatch(c -> c.contains("Path=/api"))
+                && cookies.stream().anyMatch(c -> c.contains("Path=/admin-api")), what + ": a cookie for each path");
+        check(cookies.stream().allMatch(c -> c.matches(".*; Secure(;.*|$)") == secure),
+                what + ": Secure " + (secure ? "present" : "absent") + " in " + cookies);
     }
 
     private static HttpResponse<String> send(HttpRequest.Builder request) throws Exception {

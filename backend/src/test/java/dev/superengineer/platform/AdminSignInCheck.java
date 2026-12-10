@@ -93,6 +93,29 @@ final class AdminSignInCheck {
         check(cookies.stream().anyMatch(c -> c.contains("Path=/admin-api")), "cookie for /admin-api");
         check(cookies.stream().allMatch(c -> c.contains("HttpOnly") && c.contains("SameSite=Strict")),
                 "the cookies are protected");
+        // On the admin port too: Secure only when the request says it came over HTTPS (login and logout, both cookies).
+        for (String proto : new String[] {"https", null}) {
+            HttpRequest.Builder in = request(admin, "/api/auth/login", null);
+            HttpRequest.Builder out;
+            if (proto != null) {
+                in.header("X-Forwarded-Proto", proto);
+            }
+            HttpResponse<String> again = send(in.POST(HttpRequest.BodyPublishers.ofString(
+                    json.writeValueAsString(Map.of("username", "boss", "password", boss)))));
+            expect(again, 200, "token");
+            out = request(admin, "/api/auth/logout", token(again));
+            if (proto != null) {
+                out.header("X-Forwarded-Proto", proto);
+            }
+            HttpResponse<String> gone = send(out.POST(HttpRequest.BodyPublishers.ofString("{}")));
+            expect(gone, 200, "signed out");
+            for (HttpResponse<String> answer : List.of(again, gone)) {
+                List<String> both = answer.headers().allValues("Set-Cookie");
+                check(both.size() == 2, "admin port, X-Forwarded-Proto " + proto + ": a cookie for each path");
+                check(both.stream().allMatch(c -> c.contains("; Secure") == (proto != null)),
+                        "admin port, X-Forwarded-Proto " + proto + ": Secure only with https, in " + both);
+            }
+        }
         expect(get(admin, "/api/users", bossToken), 403, "temporary password");
         expect(get(admin, "/api/auth/me", bossToken), 200, "\"mustChangePassword\":true");
         expect(post(admin, "/api/auth/password", Map.of("currentPassword", boss, "newPassword", PASSWORD), bossToken),
