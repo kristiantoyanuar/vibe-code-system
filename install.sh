@@ -163,8 +163,9 @@ install -d -m 755 /etc/super-engineer && date -u +%FT%TZ > "$MARK"
 # ---------------------------------------------------------------- 5. the first user
 if [ "$KEEP" = no ]; then
   say "Creating the user $ADMIN_USER"
-  auth=(-u "install:$INSTALL_PASSWORD")
-  made=$(curl -fsS "${auth[@]}" -H 'Content-Type: application/json' "$BOX_URL/api/users" \
+  # User management is not reachable through nginx (only /admin-api/, which needs an ADMIN that does not exist yet).
+  # This script runs on the box, so it calls the main app directly: port 8080 is on the loopback address only.
+  made=$(curl -fsS -H 'Content-Type: application/json' "http://127.0.0.1:8080/api/users" \
     -d "{\"username\":\"$ADMIN_USER\",\"displayName\":\"$ADMIN_USER\",\"roles\":[\"ADMIN\"]}") \
     || die "Could not create the user. The box is running: look at its log (journalctl -u super-engineer-platform, or /var/log/super-engineer/platform.log)."
   temporary=$(printf '%s' "$made" | sed -n 's/.*"temporaryPassword":"\([^"]*\)".*/\1/p')
