@@ -17,9 +17,11 @@ class HealthController {
     private final ProcessRegistry saved;
     private final ServiceHost services;
     private final GitCopy git;
+    private final BoxMaintenance maintenance;
 
     HealthController(Application engine, ObjectProvider<Processes> processes, JdbcTemplate jdbc, ProcessRegistry saved,
-            ServiceHost services, GitCopy git) {
+            ServiceHost services, GitCopy git, BoxMaintenance maintenance) {
+        this.maintenance = maintenance;
         this.git = git;
         this.services = services;
         this.engine = engine;
@@ -39,7 +41,9 @@ class HealthController {
                 "processes", status,
                 "services", services.status(),
                 "git", git.status(),
-                "database", jdbc.queryForObject("select current_setting('server_version')", String.class),
+                // Not asked while an import swaps the database: the pool is suspended and the answer would wait.
+                "database", maintenance.isOn() ? "being replaced"
+                        : jdbc.queryForObject("select current_setting('server_version')", String.class),
                 "java", Runtime.version().feature());
     }
 }
