@@ -137,6 +137,18 @@ and signing out ends both.
 With a script: send the install password as Basic (if the box has one) and the session as the cookie, not as a bearer
 token, because nginx clears `Authorization` on `/admin-api/`. On the box, port 8082 itself takes the bearer token.
 
+### The Box tab (export)
+
+The admin app's **Box** tab shows what an export would hold (`GET /admin-api/export/summary`: counts of requirements,
+links, modules, users, active users with `ADMIN`, process and service versions, applied migrations and the rows of
+each table in schema `app`; the deployed services and saved processes; PostgreSQL major version; newest platform
+migration) and has **Download export** (`GET /admin-api/export`), with a warning above it: the file holds every
+user's password hash and all service code. The download is a zip with `database.dump` (`pg_dump -Fc`, the sessions'
+rows left out) and `manifest.json`; it is made as the platform database user. Both paths exist **only on port 8082**:
+on 8080, where nothing is signed in, they answer `404`. One export at a time (`409` for a second). The program is
+`pg_dump` from the PATH, or the property `export.pg-dump`; `export.timeout-minutes` (default 30) stops it. The dump
+is written to a private temporary directory that is removed afterwards. See `box-migration.md`.
+
 ## In service code
 
 ```java

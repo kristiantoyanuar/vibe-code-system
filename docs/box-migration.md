@@ -1,6 +1,6 @@
 # Box to box migration, and admin sign-in
 
-**Status:** design reviewed; step 2 built, awaiting review (see the build steps). Steps 3 to 5 not built.
+**Status:** design reviewed; steps 2 and 3 built, awaiting review (see the build steps). Steps 4 and 5 not built.
 **Date:** 10 December 2026
 
 ## Goal
@@ -140,6 +140,30 @@ in. It is read only and the first thing to be built.
 
 nginx needs a longer `proxy_read_timeout` on `/admin-api/` for a large database.
 
+### What step 3 built (differences from the text above)
+
+- **Port 8082 only.** `/admin-api/export` and `/admin-api/export/summary` are answered by the controller only when the
+  request arrived on the admin port; on 8080 they are `404`, so the MCP server and local programs cannot read the
+  database through them.
+- **`manifest.json`** is the summary plus `format` and `createdAt`: `format` (1), `createdAt` (ISO, UTC),
+  `postgresMajor`, `platformMigration` (newest successful version in `platform_schema_history`, as text), `counts`
+  (`requirements`, `links`, `modules`, `users`, `activeAdmins`, `processVersions`, `serviceVersions`, `migrations`,
+  `appTables`: rows per table in schema `app`), `services` (name, live version; only deployed ones) and `processes`
+  (name, newest version).
+- **Same snapshot.** The counts are read in a read-only `REPEATABLE READ` transaction that exports its snapshot, and
+  `pg_dump --snapshot=` reads that same one, so the manifest describes exactly the dump even while the box is used.
+- **pg_dump options:** `-Fc --no-password --exclude-table-data=sec_session`, host, port and database from
+  `spring.datasource.url`, the user and `PGPASSWORD` from `spring.flyway.user` and its password. Properties:
+  `export.pg-dump` (program, default `pg_dump`), `export.timeout-minutes` (default 30).
+- **Temporary files:** a directory `superengineer-export-*` under `java.io.tmpdir` (mode 700, the dump 600), removed in
+  every case. The zip is streamed from it with no length (chunked); the dump is stored, not compressed again.
+- **Errors:** `409` while another export runs; `500` with the text "pg_dump not found", "pg_dump failed (exit N): <stderr,
+  up to 2000 characters>" or "did not finish within N minutes".
+- **The Box tab** downloads with `fetch` and a blob (so that it can show `401`, `403`, `409` and `500`), which a browser
+  keeps on disk when large.
+- A cookie-based `GET` from another site is not refused (the rule in `Sessions.fromElsewhere` is for changes only, and
+  the cookie is `SameSite=Strict`); a page of another site cannot read the answer either way.
+
 ## Import: live restore
 
 The running application holds the database open, and keeps what it loaded in memory (`ProcessRegistry`,
@@ -205,7 +229,7 @@ own size on the same machine, which the screen says.
 | --- | --- | --- |
 | 1 | This document | Reviewed |
 | 2 | Admin API apart from the main app's: port 8082 and its filter, nginx `/admin-api/` (old `/api/` catch-all removed), `install.sh` fix, sign-in page, header user and sign-out, `api.ts` base; docs updated | **Built 2026-12-10, awaiting review.** `AdminSignInCheck` in `box/check.sh`: on 8082 no session 401, no `ADMIN` 403, `ADMIN` 200; on 8080 as before. Not yet tried on a live box or in a browser. One change to the design: login now sets the cookie for the path `/admin-api` as well as `/api` (the cookie is only sent under its own path) |
-| 3 | Export: endpoint, manifest, Box tab with download | `BoxExportCheck`: the file opens, the manifest counts equal the database |
+| 3 | Export: endpoint, manifest, Box tab with download | **Built 2026-12-10, awaiting review.** `BoxExportCheck` in `box/check.sh`: 401, 403 and 200 on 8082, 404 on 8080, a valid zip, the manifest counts equal the database, `pg_restore --list` accepts the dump, a second export gets 409, no temporary files left, a missing or failing `pg_dump` gives its message. Not yet tried on a live box, through nginx or in a browser. What the file really holds: see "What step 3 built" below |
 | 4 | Import: upload, checks, restore beside, swap, reload, undo; Box tab | `BoxImportCheck`: round trip into a scratch database; a refused file changes nothing; a failed swap is undone |
 | 5 | Move the local box to the VM at 191.222.32.221 with it | By hand, on the live box |
 

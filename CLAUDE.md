@@ -17,8 +17,8 @@ Before any jBPM work read `docs/process-runtime-handoff.md`. Never use `docker b
 Requirement plan: step 1 items and links (done), step 2 BRD document and baselines (role matrix is in the admin app), step 3 tracking
 which artifacts implement which item version (Claude proposes "complete" and asks the user before recording).
 Work one step at a time and let the user review each step.
-Box to box migration (`docs/box-migration.md`, 2026-12-10): step 2 (admin API on port 8082, admin sign-in) is built and
-awaits review; steps 3 to 5 (export, import, the move) are not built.
+Box to box migration (`docs/box-migration.md`, 2026-12-10): steps 2 (admin API on port 8082, admin sign-in) and 3 (export,
+the admin app's Box tab) are built and await review; steps 4 and 5 (import, the move) are not built.
 Ahead of step 2: `docs/requirements-organisation-design.md` (change record, `depends_on`, priority and
 release and the admin tree with a Changes tab done 2026-11-27). The user has another agent working on GL content
 and the data model, so check recent changes before restarting the box.
