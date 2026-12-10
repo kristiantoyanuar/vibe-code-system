@@ -2,6 +2,7 @@ import { Button, InlineLoading, InlineNotification, Table, TableBody, TableCell,
 import { Download } from "@carbon/icons-react";
 import { useState } from "react";
 import { API, SESSION_LOST, useApi, type BoxSummary } from "./api";
+import { Import } from "./Import";
 import { Message, Warning, when } from "./ui";
 
 const COUNTS: [Exclude<keyof BoxSummary["counts"], "appTables">, string][] = [
@@ -15,7 +16,7 @@ const COUNTS: [Exclude<keyof BoxSummary["counts"], "appTables">, string][] = [
   ["migrations", "Applied migrations"],
 ];
 
-/** What the box holds, and the export of all of it. Export is the only thing this tab does. */
+/** What the box holds, the export of all of it, and the import of another box's export. */
 export function Box({ refresh }: { refresh: number }) {
   const [reload, setReload] = useState(0);
   const summary = useApi<BoxSummary>(`${API}/export/summary`, refresh + reload);
@@ -111,6 +112,7 @@ export function Box({ refresh }: { refresh: number }) {
           ))}
         </>
       )}
+      <Import refresh={refresh + reload} />
     </div>
   );
 }
