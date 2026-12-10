@@ -223,6 +223,74 @@ own size on the same machine, which the screen says.
 - **Running process instances** (jBPM tables) are moved as they are. Nothing starts a run yet (`CLAUDE.md`), so this is
   empty today; the design treats it as part of the data.
 
+## Investigation for step 4 (10 December 2026)
+
+Read from the code, not yet tried on a running box. It answers the four points above and finds three things the design
+did not have.
+
+### Who holds connections to `platform`
+
+| Holder | How | For the swap |
+| --- | --- | --- |
+| The main pool (HikariCP, user `app_runtime`) | Spring's `DataSource`: every `JdbcTemplate`, `ProcessRegistry`, jBPM's store (`kogito.persistence.type=jdbc`), `BoxManifest` | Suspend the pool and evict. `spring.datasource.hikari.allow-pool-suspension=true` is **not set today** and must be. |
+| `Migrations` | Its own short connections as `app_builder` (`DriverManager`, closed with try-with-resources) | Gone once running requests have drained (maintenance state). |
+| Flyway, KIE Flyway, `DatabaseSetup` | At start only | Not a holder at swap time. |
+| `ServiceHost` | Injected `JdbcTemplate`: the pool above. No pool of its own | Nothing extra. But service code has all rights and may open its own connections, so stragglers are ended with `pg_terminate_backend` before the rename. |
+| The MCP server | No database connection (it calls port 8080) | Nothing. |
+
+So the swap is: suspend the pool, evict, wait until no connection is in use (with a limit), end any other session on
+`platform`, rename, resume, then check that a new connection answers from the new database.
+
+### Rights, and a gap in the native install
+
+- The platform user is a superuser everywhere: `POSTGRES_USER=platform` in the Docker image, `createuser --superuser
+  platform` in `native-install.sh`. It can create and rename databases.
+- **A rename must be run from another database**, and the restore connects to `platform_import`. Docker allows every
+  login (`trust`). The native install writes only two lines to `pg_hba.conf`: `platform` user and `app_runtime`, both
+  **for database `platform`**. A login to `postgres` or `platform_import` falls to the distribution's own rules.
+  Alpine's default allows 127.0.0.1 without a password; Debian and Ubuntu's default asks for a password (scram), so it
+  would fail.
+- Change for step 4: the native install trusts `platform` on **all** databases from 127.0.0.1 (it is a superuser that
+  can already do everything on `platform`, so this adds nothing). The installer today writes its block only once
+  (`grep -q '^# super-engineer'`), so a box installed earlier would not get it: the installer must replace its own
+  block between markers.
+- **Latent bug found on the way:** `Migrations` logs in as `app_builder` over 127.0.0.1 with no password, and the
+  native `pg_hba.conf` has no line for `app_builder`. On Alpine the default rule lets it in (that is why the live VM
+  works). On Debian and Ubuntu it is likely refused, which would break the migration tools there. The same block fixes
+  it (`host platform app_builder 127.0.0.1/32 trust`). Not yet run on Debian or Ubuntu.
+
+### Grants after a restore
+
+`pg_dump -Fc` and `pg_restore` as superuser carry ownership, `GRANT`s, `ALTER DEFAULT PRIVILEGES` and the function
+`public.run_migration`, provided the roles exist; they do on every box (`DatabaseSetup`). Role settings
+(`app_builder` search path) belong to the cluster and stay. To be safe the grant statements of `DatabaseSetup` are
+run again after the swap: it needs a small refactor so they can be called as a method (today they run only at
+start). `BoxImportCheck` compares the privileges of a scratch database before and after a restore.
+
+### What the application keeps in memory
+
+Nearly everything reads the database on each request (menu, changes, implementations, sessions), so it follows the
+swap by itself. Three things do not and are reloaded:
+
+- `ProcessRegistry`: three maps (`loaded`, `broken`, `newest`), filled at start. Needs a `reloadAll()`.
+- `ServiceHost`: the running service contexts, started in `afterSingletonsInstantiated`. Needs a `loadAll()` that
+  stops the running ones and starts those the new database says are live.
+- `GitCopy`: wipe the repository, then `update()` rebuilds it.
+
+jBPM's process instances are in the database and move with it; nothing starts a run yet.
+
+### What this changes in the build
+
+| Where | Change |
+| --- | --- |
+| `application.properties` | `spring.datasource.hikari.allow-pool-suspension=true` |
+| `DatabaseSetup` | grants callable as a method |
+| `ProcessRegistry`, `ServiceHost`, `GitCopy` | `reloadAll()` / `loadAll()` / wipe and rebuild |
+| `box/native-install.sh` | the `pg_hba.conf` block rewritten on every run, trusting `platform` on all databases and `app_builder` on `platform` |
+| `docs/installer.md`, `CLAUDE.md` | the `pg_hba` change; the Debian/Ubuntu `app_builder` finding |
+
+Still open: how big an export gets (the box is small today: 4 MB), and disk for the second database during a swap.
+
 ## Build steps (one at a time, review after each)
 
 | Step | What | Check |
