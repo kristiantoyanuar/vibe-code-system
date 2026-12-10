@@ -17,8 +17,11 @@ Before any jBPM work read `docs/process-runtime-handoff.md`. Never use `docker b
 Requirement plan: step 1 items and links (done), step 2 BRD document and baselines (role matrix is in the admin app), step 3 tracking
 which artifacts implement which item version (Claude proposes "complete" and asks the user before recording).
 Work one step at a time and let the user review each step.
-Box to box migration (`docs/box-migration.md`, 2026-12-10): steps 2 (admin API on port 8082, admin sign-in) and 3 (export,
-the admin app's Box tab) are built and await review; steps 4 and 5 (import, the move) are not built.
+Box to box migration (`docs/box-migration.md`, 2026-12-10): steps 2 (admin API on port 8082, admin sign-in), 3 (export,
+the admin app's Box tab) and 4 (import: stage, then apply, live swap by renaming databases, rollback) are built and
+await review; step 5 (the move) is not. `native-install.sh` rewrites its `pg_hba.conf` block on every run (trusts the
+platform user on all databases, adds `app_builder`: fixes a likely failure of the migration tools on Debian/Ubuntu,
+not yet run there).
 Ahead of step 2: `docs/requirements-organisation-design.md` (change record, `depends_on`, priority and
 release and the admin tree with a Changes tab done 2026-11-27). The user has another agent working on GL content
 and the data model, so check recent changes before restarting the box.
