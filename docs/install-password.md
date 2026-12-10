@@ -37,6 +37,22 @@ In `.env` write it in single quotes, because it contains `$`: `INSTALL_PASSWORD_
 
 **Empty or not set means no password**, as on a developer's own machine. Changing it needs a restart of the box.
 
+## Changing it, or when it is forgotten
+
+It cannot be read back (the file holds a hash). Run the installer again with `RESET=install` (or answer `install` to
+"Reset a password?" on a terminal): it makes a random password, writes `/etc/nginx/install.htpasswd`, runs `nginx -t`
+and reloads nginx (if the test fails the old file is put back and nothing changes), and shows the new password once.
+The old one stops working at once, so every MCP client must be given the new `Authorization: Basic` header (the
+installer prints the `claude mcp add` line). The Java apps and Caddy are not touched.
+
+By hand, as root, on the box:
+
+```
+openssl passwd -apr1 'the new password'          # copy the $apr1$... hash
+printf 'install:%s\n' '<the hash>' > /etc/nginx/install.htpasswd
+nginx -t && systemctl reload nginx               # Alpine: rc-service nginx reload
+```
+
 ## Using it
 
 ```

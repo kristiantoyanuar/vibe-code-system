@@ -45,6 +45,12 @@ and a reset get a temporary one, shown once, which must be changed before any se
 **Users** tab only reads. A box needs one active user with `ADMIN` before its admin app can be used: `install.sh`
 makes the first one; on a machine without it use `user_save`.
 
+**A forgotten ADMIN password** (10 December 2026): run the installer again with `RESET=admin` (it asks "Reset a
+password?" on a terminal; `ADMIN_USER` names the user, default `admin`). It resets the user through
+`POST http://127.0.0.1:8080/api/users/<name>/reset-password` (loopback, no sign-in), signs in with the temporary
+password and sets a generated one, which is shown once and is a real password (no forced change). By hand, the same
+two calls plus `/api/auth/login` and `/api/auth/password` as in `install.sh`. The user must have `ADMIN`.
+
 ## Signing in
 
 | Address | Takes | Answers |

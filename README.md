@@ -216,6 +216,7 @@ password itself cannot be recovered from it.
 | TLS error from the client | A bare IP got no public certificate | `journalctl -u caddy` (Alpine: `/var/log/super-engineer/caddy.log`); check ports 80 and 443 are open, or trust the box's authority (step 3) |
 | `404` from the public address | Only `/mcp` is public | Use the tunnel for everything else |
 | `403` | The request had an `Origin` header, or a host name that is not local | MCP clients send neither; a browser page cannot call `/mcp` |
+| I forgot a password | Both are stored as hashes and cannot be read back | On the box run the installer again with `RESET=install` (install password), `RESET=admin` (the ADMIN user's) or `RESET=install,admin`; the new password is shown once (`docs/installer.md`) |
 
 ## 9. Reference
 

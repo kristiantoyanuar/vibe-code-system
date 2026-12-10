@@ -64,13 +64,33 @@ new service or port is opened); a box installed before that date gets it when th
 ## Without a terminal
 
 Set `SITE_ADDRESS` (`none` for not public), `INSTALL_PASSWORD`, `ADMIN_USER` and `ADMIN_PASSWORD` first. Also:
-`INSTALL_DIR`, `REPO`, `BRANCH` (default `main`), `BOX_URL` (default `http://127.0.0.1:8400`).
+`INSTALL_DIR`, `REPO`, `BRANCH` (default `main`), `BOX_URL` (default `http://127.0.0.1:8400`). `RESET` is for a
+machine that already has an install (see below).
 
 ## Running it again
 
 If `/etc/super-engineer/installed` exists, the installer keeps the settings and the data, updates the code with
-`git pull --ff-only`, rebuilds and restarts the services, and asks nothing. To start from nothing, stop the services,
+`git pull --ff-only`, rebuilds and restarts the services, and asks nothing (except about a password reset, below). To start from nothing, stop the services,
 remove `/etc/super-engineer/installed`, drop the database (`dropdb platform` as the postgres user) and run it again.
+
+**Forgotten passwords** (10 December 2026). A plain re-run keeps both the install password and the users' passwords
+and shows nothing. To set new ones, say so: on a terminal it asks "Reset a password? [none/install/admin/both]"
+(Enter means none); without one, set `RESET=install`, `RESET=admin` or `RESET=install,admin` (also `both`):
+
+```
+RESET=install,admin ADMIN_USER=admin bash install.sh
+```
+
+- `install`: a random install password goes into `/etc/nginx/install.htpasswd` (a box with no install password yet gets
+  both nginx files, as the first install does); `nginx -t` must pass, then nginx is reloaded. If it fails the old file
+  is put back and the installer stops.
+- `admin`: `ADMIN_USER` (asked, default `admin`) must exist and have `ADMIN`, or the installer stops and lists who
+  does. Then the main app on `127.0.0.1:8080` resets it and the installer sets a random password, as in the first install.
+  The box must be running (it is, after the update step). If a step fails after the reset, the temporary password is printed.
+- The new password(s) are shown once at the end, with the new `claude mcp add` line for the install password (existing
+  MCP clients get 401 until updated). They are never written to disk in plain text and not put on a command line, apart
+  from the sign-in token that `curl` sends as a header. On a first install `RESET` is ignored.
+- The update itself still runs first (pull, rebuild, restart).
 
 ## Tested and not tested
 
