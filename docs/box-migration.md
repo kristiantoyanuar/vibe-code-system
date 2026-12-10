@@ -60,7 +60,7 @@ The two are told apart by **the port they arrive on**, not by a header:
         v                                 v                                 v
  +--------------------------------------------------------+        +--------------+
  | nginx :8400                                            |        | Caddy :443   |
- |                                                        |        |  only /mcp   |
+ |                                                        |        | all but /git/|
  |  /api/auth/ /api/menu /api/roles /api/health /api/s/   |        +------+-------+
  |        -> main app :8080        [open, own sign-in]    |               |
  |  /admin-api/  -> main app :8082 [ADMIN sign-in]        | <-------------+
@@ -88,6 +88,11 @@ The two are told apart by **the port they arrive on**, not by a header:
   and no nginx in the path, as before (no MCP token of its own: user decision 2026-12-09). Port 8080 is bound to
   loopback (`server.address=127.0.0.1`), so only programs on the box can use it.
 - **Install password.** `/admin/` and `/mcp` keep it. `/admin-api/` has it too (two gates: the box, then the user).
+- **The admin API is public (user decision 2026-12-10).** Caddy now passes `/admin/` and `/admin-api/` on the
+  public address, so **export (the whole database, with password hashes and service code) and import (a live
+  restore that replaces everything) are reachable from the internet, behind both gates**: the install password,
+  then an `ADMIN` session. Keep the install password long and the number of `ADMIN` users small. Mind the size:
+  Caddy sets no body limit, so a large upload or download goes through it unchanged. The tunnel route is as before.
 
 Checked against the code on 2026-12-10:
 
@@ -207,8 +212,8 @@ own size on the same machine, which the screen says.
 ## Not built
 
 Moving data forward through platform migrations (a file from older code), leaving out users, moving only parts
-(one service, one module), a direct box-to-box transfer (only `/mcp` is public, so the admin app cannot reach the
-other box: the file goes through your own machine), scheduled exports, and a record of who exported or imported
+(one service, one module), a direct box-to-box transfer (the admin app does not call another box: the file goes
+through your own machine), scheduled exports, and a record of who exported or imported
 (no author is recorded anywhere yet).
 
 ## Decided (2026-12-10)

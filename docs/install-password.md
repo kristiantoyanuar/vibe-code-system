@@ -15,6 +15,12 @@ It stays open, because the main app and the container's health check need it: `/
 `/api/health`. This reverses the earlier decisions "no MCP token" and "sign-in protects only `/api/s/...`" for a box
 that has the password set.
 
+**Since 10 December 2026 these open paths are also on the internet** (Caddy passes `/` and `/api/` to the box, see
+`public-mcp.md`). So: the **main app is public with its own sign-in only**, with no install password in front of it
+(by decision, and nginx says `auth_basic off` there; do not add the password to those locations, the main app's users
+would have to know it). The **admin app has two gates**: this password first, then the sign-in of an `ADMIN` user.
+`/mcp` has this password only. `/git/` is not public.
+
 ## How it is set
 
 `install.sh` writes it to `/etc/nginx/install.htpasswd` (user `install`) and includes it through
@@ -49,6 +55,9 @@ browser asks again, that is the first thing to look at.
 ## Limits
 
 - Basic authentication over plain HTTP can be read on the wire. Keep the port on `127.0.0.1` or put TLS in front
-  (planned: Caddy, step 2).
+  (Caddy, `public-mcp.md`). Over the public address only `https://` is safe.
+- Now that `/admin/` and `/mcp` are on the internet, this password is what stands between the internet and the admin
+  app's page and the MCP tools. nginx does not limit tries at it. Use a long one (the installer asks for 12 or more
+  characters).
 - The password gives full control: the MCP tools can deploy code and change the database.
 - `/api/menu` and `/api/roles` stay open: they list menu entries and role titles only.

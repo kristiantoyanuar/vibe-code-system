@@ -45,8 +45,10 @@ and the data model, so check recent changes before restarting the box.
   `/api/roles`, `/api/health` and `/admin-api/`; other `/api/...` answers 404. The MCP server and `install.sh` use
   `127.0.0.1:8080` directly. On a box installed with `install.sh` the admin app,
   `/admin-api/`, `/mcp` and `/git/` also need the install password (nginx, user decision 2026-12-09; empty means
-  none, as on a developer's machine): `docs/install-password.md`. Only `/mcp` may be public (Caddy, HTTPS, domain or
-  IP): `docs/public-mcp.md`. Install on a new machine with `install.sh`: `docs/installer.md`.
+  none, as on a developer's machine): `docs/install-password.md`. Public on every install with an address (Caddy, HTTPS,
+  domain or IP; user decision 2026-12-10): `/mcp`, the admin app (install password, then ADMIN sign-in) and the main app
+  (its own sign-in only, no install password); `/git/` stays private (tunnel). Sign-in: one try per 12 s per visitor
+  (nginx), 5 wrong passwords lock a user 15 minutes, cookie `Secure` over HTTPS: `docs/public-mcp.md`. Install on a new machine with `install.sh`: `docs/installer.md`.
   Roles are role requirement codes plus `ADMIN`. Services take the user from `dev.superengineer.api.Users`.
   See `docs/users-and-sign-in.md`. A box needs an ADMIN user before its admin app can be used (`user_save`).
 - Platform tables: Flyway files in `backend/src/main/resources/platform-migrations/`. Add new ones, never edit

@@ -12,6 +12,9 @@ Three kinds of address (user decisions 2026-11-27 and 2026-12-10):
 | The admin app's API, `/admin-api/...` | A signed-in user with the role **`ADMIN`** (see "The admin API" below). |
 | `/mcp`, `/git/` | Nothing of their own on a developer's machine; the install password on an installed box. |
 
+Since 10 December 2026 this is also what a visitor from the internet reaches (Caddy passes the main app and the
+admin app on the public address): see "Public reach" below.
+
 Through nginx a browser reaches only `/api/s/`, `/api/auth/`, `/api/menu`, `/api/roles`, `/api/health` and
 `/admin-api/`; every other `/api/...` answers `404`. The platform API (user management, migrations, deploys) is
 reached by the programs on the box on `127.0.0.1:8080`, which only they can reach: the MCP server, and `install.sh`
@@ -62,10 +65,37 @@ curl -s http://127.0.0.1:8400/api/s/journal/journals -H "Authorization: Bearer $
 Without a user a service answers `401`; with a temporary password `403`.
 
 - A session lasts 12 hours.
-- Five wrong passwords lock the user for 5 minutes.
+- Five wrong passwords lock the user for **15 minutes** (5 minutes before 10 December 2026, when the box became
+  reachable from the internet). A reset of the password unlocks.
 - Passwords are stored as PBKDF2 hashes, tokens as SHA-256 hashes.
 - The cookie is `HttpOnly` and `SameSite=Strict`. A change made with it is refused if the browser says it comes
-  from another address. It is not `Secure`: the box has no TLS.
+  from another address. It is `Secure` **only when the request carries `X-Forwarded-Proto: https`** (Caddy sets it
+  for every public request and nginx passes it on, on `/api/auth/` and `/admin-api/`; login and logout, both
+  cookies). Through the ssh tunnel (plain http, no header) it is not Secure, so every browser, Safari included, keeps
+  it. A client that sends that header itself through the tunnel only changes the flag of its own cookie.
+- nginx lets one visitor call `POST /api/auth/login` once every 12 seconds (5 a minute, spaced evenly, no burst); a
+  quicker try gets `429` before it reaches the application. The visitor is the address in `X-Real-IP` (set by Caddy),
+  or the connecting address when there is none (the tunnel).
+
+## Public reach (10 December 2026)
+
+The main app and its sign-in are on the internet (`public-mcp.md`), with no install password in front. The admin app
+is there with two gates. What that means, honestly:
+
+- **A known user name can be locked out by anyone.** Five wrong passwords lock that user for 15 minutes, whoever
+  sends them. The 12 second spacing at nginx limits one address to about 5 tries a minute, so one address can keep
+  one user locked (a try every 12 seconds is enough to renew it), and several addresses can do it to many users. For
+  the admin app the install password does **not** help here: the sign-in itself is `POST /api/auth/login`, an open
+  path with no install password (the admin app's page calls it too), so an `ADMIN` user can be locked out like any
+  other. The way back is a reset of the password
+  (`user_password_reset`, MCP) or waiting; nothing is lost. User names are not secret (the sign-in page answers
+  the same for an unknown user and a wrong password, but names such as `admin` are easy to guess).
+- **Password guessing** is limited to about 5 tries a minute per address, and 5 wrong tries per user, so a guess
+  costs an attacker a lot; a weak password is still the weak point. Passwords are 10 characters or more.
+- The limit counts addresses as Caddy sees them. Behind a CDN or in the Docker `public` profile it may see one
+  address for everybody.
+- A stolen session token (12 hours) works from anywhere; `Secure` and `HttpOnly` only keep the browser from leaking
+  it.
 - Login sets the cookie twice, with the same token: for the path `/api` (the main app) and for `/admin-api` (the
   admin app). A cookie is only sent under its own path, and `/admin-api` is not under `/api`.
 

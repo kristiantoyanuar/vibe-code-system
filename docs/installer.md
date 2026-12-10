@@ -1,14 +1,15 @@
 # Installing on a new machine
 
 9 December 2026. `install.sh` ties together the install password (`docs/install-password.md`) and the public `/mcp`
-(`docs/public-mcp.md`). **There is no Docker in the install**: the box runs on the machine itself. (`compose.yaml`
+(`docs/public-mcp.md`; since 10 December 2026 the admin app and the main app are public with `/mcp`, `/git/` is not).
+**There is no Docker in the install**: the box runs on the machine itself. (`compose.yaml`
 and `box/Dockerfile` stay for development on one's own computer; the installer never uses them.)
 
 ## Run it
 
 As root, on **Ubuntu 22.04/24.04, Debian 13 or Alpine 3.21 or newer**, with `bash` and `curl`
 (Alpine: `apk add bash curl`; the installer adds git, openssl and the rest if they are missing), about 2 GB of memory for the first build, and ports 80 and 443 free if
-`/mcp` is to be public:
+the public address is wanted:
 
 ```
 curl -fsSL https://raw.githubusercontent.com/kristiantoyanuar/vibe-code-system/main/install.sh | bash
@@ -18,8 +19,10 @@ Put `sudo` in front of `bash` if you are not root. On a remote machine run it in
 
 It asks three things:
 
-1. **Domain or public IP**, where `/mcp` is reached from outside. Enter alone means not public: the box is reached
-   only through `ssh -L 8400:127.0.0.1:8400 <machine>`.
+1. **Domain or public IP**, where the box is reached from outside: `https://<address>/mcp`, `/admin/` (the admin app)
+   and `/` (the main app); `/git/` is not public. There is no setting to publish only some of them. Prefer a domain:
+   on a bare IP a browser may warn (`docs/public-mcp.md`, Certificates). Enter alone means not public: the box is
+   reached only through `ssh -L 8400:127.0.0.1:8400 <machine>`, which works the same on a public box.
 2. **Install password** (12 or more characters, or Enter for a random one). User name `install`.
 3. **First application user** with the `ADMIN` role, and its password (10 or more characters, or random).
 
@@ -34,7 +37,7 @@ do next. A random password is printed once and is not stored in plain text.
 | Build | Maven (apt) and Node 24 (downloaded, checksum checked) | Maven and Node from apk |
 | Services | systemd units `super-engineer-platform` and `super-engineer-mcp`, run by the user `superengineer` | OpenRC scripts of the same names, run by `superengineer` under `supervise-daemon` |
 | Logs | `journalctl -u <service>` | `/var/log/super-engineer/*.log` (not rotated) |
-| Public `/mcp` | Caddy from its apt repository | Caddy from apk, started by its own OpenRC script `super-engineer-caddy` |
+| Public address | Caddy from its apt repository | Caddy from apk, started by its own OpenRC script `super-engineer-caddy` |
 
 Both: the build tools are removed after the build; nginx listens on `127.0.0.1:8400` only; the Java apps run with
 `-XX:+UseSerialGC` and `-Xmx512m` (platform) and `-Xmx128m` (MCP), changed in `/etc/super-engineer/platform.env` and
@@ -45,8 +48,11 @@ automatic update may hold the package manager; the installer waits up to 10 minu
 Caddy is given a finished `/etc/caddy/Caddyfile` (the template `caddy/Caddyfile` with the address filled in, validated
 with `caddy validate` before it starts), so nothing depends on how a service manager passes environment variables. On
 Alpine it runs as the user `caddy` if the permission to bind ports 80 and 443 (`setcap`) took effect, and as root if not.
-At the end the installer checks that port 443 answers (401 without the password) and, if not, prints Caddy's log and a
-warning instead of "Done"; the box itself still works through the ssh tunnel.
+At the end the installer checks that port 443 answers (`/mcp` gives 401 without the password) and, if not, prints
+Caddy's log and a warning instead of "Done"; the box itself still works through the ssh tunnel. When it answers, the
+installer also prints the status of `/admin/` (expected 401: nginx's password prompt through Caddy), `/` (200) and
+`/git/app.git/` (404, from Caddy). That is for the eye only; it does not fail the install. The final message lists what is
+public and says that `/git/` is not and that the tunnel still works.
 
 The first user is created through the platform API on **`http://127.0.0.1:8080`**, not through nginx (user management
 is not reachable there since 10 December 2026; the installer runs on the box, so it needs no install password for
