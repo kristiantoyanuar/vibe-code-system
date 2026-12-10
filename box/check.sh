@@ -20,7 +20,7 @@ net="se-check-$$"
 db="$net-db"
 trap 'docker rm -f -v "$db" >/dev/null 2>&1; docker network rm "$net" >/dev/null 2>&1 || true' EXIT
 docker network create "$net" >/dev/null
-for check in RegistryCheck DatabaseCheck ServiceCheck AuthCheck AdminSignInCheck MenuCheck GitCheck; do
+for check in RegistryCheck DatabaseCheck ServiceCheck AuthCheck AdminSignInCheck BoxExportCheck MenuCheck GitCheck; do
   docker rm -f -v "$db" >/dev/null 2>&1 || true
   docker run -d --name "$db" --network "$net" -e POSTGRES_USER=platform -e POSTGRES_DB=platform \
     -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17 >/dev/null
