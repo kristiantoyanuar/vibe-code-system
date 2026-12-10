@@ -31,7 +31,8 @@ class AuthController {
     record Empty() {}
 
     private static final int MAX_FAILURES = 5;
-    private static final int LOCK_MINUTES = 5;
+    /** Long, because the box can be reached from the internet: tries are also spaced by nginx (box/nginx.conf). */
+    static final int LOCK_MINUTES = 15;
     private static final int MIN_PASSWORD = 10;
     private static final int MAX_PASSWORD = 200;
     /** Checked for an unknown user, so that the answer takes as long as for a known one. */
@@ -47,7 +48,7 @@ class AuthController {
 
     /** Answers with the token, and sets it as a cookie for browsers. */
     @PostMapping(path = "/login", consumes = MediaType.APPLICATION_JSON_VALUE)
-    Map<String, Object> login(@RequestBody Login login, HttpServletResponse response) {
+    Map<String, Object> login(@RequestBody Login login, HttpServletRequest request, HttpServletResponse response) {
         String username = login.username();
         String password = login.password();
         if (username == null || password == null || password.length() > MAX_PASSWORD) {
@@ -73,7 +74,7 @@ class AuthController {
         jdbc.update("update sec_user set failed_logins = 0, locked_until = null, last_login_at = now() "
                 + "where id = ?", id);
         String token = sessions.create(id);
-        cookie(response, token, Duration.ofHours(Sessions.HOURS));
+        cookie(request, response, token, Duration.ofHours(Sessions.HOURS));
 
         Map<String, Object> answer = new LinkedHashMap<>();
         answer.put("token", token);
@@ -97,7 +98,7 @@ class AuthController {
     Map<String, Object> logout(@RequestBody Empty ignored, HttpServletRequest request,
             HttpServletResponse response) {
         sessions.find(request).ifPresent(session -> sessions.end(session.tokenHash()));
-        cookie(response, "", Duration.ZERO);
+        cookie(request, response, "", Duration.ZERO);
         return Map.of("result", "signed out");
     }
 
@@ -142,12 +143,15 @@ class AuthController {
     /**
      * Sent only under the paths the API is reached by: /api (the main app) and /admin-api (the admin app, which
      * nginx maps to the admin port). Both carry the same token.
+     * <p>
+     * "Secure" only when the request came over HTTPS (Caddy sets X-Forwarded-Proto, nginx passes it on). Through the
+     * ssh tunnel the box is plain http, and a Secure cookie would not be kept by every browser there (Safari).
      */
-    private static void cookie(HttpServletResponse response, String value, Duration age) {
+    private static void cookie(HttpServletRequest request, HttpServletResponse response, String value, Duration age) {
+        boolean secure = "https".equalsIgnoreCase(String.valueOf(request.getHeader("X-Forwarded-Proto")).trim());
         for (String path : new String[] {"/api", Sessions.ADMIN_COOKIE_PATH}) {
-            // Not "secure": the box has no TLS.
             response.addHeader(HttpHeaders.SET_COOKIE, ResponseCookie.from(Sessions.COOKIE, value)
-                    .httpOnly(true).sameSite("Strict").path(path).maxAge(age).build().toString());
+                    .httpOnly(true).secure(secure).sameSite("Strict").path(path).maxAge(age).build().toString());
         }
     }
 }
