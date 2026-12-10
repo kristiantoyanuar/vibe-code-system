@@ -1,5 +1,5 @@
 import { Button, Search, Select, SelectItem } from "@carbon/react";
-import { type Change, useApi } from "./api";
+import { API, type Change, useApi } from "./api";
 import { ChangeList } from "./ChangeList";
 import { ModuleSelect, useModules } from "./modules";
 import { Message } from "./ui";
@@ -18,7 +18,7 @@ export function Changes({ params, refresh }: { params: URLSearchParams; refresh:
   if (code) query.set("code", code);
   if (before) query.set("before", before);
   if (kind) query.set("kind", kind);
-  const { data, error } = useApi<Change[]>(`/api/changes?${query}`, refresh);
+  const { data, error } = useApi<Change[]>(`${API}/changes?${query}`, refresh);
 
   const set = (changes: Record<string, string>) => {
     const next = new URLSearchParams(params);

@@ -1,10 +1,10 @@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Tag } from "@carbon/react";
-import { useApi, type User } from "./api";
+import { API, useApi, type User } from "./api";
 import { Message, when } from "./ui";
 
 /** The application's users, read-only. They are managed with the MCP user tools. */
 export function Users({ refresh }: { refresh: number }) {
-  const users = useApi<User[]>("/api/users", refresh);
+  const users = useApi<User[]>(`${API}/users`, refresh);
   if (!users.data) return <Message error={users.error} />;
   if (!users.data.length) return <Message empty="No users yet. Create one with the MCP tool user_save." />;
 

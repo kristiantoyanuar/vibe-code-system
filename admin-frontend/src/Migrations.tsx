@@ -1,11 +1,11 @@
-import { type ImplementationLink, type Migration, useApi } from "./api";
+import { API, type ImplementationLink, type Migration, useApi } from "./api";
 import { Codes } from "./Implementations";
 import { Message, when } from "./ui";
 
 /** The applied database migrations, newest first, with what each implements. */
 export function Migrations({ refresh }: { refresh: number }) {
-  const migrations = useApi<Migration[]>("/api/db/migrations", refresh);
-  const links = useApi<ImplementationLink[]>("/api/implementations?kind=migration", refresh);
+  const migrations = useApi<Migration[]>(`${API}/db/migrations`, refresh);
+  const links = useApi<ImplementationLink[]>(`${API}/implementations?kind=migration`, refresh);
   if (!migrations.data || !links.data) return <Message error={migrations.error ?? links.error} />;
   if (!migrations.data.length) return <Message empty="No migration has been applied yet." />;
 

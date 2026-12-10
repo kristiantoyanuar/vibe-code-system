@@ -1,4 +1,4 @@
-import { Branch, Code, DataBase, Flow, ListChecked, Locked, RecentlyViewed, Renew, UserMultiple } from "@carbon/icons-react";
+import { Branch, Code, DataBase, Flow, ListChecked, Locked, Logout, RecentlyViewed, Renew, UserMultiple } from "@carbon/icons-react";
 import {
   Content,
   Header,
@@ -13,6 +13,7 @@ import {
   Theme,
 } from "@carbon/react";
 import { useEffect, useState, type ReactNode } from "react";
+import type { Me } from "./api";
 
 export const TABS = {
   requirements: { title: "Requirements", icon: ListChecked },
@@ -27,7 +28,7 @@ export const TABS = {
 
 export type Tab = keyof typeof TABS;
 
-type Props = { current: Tab; onRefresh: () => void; children: ReactNode };
+type Props = { current: Tab; user: Me; onRefresh: () => void; onSignOut: () => void; children: ReactNode };
 
 /** Carbon's large breakpoint: from here the menu is beside the page, not over it. */
 const WIDE = matchMedia("(min-width: 66rem)");
@@ -44,7 +45,7 @@ function useWide() {
 }
 
 /** The frame around every tab: the dark header and the side menu, as in the main app. */
-export function Shell({ current, onRefresh, children }: Props) {
+export function Shell({ current, user, onRefresh, onSignOut, children }: Props) {
   const wide = useWide();
   // On a narrow screen the menu opens over the page. On a wide one it is beside it, whole or only its icons.
   const [open, setOpen] = useState(false);
@@ -75,6 +76,10 @@ export function Shell({ current, onRefresh, children }: Props) {
           <HeaderGlobalBar>
             <HeaderGlobalAction aria-label="Refresh" tooltipAlignment="end" onClick={onRefresh}>
               <Renew size={20} />
+            </HeaderGlobalAction>
+            <span className="header-user">{user.displayName}</span>
+            <HeaderGlobalAction aria-label="Sign out" tooltipAlignment="end" onClick={onSignOut}>
+              <Logout size={20} />
             </HeaderGlobalAction>
           </HeaderGlobalBar>
         </Header>

@@ -69,6 +69,55 @@ export type Document = { type: string; name: string; latest_version: number };
 export type DocumentVersion = { version: number; note: string; created_at: string };
 export type DocumentContent = DocumentVersion & { name: string; content: string };
 
+/**
+ * Where the admin app's API is. nginx sends it to the main app's second port, which lets through only a signed-in
+ * ADMIN. Signing in itself is the open /api/auth below.
+ */
+export const API = "/admin-api";
+
+export type Me = { username: string; displayName: string; roles: string[]; mustChangePassword: boolean };
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/** Sent when the API answers 401 or 403, so that the page asks who is signed in and shows the sign-in page. */
+export const SESSION_LOST = "admin-session-lost";
+
+// The browser sends the session cookie by itself. The app never keeps the token.
+async function call<T>(path: string, body?: object): Promise<T> {
+  const response = await fetch(
+    path,
+    body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
+  ).catch(() => {
+    throw new ApiError(0, "The server cannot be reached");
+  });
+  if (!response.ok) {
+    const answer = await response.json().catch(() => undefined);
+    throw new ApiError(response.status, answer?.message || `The server answered ${response.status}`);
+  }
+  return response.json() as Promise<T>;
+}
+
+/** The signed-in user, or null when nobody is signed in. */
+export const me = () =>
+  call<Me>("/api/auth/me").catch((error: ApiError) => {
+    if (error.status === 401) return null;
+    throw error;
+  });
+
+export const signIn = (username: string, password: string) => call("/api/auth/login", { username, password });
+
+export const signOut = () => call("/api/auth/logout", {});
+
+export const changePassword = (currentPassword: string, newPassword: string) =>
+  call("/api/auth/password", { currentPassword, newPassword });
+
 /** Reads one API path. Reading is all the admin app does. */
 export function useApi<T>(path: string | null, refresh: number) {
   const [state, setState] = useState<{ path: string | null; data?: T; error?: string }>({ path: null });
@@ -78,6 +127,7 @@ export function useApi<T>(path: string | null, refresh: number) {
     let current = true;
     fetch(path)
       .then(async (response) => {
+        if (response.status === 401 || response.status === 403) dispatchEvent(new Event(SESSION_LOST));
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         return (await response.json()) as T;
       })

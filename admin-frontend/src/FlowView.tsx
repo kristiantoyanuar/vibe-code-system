@@ -1,5 +1,5 @@
 import { Tag } from "@carbon/react";
-import { type Flow, type ProcessFlow, type Route, useApi } from "./api";
+import { API, type Flow, type ProcessFlow, type Route, useApi } from "./api";
 import { type Box, boxText, draw } from "./flow";
 import { Message, Warning } from "./ui";
 
@@ -81,7 +81,7 @@ function Way({ flow, route }: { flow: Flow; route: Route }) {
 }
 
 export function FlowView({ name, version, refresh }: { name: string; version: number; refresh: number }) {
-  const { data, error } = useApi<ProcessFlow>(`/api/definitions/bpmn/${encodeURIComponent(name)}/flow?version=${version}`, refresh);
+  const { data, error } = useApi<ProcessFlow>(`${API}/definitions/bpmn/${encodeURIComponent(name)}/flow?version=${version}`, refresh);
   if (!data) return <Message error={error} />;
   if (!data.flow) return <Warning title="This version cannot be shown or run:" text={data.problem} />;
 

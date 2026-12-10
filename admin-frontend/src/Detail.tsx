@@ -1,4 +1,4 @@
-import { type Item, type ItemDetail, useApi } from "./api";
+import { API, type Item, type ItemDetail, useApi } from "./api";
 import { ChangeList } from "./ChangeList";
 import { ImplementedBy } from "./Implementations";
 import type { Module } from "./modules";
@@ -26,7 +26,7 @@ const SECTIONS: [relation: string, end: "from" | "to", title: string][] = [
 ];
 
 export function Detail({ code, refresh, href, items, modules }: Props) {
-  const { data: item, error } = useApi<ItemDetail>(`/api/requirements/${encodeURIComponent(code)}`, refresh);
+  const { data: item, error } = useApi<ItemDetail>(`${API}/requirements/${encodeURIComponent(code)}`, refresh);
   if (!item) return <Message error={error} />;
 
   const other = (link: Link) => (link.from === item.code ? link.to : link.from);

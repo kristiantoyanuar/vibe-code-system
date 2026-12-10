@@ -1,6 +1,6 @@
 import { Checkbox, Search, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Tag } from "@carbon/react";
 import { Fragment } from "react";
-import { type Item, type Link, useApi } from "./api";
+import { API, type Item, type Link, useApi } from "./api";
 import { ModuleSelect, useModules } from "./modules";
 import { Message } from "./ui";
 
@@ -14,8 +14,8 @@ const byCode = (a: { code: string }, b: { code: string }) => a.code.localeCompar
 /** One role at a time: what it may do, by module, and who else may do the same. */
 export function Permissions({ selected, params, refresh }: Props) {
   const modules = useModules(refresh).data ?? [];
-  const items = useApi<Item[]>("/api/requirements", refresh);
-  const links = useApi<Link[]>("/api/requirements/links", refresh);
+  const items = useApi<Item[]>(`${API}/requirements`, refresh);
+  const links = useApi<Link[]>(`${API}/requirements/links`, refresh);
   if (!items.data || !links.data) return <Message error={items.error ?? links.error} />;
 
   const active = items.data.filter((item) => item.status !== "dropped").sort(byCode);

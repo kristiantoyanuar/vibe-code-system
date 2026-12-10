@@ -1,6 +1,6 @@
 import { CodeSnippet, Search, Select, SelectItem, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Tag } from "@carbon/react";
 import { useState } from "react";
-import { type GitCommit, type GitContent, useApi } from "./api";
+import { API, type GitCommit, type GitContent, useApi } from "./api";
 import { DiffLines } from "./FileDiff";
 import { Message } from "./ui";
 
@@ -15,7 +15,7 @@ const time = (seconds: number) => new Date(seconds * 1000).toLocaleString();
 
 /** The Git copy of what is built: every publish as a commit, and the lines it changed. */
 export function GitTab({ selected, params, refresh }: Props) {
-  const { data, error } = useApi<GitCommit[]>("/api/git/commits", refresh);
+  const { data, error } = useApi<GitCommit[]>(`${API}/git/commits`, refresh);
   if (!data) return <Message error={error} />;
   if (!data.length) return <Message empty="Nothing is published yet. Commits appear here after a deploy, a saved process or a migration." />;
 
@@ -87,7 +87,7 @@ export function GitTab({ selected, params, refresh }: Props) {
 }
 
 function Commit({ commit, refresh }: { commit: GitCommit; refresh: number }) {
-  const { data, error } = useApi<GitContent[]>(`/api/git/commits/${commit.id}`, refresh);
+  const { data, error } = useApi<GitContent[]>(`${API}/git/commits/${commit.id}`, refresh);
 
   return (
     <>

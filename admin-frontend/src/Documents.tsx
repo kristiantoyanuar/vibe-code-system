@@ -1,13 +1,13 @@
 import { Select, SelectItem } from "@carbon/react";
 import { useState } from "react";
-import { type Document, type DocumentContent, type DocumentVersion, useApi } from "./api";
+import { API, type Document, type DocumentContent, type DocumentVersion, useApi } from "./api";
 import { FlowView } from "./FlowView";
 import { Implements } from "./Implementations";
 import { Message, when } from "./ui";
 
 /** The saved processes: each is drawn, with the saved text below. */
 export function Documents({ selected, refresh }: { selected?: string; refresh: number }) {
-  const { data, error } = useApi<Document[]>("/api/definitions", refresh);
+  const { data, error } = useApi<Document[]>(`${API}/definitions`, refresh);
   if (!data) return <Message error={error} />;
 
   const documents = data;
@@ -31,7 +31,7 @@ export function Documents({ selected, refresh }: { selected?: string; refresh: n
         </ul>
       </div>
       <div className="pane detail">
-        <Content key={name} path={`/api/definitions/bpmn/${encodeURIComponent(name)}`} name={name} refresh={refresh} />
+        <Content key={name} path={`${API}/definitions/bpmn/${encodeURIComponent(name)}`} name={name} refresh={refresh} />
       </div>
     </div>
   );

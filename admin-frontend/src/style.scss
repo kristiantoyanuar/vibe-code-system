@@ -217,3 +217,49 @@ pre.diff .gap { color: $text-helper; }
   // Stacked panels keep a limit, so that the next one is not far down the page.
   .pane { max-block-size: 80vh; }
 }
+
+// Signing in and replacing a temporary password: pages without the shell, as in the main app.
+.centered {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: $spacing-05;
+}
+
+.centered__box {
+  width: 100%;
+  max-width: 25rem;
+  padding: $spacing-07;
+
+  // Fields stand out from the tile they are on.
+  .cds--text-input {
+    background: $field-02;
+  }
+}
+
+.centered__product {
+  @include type-style("label-01");
+  color: $text-secondary;
+}
+
+.centered__title {
+  @include type-style("heading-05");
+  margin-bottom: $spacing-06;
+}
+
+.centered__note {
+  margin-bottom: $spacing-06;
+}
+
+// The signed-in user's name, in the dark header.
+.header-user {
+  @include type-style("body-compact-01");
+  align-self: center;
+  padding: 0 $spacing-03;
+  color: #c6c6c6;
+
+  @media (max-width: 42rem) {
+    display: none;
+  }
+}

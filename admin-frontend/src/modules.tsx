@@ -1,10 +1,10 @@
 import { Select, SelectItem } from "@carbon/react";
 import { useId } from "react";
-import { useApi } from "./api";
+import { API, useApi } from "./api";
 
 export type Module = { code: string; name: string; parent: string | null; requirements: number };
 
-export const useModules = (refresh: number) => useApi<Module[]>("/api/modules", refresh);
+export const useModules = (refresh: number) => useApi<Module[]>(`${API}/modules`, refresh);
 
 type SelectProps = { modules: Module[]; value: string; onChange: (code: string) => void; shared?: boolean };
 

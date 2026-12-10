@@ -1,5 +1,5 @@
 import { ContentSwitcher, Switch } from "@carbon/react";
-import { type Schema, useApi } from "./api";
+import { API, type Schema, useApi } from "./api";
 import { Erd } from "./Erd";
 import { Migrations } from "./Migrations";
 import { Tables } from "./Tables";
@@ -9,7 +9,7 @@ const VIEWS = { diagram: "Diagram", tables: "Tables", migrations: "Migrations" }
 
 /** The data model is the application's real tables: drawn, or listed one by one. */
 export function DataModel({ selected, params, refresh }: { selected?: string; params: URLSearchParams; refresh: number }) {
-  const { data, error } = useApi<Schema>("/api/db/schema", refresh);
+  const { data, error } = useApi<Schema>(`${API}/db/schema`, refresh);
   const view = selected === "tables" || selected === "migrations" ? selected : "diagram";
 
   return (

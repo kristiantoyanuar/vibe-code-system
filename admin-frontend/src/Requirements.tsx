@@ -1,6 +1,6 @@
 import { Checkbox, ContentSwitcher, Search, Select, SelectItem, Switch, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Tag } from "@carbon/react";
 import { useEffect, useState } from "react";
-import { type Item, type Link, type Release, useApi, type ProgressRow } from "./api";
+import { API, type Item, type Link, type Release, useApi, type ProgressRow } from "./api";
 import { Detail } from "./Detail";
 import { Progress } from "./Implementations";
 import { ModuleSelect, useModules } from "./modules";
@@ -18,14 +18,14 @@ const BUILT = ["functional_requirement", "business_rule", "non_functional"];
 /** The view (arrangement, sorting, level and filters) is kept in the address, after "?". */
 export function Requirements({ selected, params, refresh }: Props) {
   const modules = useModules(refresh);
-  const releases = useApi<Release[]>("/api/releases", refresh);
-  const everything = useApi<Item[]>("/api/requirements", refresh);
-  const links = useApi<Link[]>("/api/requirements/links", refresh);
+  const releases = useApi<Release[]>(`${API}/releases`, refresh);
+  const everything = useApi<Item[]>(`${API}/requirements`, refresh);
+  const links = useApi<Link[]>(`${API}/requirements/links`, refresh);
 
   const filter = new URLSearchParams();
   FILTERS.forEach((key) => params.get(key) && filter.set(key, params.get(key)!));
   // The server searches descriptions too, so filtering is done there.
-  const matching = useApi<Item[]>(filter.size ? `/api/requirements?${filter}` : null, refresh);
+  const matching = useApi<Item[]>(filter.size ? `${API}/requirements?${filter}` : null, refresh);
 
   const arrange = (params.get("arrange") ?? "br") as Arrange;
   const level = Number(params.get("level") ?? 2);
@@ -34,7 +34,7 @@ export function Requirements({ selected, params, refresh }: Props) {
 
   // Nodes that were opened or closed by hand, against what the level says.
   const [toggled, setToggled] = useState(new Set<string>());
-  const built = useApi<ProgressRow[]>("/api/implementations", refresh);
+  const built = useApi<ProgressRow[]>(`${API}/implementations`, refresh);
 
   const set = (changes: Record<string, string>) => {
     const next = new URLSearchParams(params);

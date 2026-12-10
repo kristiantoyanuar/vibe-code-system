@@ -5,5 +5,5 @@ export default defineConfig({
   // nginx serves the admin app under /admin/.
   base: "/admin/",
   plugins: [react()],
-  server: { port: 5174, proxy: { "/api": "http://127.0.0.1:8400" } },
+  server: { port: 5174, proxy: { "/api": "http://127.0.0.1:8400", "/admin-api": "http://127.0.0.1:8400" } },
 });

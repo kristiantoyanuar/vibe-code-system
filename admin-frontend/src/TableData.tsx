@@ -1,5 +1,5 @@
 import { Button, Search, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@carbon/react";
-import { type Rows, useApi } from "./api";
+import { API, type Rows, useApi } from "./api";
 import { link } from "./Tables";
 import { Message } from "./ui";
 
@@ -13,7 +13,7 @@ export function TableData({ table, params, refresh }: { table: string; params: U
   const query = new URLSearchParams({ offset: String(offset), desc: String(desc) });
   if (search) query.set("search", search);
   if (sort) query.set("sort", sort);
-  const { data, error } = useApi<Rows>(`/api/db/tables/${encodeURIComponent(table)}/rows?${query}`, refresh);
+  const { data, error } = useApi<Rows>(`${API}/db/tables/${encodeURIComponent(table)}/rows?${query}`, refresh);
 
   /** The address of this view with some settings changed. Empty ones are left out. */
   const view = (changes: Record<string, string>) => {

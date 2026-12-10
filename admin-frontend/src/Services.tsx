@@ -1,5 +1,5 @@
 import { InlineNotification, Select, SelectItem, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@carbon/react";
-import { type Service, type ServiceDetail, useApi } from "./api";
+import { API, type Service, type ServiceDetail, useApi } from "./api";
 import { Code } from "./Code";
 import { Implements } from "./Implementations";
 import { Markdown } from "./Markdown";
@@ -15,7 +15,7 @@ const link = (name: string, show: string | null, file: string | null) => {
 
 /** The services: what each is for, what it offers and its code, for the running version or the draft. */
 export function Services({ selected, params, refresh }: { selected?: string; params: URLSearchParams; refresh: number }) {
-  const { data, error } = useApi<Service[]>("/api/services", refresh);
+  const { data, error } = useApi<Service[]>(`${API}/services`, refresh);
   if (!data) return <Message error={error} />;
   if (!data.length) return <Message empty="No services yet. They appear here once service_create has been used." />;
   const service = data.find((s) => s.name === selected) ?? data[0];
@@ -46,7 +46,7 @@ function Detail({ service, show, file, refresh }: DetailProps) {
   const { name, liveVersion } = service;
   // Without a choice: what runs, or the draft if nothing does.
   const shown = show ?? (liveVersion ? String(liveVersion) : "draft");
-  const path = `/api/services/${encodeURIComponent(name)}`;
+  const path = `${API}/services/${encodeURIComponent(name)}`;
   const { data, error } = useApi<ServiceDetail>(shown === "draft" ? path : `${path}?version=${Number(shown)}`, refresh);
   if (!data) return <div className="pane detail"><Message error={error} /></div>;
 

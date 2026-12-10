@@ -1,14 +1,19 @@
-import { StrictMode, useEffect, useState } from "react";
+import { Button, InlineNotification, Loading } from "@carbon/react";
+import { StrictMode, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { Centered } from "./Centered";
 import { Changes } from "./Changes";
 import { Documents } from "./Documents";
 import { DataModel } from "./DataModel";
 import { GitTab } from "./GitTab";
+import { PasswordForm } from "./PasswordForm";
 import { Permissions } from "./Permissions";
 import { Requirements } from "./Requirements";
 import { Services } from "./Services";
 import { Shell, TABS, type Tab } from "./Shell";
+import { SignIn } from "./SignIn";
 import { Users } from "./Users";
+import { me, SESSION_LOST, signOut, type Me } from "./api";
 import "./style.scss";
 
 /** The address after # is "tab" or "tab/selection", optionally followed by "?" and view settings. */
@@ -18,7 +23,7 @@ const route = () => {
   return { tab, selected: selected || undefined, params: new URLSearchParams(query) };
 };
 
-function App() {
+function Tabs({ user, problem, onSignOut }: { user: Me; problem: string; onSignOut: () => void }) {
   const [{ tab, selected, params }, setRoute] = useState(route);
   const [refresh, setRefresh] = useState(0);
 
@@ -35,7 +40,8 @@ function App() {
   }, [current]);
 
   return (
-    <Shell current={current} onRefresh={() => setRefresh((n) => n + 1)}>
+    <Shell current={current} user={user} onRefresh={() => setRefresh((n) => n + 1)} onSignOut={onSignOut}>
+      {problem && <InlineNotification kind="error" lowContrast hideCloseButton title={problem} />}
       <h1 className="page-title">{TABS[current].title}</h1>
       {current === "requirements" && <Requirements selected={selected} params={params} refresh={refresh} />}
       {current === "permissions" && <Permissions selected={selected} params={params} refresh={refresh} />}
@@ -47,6 +53,91 @@ function App() {
       {current === "git" && <GitTab selected={selected} params={params} refresh={refresh} />}
     </Shell>
   );
+}
+
+function App() {
+  // undefined until the server has answered, null when nobody (who may use this app) is signed in.
+  const [user, setUser] = useState<Me | null>();
+  const [problem, setProblem] = useState("");
+  // Said on the sign-in page, after a user without the role ADMIN was signed out.
+  const [notice, setNotice] = useState("");
+
+  const load = useCallback(
+    () =>
+      me()
+        .then(async (found) => {
+          setProblem("");
+          if (found && !found.roles.includes("ADMIN")) {
+            // Before anything else, also for a temporary password: this app is for ADMIN only.
+            await signOut().catch(() => undefined);
+            setNotice(`${found.displayName} does not have the role ADMIN, so the admin app is not open to this user. Signed out.`);
+            setUser(null);
+            return;
+          }
+          // Not the same object again, or every tab would be drawn anew each time the window gains focus.
+          setUser((before) => (before && found && JSON.stringify(before) === JSON.stringify(found) ? before : found));
+          if (found) setNotice("");
+        })
+        .catch((error: Error) => setProblem(error.message)),
+    [],
+  );
+
+  // Asked again when the window gains focus or the API turns a request away, so that an ended session shows.
+  useEffect(() => {
+    load();
+    addEventListener("focus", load);
+    addEventListener(SESSION_LOST, load);
+    return () => {
+      removeEventListener("focus", load);
+      removeEventListener(SESSION_LOST, load);
+    };
+  }, [load]);
+
+  async function leave() {
+    try {
+      await signOut();
+      location.hash = "";
+      setNotice("");
+      setUser(null);
+      setProblem("");
+    } catch (error) {
+      setProblem(`Not signed out: ${(error as Error).message}`);
+    }
+  }
+
+  useEffect(() => {
+    if (!user) document.title = "Sign in - Veridia HQ";
+  }, [user]);
+
+  const alert = problem && <InlineNotification kind="error" lowContrast hideCloseButton title={problem} />;
+
+  if (user === undefined) {
+    return problem ? (
+      <Centered title="Not available">
+        {alert}
+        <Button onClick={load}>Try again</Button>
+      </Centered>
+    ) : (
+      <Loading description="Loading" />
+    );
+  }
+
+  if (user === null) return <SignIn onSignedIn={load} notice={notice} />;
+
+  if (user.mustChangePassword) {
+    return (
+      <Centered title="Choose your password">
+        <p className="centered__note">Your password is temporary. Replace it to continue.</p>
+        {alert}
+        <PasswordForm username={user.username} onChanged={load} />
+        <Button kind="ghost" onClick={leave}>
+          Sign out
+        </Button>
+      </Centered>
+    );
+  }
+
+  return <Tabs user={user} problem={problem} onSignOut={leave} />;
 }
 
 createRoot(document.getElementById("root")!).render(

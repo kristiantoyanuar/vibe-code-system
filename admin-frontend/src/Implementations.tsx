@@ -1,5 +1,5 @@
 import { Tag } from "@carbon/react";
-import { type ImplementationLink, type RequirementProgress, useApi } from "./api";
+import { API, type ImplementationLink, type RequirementProgress, useApi } from "./api";
 import { Message, Status, when } from "./ui";
 
 const place = (link: ImplementationLink) =>
@@ -18,7 +18,7 @@ export function Progress({ value }: { value: string }) {
 
 /** On a requirement's page: how far it is and everything built for it. */
 export function ImplementedBy({ code, refresh }: { code: string; refresh: number }) {
-  const { data, error } = useApi<RequirementProgress>(`/api/implementations?code=${encodeURIComponent(code)}`, refresh);
+  const { data, error } = useApi<RequirementProgress>(`${API}/implementations?code=${encodeURIComponent(code)}`, refresh);
   if (!data) return error === "HTTP 404" ? null : <Message error={error} />;
 
   const current = data.links.filter((link) => link.current);
@@ -49,7 +49,7 @@ export function ImplementedBy({ code, refresh }: { code: string; refresh: number
 /** On an artifact's page: the requirements one version of it was linked to. */
 export function Implements({ kind, name, version, refresh }: { kind: string; name: string; version: number; refresh: number }) {
   const query = new URLSearchParams({ kind, name, version: String(version) });
-  const { data, error } = useApi<ImplementationLink[]>(`/api/implementations?${query}`, refresh);
+  const { data, error } = useApi<ImplementationLink[]>(`${API}/implementations?${query}`, refresh);
   if (!data) return <Message error={error} />;
   return <Codes links={data} />;
 }
