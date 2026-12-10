@@ -19,6 +19,8 @@ class Sessions {
 
     static final String COOKIE = "session";
     static final int HOURS = 12;
+    /** The path nginx serves the admin API under (box/nginx.conf): the cookie must be sent to it as well. */
+    static final String ADMIN_COOKIE_PATH = "/admin-api";
 
     record Session(String tokenHash, long userId, String username, String displayName, Set<String> roles,
             boolean mustChangePassword, boolean fromCookie) {}

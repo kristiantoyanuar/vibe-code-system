@@ -139,9 +139,15 @@ class AuthController {
                 + MAX_FAILURES + " wrong tries a user is locked for " + LOCK_MINUTES + " minutes");
     }
 
+    /**
+     * Sent only under the paths the API is reached by: /api (the main app) and /admin-api (the admin app, which
+     * nginx maps to the admin port). Both carry the same token.
+     */
     private static void cookie(HttpServletResponse response, String value, Duration age) {
-        // Not "secure": the box has no TLS.
-        response.addHeader(HttpHeaders.SET_COOKIE, ResponseCookie.from(Sessions.COOKIE, value)
-                .httpOnly(true).sameSite("Strict").path("/api").maxAge(age).build().toString());
+        for (String path : new String[] {"/api", Sessions.ADMIN_COOKIE_PATH}) {
+            // Not "secure": the box has no TLS.
+            response.addHeader(HttpHeaders.SET_COOKIE, ResponseCookie.from(Sessions.COOKIE, value)
+                    .httpOnly(true).sameSite("Strict").path(path).maxAge(age).build().toString());
+        }
     }
 }
