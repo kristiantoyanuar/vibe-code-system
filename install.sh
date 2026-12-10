@@ -11,6 +11,9 @@
 # It asks for: where the box is reached from outside (a domain or a public IP, or nothing), the install password
 # and the first ADMIN user. Everything can also be given as environment variables, to run without a terminal:
 #   SITE_ADDRESS INSTALL_PASSWORD ADMIN_USER ADMIN_PASSWORD   (SITE_ADDRESS=none: no public access)
+# On a machine that already has an install, RESET=install, RESET=admin or RESET=install,admin (also: both) sets a new
+# generated install password and/or a new password for ADMIN_USER (default admin), shown once at the end. Without
+# RESET, and without a terminal to ask on, nothing is reset. A first install ignores RESET.
 # Other settings: INSTALL_DIR (default ~/vibe-code-system), REPO, BRANCH, BOX_URL (where this script reaches the box).
 set -euo pipefail
 umask 077
@@ -41,6 +44,8 @@ ask() { # ask VARIABLE "question" [default]: keeps a value already in the enviro
   printf -v "$var" '%s' "${answer:-$default}"
 }
 
+random_password() { openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | cut -c1-24; }
+
 ask_secret() { # ask_secret VARIABLE "question" minimum: Enter alone makes a random one
   local var="$1" question="$2" min="$3" first second
   [ -n "${!var:-}" ] && return 0
@@ -48,7 +53,7 @@ ask_secret() { # ask_secret VARIABLE "question" minimum: Enter alone makes a ran
   while true; do
     read -r -s -p "$question (at least $min characters, Enter for a random one): " first </dev/tty; echo
     if [ -z "$first" ]; then
-      printf -v "$var" '%s' "$(openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | cut -c1-24)"
+      printf -v "$var" '%s' "$(random_password)"
       GENERATED="$GENERATED $var"
       return 0
     fi
@@ -62,6 +67,170 @@ ask_secret() { # ask_secret VARIABLE "question" minimum: Enter alone makes a ran
 json() { sed 's/\\/\\\\/g; s/"/\\"/g'; }
 
 GENERATED=""
+
+# ---- reset functions: begin (box/installer-reset-check.sh runs these with stub programs)
+NGINX_DIR="${NGINX_DIR:-/etc/nginx}"
+API_URL="http://127.0.0.1:8080"   # the main app, on the loopback address only
+RESET_INSTALL=no
+RESET_ADMIN=no
+NEW_INSTALL_PASSWORD=""
+NEW_ADMIN_PASSWORD=""
+SET_PW_ERROR=""
+
+# Signs in with a temporary password and replaces it (the way the first install does).
+# The passwords go to curl on stdin, not on its command line. The session token is on it, as before.
+set_user_password() { # set_user_password user temporary new: on failure sets SET_PW_ERROR and returns 1
+  local user="$1" temporary="$2" new="$3" token
+  token=$(printf '{"username":"%s","password":"%s"}' "$user" "$temporary" \
+    | curl -fsS -H 'Content-Type: application/json' --data-binary @- "$BOX_URL/api/auth/login" \
+    | sed -n 's/.*"token":"\([^"]*\)".*/\1/p') || token=""
+  if [ -z "$token" ]; then SET_PW_ERROR="Could not sign in as the new user."; return 1; fi
+  printf '{"currentPassword":"%s","newPassword":"%s"}' "$temporary" "$(printf '%s' "$new" | json)" \
+    | curl -fsS -H 'Content-Type: application/json' -H "Authorization: Bearer $token" --data-binary @- \
+        "$BOX_URL/api/auth/password" >/dev/null \
+    || { SET_PW_ERROR="Could not set the password."; return 1; }
+}
+
+show_reset_passwords() {
+  if [ -n "$NEW_INSTALL_PASSWORD" ]; then
+    echo "New install password (user 'install'): $NEW_INSTALL_PASSWORD"
+    echo "The old one no longer works: MCP clients get 401 until they are updated. Claude Code:"
+    echo "  claude mcp add --transport http box $BOX_URL/mcp \\"
+    echo "    --header \"Authorization: Basic $(printf 'install:%s' "$NEW_INSTALL_PASSWORD" | base64 | tr -d '\n')\""
+    echo "  (a public box: use https://<its address>/mcp instead of $BOX_URL/mcp)"
+  fi
+  if [ -n "$NEW_ADMIN_PASSWORD" ]; then echo "New password of $ADMIN_USER: $NEW_ADMIN_PASSWORD"; fi
+  if [ -n "$NEW_INSTALL_PASSWORD$NEW_ADMIN_PASSWORD" ]; then
+    echo "New passwords are shown once and are not stored in plain text. Keep them somewhere safe."
+  fi
+}
+
+# Stops with a message; first shows a password that was already changed, so that nobody is locked out.
+reset_die() { { printf '\nERROR: %s\n' "$*"; show_reset_passwords; } >&2; exit 1; }
+
+reset_parse() { # reset_parse "install,admin": sets RESET_INSTALL and RESET_ADMIN; fails on a word it does not know
+  local word list
+  local -a words
+  RESET_INSTALL=no; RESET_ADMIN=no
+  list=$(printf '%s' "$1" | tr 'A-Z' 'a-z' | tr -d ' \t')
+  IFS=, read -r -a words <<<"$list"
+  for word in ${words[@]+"${words[@]}"}; do
+    case "$word" in
+      none|"") ;;
+      install) RESET_INSTALL=yes ;;
+      admin) RESET_ADMIN=yes ;;
+      both) RESET_INSTALL=yes; RESET_ADMIN=yes ;;
+      *) RESET_INSTALL=no; RESET_ADMIN=no; return 1 ;;
+    esac
+  done
+}
+
+reset_choose() { # on an earlier install: from RESET, else asks if there is a terminal, else nothing
+  local answer="${RESET:-}"
+  if [ "$KEEP" = no ]; then
+    [ -z "$answer" ] || echo "RESET is ignored: a first install sets both passwords anyway."
+    return 0
+  fi
+  if [ -z "$answer" ] && have_tty; then
+    while true; do
+      read -r -p "Reset a password? [none/install/admin/both] [none]: " answer </dev/tty
+      if reset_parse "${answer:-none}"; then break; fi
+      echo "Answer none, install, admin or both."
+    done
+  fi
+  reset_parse "${answer:-none}" || die "RESET is '$answer': use none, install, admin, install,admin or both."
+  if [ "$RESET_ADMIN" = yes ]; then
+    if [ -z "${ADMIN_USER:-}" ]; then
+      if have_tty; then ask ADMIN_USER "User whose password is reset" "admin"; else ADMIN_USER=admin; fi
+    fi
+    [[ "$ADMIN_USER" =~ ^[a-z][a-z0-9._-]{1,49}$ ]] || die "The user name is 2 to 50 lower case letters, digits, dots, hyphens, underscores, starting with a letter."
+  fi
+  return 0
+}
+
+# Reads the users from the running box; stops (before anything is changed) unless ADMIN_USER exists and has ADMIN.
+reset_admin_check() {
+  local list line name admins="" found=no
+  list=$(curl -fsS "$API_URL/api/users") \
+    || die "The box does not answer on $API_URL, so the password of $ADMIN_USER cannot be reset. It must be running. Check: systemctl status super-engineer-platform (Alpine: rc-service super-engineer-platform status), log: journalctl -u super-engineer-platform (Alpine: /var/log/super-engineer/platform.log). Start: systemctl start super-engineer-platform (Alpine: rc-service super-engineer-platform start)."
+  while IFS= read -r line; do
+    case "$line" in *'"roles":['*'"ADMIN"'*) ;; *) continue ;; esac
+    name=$(printf '%s' "$line" | sed -n 's/.*"username":"\([^"]*\)".*/\1/p')
+    admins="$admins $name"
+    [ "$name" != "$ADMIN_USER" ] || found=yes
+  done < <(printf '%s' "$list" | sed 's/},{/}\
+{/g')
+  [ "$found" = yes ] || die "There is no user '$ADMIN_USER' with the role ADMIN. Users that have it:${admins:- (none)}. Nothing was changed. Name one with ADMIN_USER."
+}
+
+reset_admin_password() {
+  local reply temporary new
+  reply=$(printf '{}' | curl -fsS -H 'Content-Type: application/json' --data-binary @- \
+    "$API_URL/api/users/$ADMIN_USER/reset-password") \
+    || reset_die "Could not reset the password of $ADMIN_USER. It was not changed."
+  temporary=$(printf '%s' "$reply" | sed -n 's/.*"temporaryPassword":"\([^"]*\)".*/\1/p')
+  [ -n "$temporary" ] || reset_die "The reset gave no password. Answer was: $reply"
+  new=$(random_password)
+  if ! set_user_password "$ADMIN_USER" "$temporary" "$new"; then
+    reset_die "$SET_PW_ERROR $ADMIN_USER now has the TEMPORARY password $temporary (it must be changed at the first sign-in; run the installer again with RESET=admin, or use the admin app, to set another)."
+  fi
+  NEW_ADMIN_PASSWORD="$new"
+}
+
+reset_install_password() {
+  local file="$NGINX_DIR/install.htpasswd" conf="$NGINX_DIR/install-auth.conf" had_file=no had_conf=no
+  local prev_file prev_conf hash pw ngx_user out
+  pw=$(random_password)
+  hash=$(printf '%s' "$pw" | openssl passwd -apr1 -stdin) && [ -n "$hash" ] || die "openssl could not make the password hash."
+  # Copies of the two files, mode 600, removed before this function ends.
+  prev_file=$(mktemp) && prev_conf=$(mktemp) || die "Could not make a temporary file."
+  if [ -f "$file" ]; then cp "$file" "$prev_file"; had_file=yes; fi
+  if [ -f "$conf" ]; then cp "$conf" "$prev_conf"; had_conf=yes; fi
+  restore() {
+    if [ "$had_file" = yes ]; then cat "$prev_file" > "$file"; else rm -f "$file"; fi
+    if [ "$had_conf" = yes ]; then cat "$prev_conf" > "$conf"; else rm -f "$conf"; fi
+    rm -f "$prev_file" "$prev_conf"
+  }
+  write_files() {
+    # An existing file is written in place, so its owner, group and mode stay. A new one is made as native-install.sh does.
+    printf 'install:%s\n' "$hash" > "$file" || return 1
+    if [ "$had_file" = no ]; then
+      ngx_user=$(awk '/^user[ \t]/ {gsub(";", "", $2); print $2; exit}' "$NGINX_DIR/nginx.conf" 2>/dev/null)
+      chmod 640 "$file" && chgrp "${ngx_user:-www-data}" "$file" || return 1
+    fi
+    if [ "$had_conf" = no ] || grep -q 'auth_basic off' "$conf"; then
+      printf 'auth_basic "Super Engineer";\nauth_basic_user_file %s;\n' "$file" > "$conf" || return 1
+    fi
+  }
+  if ! write_files; then restore; die "Could not write the install password files. The old ones are back."; fi
+  if ! out=$(nginx -t 2>&1); then
+    restore
+    printf '%s\n' "$out" >&2
+    die "nginx -t failed with the new install password. The old files are back and nginx was not touched; the password was not changed."
+  fi
+  rm -f "$prev_file" "$prev_conf"
+  NEW_INSTALL_PASSWORD="$pw"
+  if [ "$FAMILY" = alpine ]; then
+    rc-service nginx reload >/dev/null 2>&1 || rc-service nginx restart >/dev/null 2>&1 || rc-service nginx start
+  else
+    systemctl reload nginx || systemctl restart nginx
+  fi || reset_die "nginx did not reload. The new install password is in $file but nginx may still use the old one: restart nginx by hand."
+}
+
+reset_run() { # the step after the install: only if asked; the user is checked first, so a wrong name changes nothing
+  [ "$RESET_INSTALL" = yes ] || [ "$RESET_ADMIN" = yes ] || return 0
+  say "Resetting"
+  if [ "$RESET_ADMIN" = yes ]; then reset_admin_check; fi
+  if [ "$RESET_INSTALL" = yes ]; then reset_install_password; fi
+  if [ "$RESET_ADMIN" = yes ]; then reset_admin_password; fi
+}
+
+reset_finish() { # the last lines of the run
+  [ -n "$NEW_INSTALL_PASSWORD$NEW_ADMIN_PASSWORD" ] || return 0
+  echo
+  show_reset_passwords
+}
+# ---- reset functions: end
 
 # ---------------------------------------------------------------- 1. what this machine has
 say "Checking this machine"
@@ -112,6 +281,7 @@ say "Settings"
 if [ -f "$MARK" ]; then
   echo "An earlier install is here: keeping its settings and data. (To start again, see docs/installer.md.)"
   KEEP=yes
+  reset_choose
 else
   KEEP=no
   echo "Where is the box reached from outside? /mcp, the admin app (/admin/) and the main app (/) are public, over HTTPS;"
@@ -130,6 +300,8 @@ else
     [[ "${!secret}" != *[[:cntrl:]]* ]] || die "$secret has a control character."
   done
 fi
+
+if [ "$KEEP" = no ]; then reset_choose; fi
 
 TLS_MODE=domain
 if [ -n "${SITE_ADDRESS:-}" ]; then
@@ -171,13 +343,11 @@ if [ "$KEEP" = no ]; then
     || die "Could not create the user. The box is running: look at its log (journalctl -u super-engineer-platform, or /var/log/super-engineer/platform.log)."
   temporary=$(printf '%s' "$made" | sed -n 's/.*"temporaryPassword":"\([^"]*\)".*/\1/p')
   [ -n "$temporary" ] || die "The user already exists, so no password was set. Answer was: $made"
-  token=$(curl -fsS -H 'Content-Type: application/json' "$BOX_URL/api/auth/login" \
-    -d "{\"username\":\"$ADMIN_USER\",\"password\":\"$temporary\"}" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
-  [ -n "$token" ] || die "Could not sign in as the new user."
-  curl -fsS -H 'Content-Type: application/json' -H "Authorization: Bearer $token" "$BOX_URL/api/auth/password" \
-    -d "{\"currentPassword\":\"$temporary\",\"newPassword\":\"$(printf '%s' "$ADMIN_PASSWORD" | json)\"}" >/dev/null \
-    || die "Could not set the password."
+  set_user_password "$ADMIN_USER" "$temporary" "$ADMIN_PASSWORD" || die "$SET_PW_ERROR"
 fi
+
+# ---------------------------------------------------------------- 5b. reset a password, only if asked
+reset_run
 
 # ---------------------------------------------------------------- 6. what to do next
 say "Done"
@@ -219,3 +389,4 @@ if [ "$KEEP" = no ]; then
     echo "Generated passwords are shown once and are not stored in plain text. Keep them somewhere safe."
   fi
 fi
+reset_finish
