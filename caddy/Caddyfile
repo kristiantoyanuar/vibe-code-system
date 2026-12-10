@@ -1,5 +1,7 @@
-# The public face of the box: only /mcp, over HTTPS. Everything else is answered 404 here; the admin app, the platform
-# API, the main app and the Git copy stay on 127.0.0.1:8400 (docs/public-mcp.md).
+# The public face of the box, over HTTPS (user decision 2026-12-10): /mcp, the admin app (/admin/, /admin-api/) and the
+# main app (/ and /api/). The Git copy (/git/) is not public: it answers 404 here, and is reached through the ssh
+# tunnel to 127.0.0.1:8400. nginx in the box decides what exists and who must give the install password
+# (docs/public-mcp.md).
 #
 # SITE_ADDRESS is a domain name or a public IP address, TLS_MODE is "domain" or "ip" (both from .env).
 {
@@ -12,14 +14,30 @@
 	import tls-{$TLS_MODE}.caddy
 
 	# Exactly /mcp. The box's nginx wants a local Host name, asks for the install password and refuses requests that
-	# carry an Origin header.
+	# carry an Origin header. This block stays apart from the one below and is unchanged, so that the long-lived MCP
+	# stream is passed on exactly as before.
 	handle /mcp {
 		reverse_proxy {$UPSTREAM:box:80} {
 			header_up Host 127.0.0.1
 		}
 	}
 
-	handle {
+	# The Git copy is not public. nginx also refuses it for anything that came through Caddy (a path such as
+	# /x/../git/app.git/ does not match here and is stopped there): box/nginx.conf.
+	@git path /git /git/*
+	handle @git {
 		respond "Not found" 404
+	}
+
+	# Everything else goes to the box: the admin app, /admin-api/, /api/ and the main app's pages. nginx answers 404
+	# for what does not exist. Host is set to a local name because nginx refuses others. The two headers tell the box
+	# who the visitor is (for the sign-in rate limit) and that the request came over HTTPS (for the Secure cookie);
+	# header_up replaces what the visitor sent, so neither can be forged from outside.
+	handle {
+		reverse_proxy {$UPSTREAM:box:80} {
+			header_up Host 127.0.0.1
+			header_up X-Forwarded-Proto https
+			header_up X-Real-IP {remote_host}
+		}
 	}
 }
