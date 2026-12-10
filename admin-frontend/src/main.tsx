@@ -1,6 +1,7 @@
 import { Button, InlineNotification, Loading } from "@carbon/react";
 import { StrictMode, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { Box } from "./Box";
 import { Centered } from "./Centered";
 import { Changes } from "./Changes";
 import { Documents } from "./Documents";
@@ -50,6 +51,7 @@ function Tabs({ user, problem, onSignOut }: { user: Me; problem: string; onSignO
       {current === "processes" && <Documents selected={selected} refresh={refresh} />}
       {current === "services" && <Services selected={selected} params={params} refresh={refresh} />}
       {current === "changes" && <Changes params={params} refresh={refresh} />}
+      {current === "box" && <Box refresh={refresh} />}
       {current === "git" && <GitTab selected={selected} params={params} refresh={refresh} />}
     </Shell>
   );

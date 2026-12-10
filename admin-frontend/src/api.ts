@@ -221,3 +221,24 @@ export type User = {
 
 /** One page of a table's rows, every value as text. */
 export type Rows = { columns: string[]; rows: (string | null)[][]; total: number; offset: number; limit: number };
+
+/** What an export holds (and, in the export file, manifest.json): the answer of /export/summary. */
+export type BoxSummary = {
+  format: number;
+  createdAt: string;
+  postgresMajor: number;
+  platformMigration: string | null;
+  counts: {
+    requirements: number;
+    links: number;
+    modules: number;
+    users: number;
+    activeAdmins: number;
+    processVersions: number;
+    serviceVersions: number;
+    migrations: number;
+    appTables: Record<string, number>;
+  };
+  services: { name: string; version: number }[];
+  processes: { name: string; version: number }[];
+};
