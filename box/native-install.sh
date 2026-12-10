@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs the box on the machine itself, with no Docker: PostgreSQL 17, the two Java apps and nginx as services, and
-# Caddy in front of /mcp when there is a public address. Run by install.sh as root, on
+# Caddy in front of the box (/mcp, the admin app, the main app) when there is a public address. Run by install.sh as root, on
 #   - Ubuntu 22.04/24.04 or Debian 13 (apt, systemd), or
 #   - Alpine 3.21 or newer (apk, OpenRC).
 # See docs/installer.md. Safe to run again: it rebuilds and restarts.
@@ -297,7 +297,7 @@ fi
 svc_enable super-engineer-platform super-engineer-mcp
 svc_restart super-engineer-platform super-engineer-mcp
 
-# ---------------------------------------------------------------- 7. Caddy, only for a public /mcp
+# ---------------------------------------------------------------- 7. Caddy, only when there is a public address
 # Settings are kept in /etc/super-engineer/caddy.env so that a later run, with no address given, keeps them.
 CADDY_ENV=/etc/super-engineer/caddy.env
 if [ -z "$SITE_ADDRESS" ] && [ -f "$CADDY_ENV" ]; then
@@ -305,7 +305,7 @@ if [ -z "$SITE_ADDRESS" ] && [ -f "$CADDY_ENV" ]; then
   . "$CADDY_ENV"
 fi
 if [ -n "$SITE_ADDRESS" ]; then
-  say "Caddy (HTTPS for /mcp)"
+  say "Caddy (HTTPS for /mcp, the admin app and the main app)"
   printf 'SITE_ADDRESS=%s\nTLS_MODE=%s\n' "$SITE_ADDRESS" "$TLS_MODE" > "$CADDY_ENV"
   if [ "$FAMILY" = debian ]; then
     if ! command -v caddy >/dev/null; then
@@ -366,7 +366,7 @@ RUNEOF
     chown "${caddy_user%%:*}:${caddy_user##*:}" "$LOGS/caddy.log"
     cat > /etc/init.d/super-engineer-caddy <<INITEOF
 #!/sbin/openrc-run
-description="Caddy: HTTPS in front of /mcp"
+description="Caddy: HTTPS in front of the box"
 command="$caddy_run"
 command_user="$caddy_user"
 supervisor="supervise-daemon"
@@ -411,6 +411,12 @@ if [ -n "$SITE_ADDRESS" ]; then
   done
   if [ "$code" = 401 ]; then
     echo "Public /mcp answers on port 443 (401 without the password, as it should)."
+    # Only to be seen, not a condition: the admin app must ask for the install password through Caddy too (401), the
+    # main app must answer (200) and /git/ must not (404 from Caddy).
+    for path in /admin/ / /git/app.git/; do
+      echo "  https://$SITE_ADDRESS$path -> $(curl -sk --max-time 8 -o /dev/null -w '%{http_code}' --resolve "$SITE_ADDRESS:443:127.0.0.1" "https://$SITE_ADDRESS$path" || true)"
+    done
+    echo "  (expected: 401 for /admin/ with an install password set, 200 for /, 404 for /git/app.git/)"
   else
     echo >&2
     echo "WARNING: the box works, but the public HTTPS front does not answer on port 443 (got: $code)." >&2

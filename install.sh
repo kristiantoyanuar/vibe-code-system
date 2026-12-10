@@ -114,8 +114,9 @@ if [ -f "$MARK" ]; then
   KEEP=yes
 else
   KEEP=no
-  echo "Where is the box reached from outside? Only /mcp is public, over HTTPS. Give a domain name whose DNS already"
-  echo "points here, or this machine's public IP address. Enter alone: not public (reached through ssh -L only)."
+  echo "Where is the box reached from outside? /mcp, the admin app (/admin/) and the main app (/) are public, over HTTPS;"
+  echo "the Git copy (/git/) is not. Give a domain name whose DNS already points here, or this machine's public IP"
+  echo "address. Enter alone: not public (reached through ssh -L only)."
   ask SITE_ADDRESS "Domain or public IP"
   case "${SITE_ADDRESS:-none}" in
     none) SITE_ADDRESS="" ;;
@@ -192,6 +193,12 @@ if [ -n "${SITE_ADDRESS:-}" ] && ! (exec 3<>/dev/tcp/127.0.0.1/443) 2>/dev/null;
   echo "WARNING: nothing listens on port 443 here, so the public https://$SITE_ADDRESS/mcp does NOT work yet."
   echo "See the Caddy lines above. The rest of the box works through the ssh tunnel."
 elif [ -n "${SITE_ADDRESS:-}" ]; then
+  echo
+  echo "Public (HTTPS):"
+  echo "  https://$SITE_ADDRESS/mcp     MCP (install password)"
+  echo "  https://$SITE_ADDRESS/admin/  admin app (install password, then the ADMIN user's sign-in)"
+  echo "  https://$SITE_ADDRESS/        main app (its own sign-in only: no install password)"
+  echo "Not public: /git/ (a clone needs the ssh tunnel). The tunnel still works for everything: ssh -L 8400:127.0.0.1:8400 <this machine>."
   echo
   echo "MCP, public:  https://$SITE_ADDRESS/mcp"
   echo "Claude Code:  claude mcp add --transport http box https://$SITE_ADDRESS/mcp \\"
