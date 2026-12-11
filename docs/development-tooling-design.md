@@ -1,7 +1,7 @@
 # Tools for the development process: design
 
-11 December 2026. Status: **proposal**. Step 1a (logs and dry run) is built and awaits review (11 December 2026). Nothing else is built.
-Decision A (11 December 2026, user): tests run live in a rolled back transaction (A1), not on a scratch database.
+11 December 2026. Status: **proposal**. Step 1a (logs and dry run) is built and installed in the box (11 December 2026, on branch `service-logs-dry-run`). Step 1 was revised the same day after the second review. Nothing else is built.
+Decision A (11 December 2026, user): tests first run live in a rolled back transaction (A1). A sandbox database for tests that need a commit is step 1c, after a spike. 11 December 2026, user: help the reviewer reach the goals in the second review.
 
 ## Why
 
@@ -55,50 +55,146 @@ biggest blocker; then safety; then the platform gaps.
 
 ### Step 1: See and test services
 
-**Tools**
+Revised 11 December 2026 after a second review, "Testing tools to develop" in the Claude Doc named above. That review
+tried to test a deployed service from the cloud and found: no test runner, no way to reach the server or to act as
+other users, append-only tables that keep test data, no sandbox, no logs, and no evidence on completion. The step now
+has four parts. Each is reviewed before the next.
 
-| Tool | Does |
+**The reviewer's goals, and how this step meets them**
+
+| Goal | Met by |
 | --- | --- |
-| `service_logs` | Reads recent log lines of one running service: time, level, message. Filters by level and by text. Read only |
-| `service_test` | Runs the tests of a service's draft and returns one result per test: name, passed or failed, message, time |
-| `service_deploy` with `dry_run` | Starts the draft beside the live version, checks it answers, then throws it away. The live version is not touched |
+| Run tests from outside, with no network path to the box | Tests run inside the backend, started by an MCP tool (1b) |
+| Act as several users (maker-checker, roles) | `as` on each step or test: a chosen username and roles, no real user and no token (1b) |
+| Test data must not stay | Rollback mode: the whole run is one transaction that is rolled back. Append-only triggers block deletes, not a rollback (1b) |
+| See what the code logged | `service_logs` (1a, built) and the log lines of each run in its result (1b) |
+| Check wiring before deploy | Dry run (1a, built), with added and removed APIs (1b) |
+| Evidence on completion, by requirement | Tests name the codes they prove; stored in `adm_test_run` (1b); used by step 2 |
+| Tests that need a commit, fixtures, snapshots | Sandbox database (1c), after a spike |
+| Regression by requirement, release or service; deploy gate | Stored scenarios and a deploy check (1d) |
 
-**How logs work.** Each service version already has its own context. Log lines whose logger name starts with
-`service.<name>` go into a bounded in memory buffer per service (for example the last 2,000 lines), tagged with the
-version. Nothing is stored in the database in the first version. A restart clears it. This is enough to find a
-failure after a test or a deploy.
+#### 1a: Logs and dry run (built, 11 December 2026)
 
-**How tests work.** A test is a Java file in the service, named `*Test.java`, with methods that return normally or
-throw. The platform has no test library (a decision of this project), so a small contract is added to
-`dev.superengineer.api`: a `ServiceTest` interface with a `run(TestContext)` method, where the context offers a
-`JdbcTemplate`, a way to call the service's own REST addresses, and a signed in test user with chosen roles.
-Test files are compiled with the draft but **not** put in the deployed version's context, so they never run in
-production traffic.
+`service_logs` and `service_deploy` with `dry_run`. See `services.md`.
 
-**Open decision A (user): where do tests run?**
+#### 1b: Test runner in rollback mode
 
-| Option | Good | Bad |
-| --- | --- | --- |
-| A1. Live, in a rolled back transaction: tests run on the real database inside a transaction that is always rolled back | Cheap, uses real data and real tables, no copy | A bug in a test, or code that commits on its own connection, can change real data. Cannot test things that need a commit |
-| A2. A scratch database copy: the platform copies the `app` schema (and data if asked) into a throwaway database, runs the draft against it, drops it | Safe. Real data is never touched. Can test commits | Needs the copy step, more disk and time. The box already has code for working with several databases (`BoxDatabases`), which helps |
+**Tool.** `service_test` takes a service name and either of:
 
-Recommendation: **A2**, with the schema only by default and data on request. It costs more, but R1 handles money and
-posted journals are protected by triggers, so a test must be able to commit and fail like the real thing. A1 can
-come later as a cheap mode.
+- the service's own Java tests (files named `*Test.java`), or
+- **scenarios** given in the call (nothing is stored, nothing is deployed).
 
-**Evidence.** Every `service_test` run is stored (table `adm_test_run`, with one row per test) with the service,
-draft or version number, who asked and the time. A run has an id. This is what step 2 uses as evidence.
+It returns a run id and a result for each test and each step.
 
-**Check:** `ServiceCheck` is extended to deploy a test service, run a passing and a failing test, and read the logs.
+**How a run works.** The draft is started in a throwaway context, as in a dry run. The platform opens one transaction
+on the platform transaction manager, runs everything, and always rolls back. The draft's `@Transactional` methods join
+it, and the process engine's data source is transaction aware, so process runs roll back too. One run at a time, with
+a time limit for each step and for the run. Test classes are compiled for the run but left out of the class loader of
+a deploy and of a dry run; they stay in the stored version files, so rollback keeps them.
+
+**Scenario format.** JSON, so an agent can write and read it without Java:
+
+```
+{ "name": "second approver is needed above the limit",
+  "proves": ["FR-23", "RULE-31"],
+  "steps": [
+    { "as": { "user": "alice", "roles": ["ROLE-ACCOUNTANT"] },
+      "request": "POST /api/s/journal/journals", "body": { ... },
+      "expect": { "status": 200, "json": { "$.id": "exists" } },
+      "save": { "id": "$.id" } },
+    { "as": { "user": "bob", "roles": ["ROLE-APPROVER"] },
+      "request": "POST /api/s/journal/journals/{id}/approve",
+      "expect": { "status": 200 } },
+    { "query": "select status from app.journal where id = {id}",
+      "expect": { "value": "waiting" } }
+  ] }
+```
+
+- A step is a request (method, address under `/api/s/<service>`, optional body and query) or a `query` (one `select`).
+- `as` names a username and **role codes**. The roles must exist (`role_list`), so a typo is an error and not a test
+  that silently has no rights. The user need not exist in the user table: services see only `Users.current()`.
+  A step without `as` uses the one before it.
+- `expect` can test the status, JSON fields (a small path form: `$.a.b[0]`, with equals, exists, matches, contains),
+  and the text of the body. `save` keeps a value for later steps, used as `{name}`.
+- All steps share one transaction, so a maker-checker flow with several users works. It also means a scenario cannot
+  test what happens only at commit (1c).
+- `proves` lists requirement codes. A scenario or Java test that passes proves them for that service version.
+
+**Java tests.** For logic that is easier in code. A class in the service, named `*Test`, with public methods named
+`test*(TestContext t)`, where `TestContext` (in `dev.superengineer.api`) offers `bean(Class)`, `jdbc()`, `as(user,
+roles)`, `call(method, address, body)`, `proves(codes...)` and a failure is any thrown error.
+
+**The request bridge.** The backend has no `spring-test`, and a new dependency means a box rebuild that needs Maven
+Central, which this network refuses. A small bridge (JDK proxies over the servlet request and response) calls the
+draft's own `DispatcherServlet` in the same thread, with the chosen user in place of the sign-in filter. It is tested
+in `ServiceCheck`. If it turns out fragile, the first version ships with bean-level Java tests and no REST calls, and
+we say so.
+
+**Results.** For each step: the request, the status, the answer (cut at a size), what was expected, whether it passed
+and the time. The run also returns the **log lines written during the run**, and the draft's APIs.
+
+**Stored.** `V15` adds `adm_test_run` (service, the draft or the version it ran on, who asked, time, mode, outcome) and
+`adm_test_result` (one row per test or step, with the requirement codes it proved). Rows are only added, as with
+`adm_service_version`.
+
+**Dry run, extended.** The answer also lists **added and removed APIs** compared with the live version, which covers
+the common breaking change. Parameters and response fields are not compared (1d).
+
+**What rollback mode cannot test, and what it leaves behind** (stated in the tool description)
+
+- Anything that happens only at commit, such as deferred constraint triggers on posted journals.
+- Sequence numbers are used up. Numbering that must have no gaps is rolled back with the rest, but sequences are not.
+- Service code that commits on its own connection, or uses `REQUIRES_NEW`, writes real data. A scenario can tell this
+  happened only by looking.
+- Tests run against the real tables with the application's rights, so a scenario should create the rows it needs.
+
+**Check.** `ServiceCheck` gains passing, failing, throwing and timing out Java tests and scenarios; steps as two
+users; save and expect; proof that nothing is left behind (including in an append-only table) and that a test file never
+reaches a deployed version; and the added and removed APIs.
+
+#### 1c: Sandbox for tests that need a commit (after a spike)
+
+The reviewer asked for a disposable schema cloned from the live table structure. **That does not work here:** service
+code writes `app.<table>`, with the schema in the name (the rule in `service_file_save`), so a cloned schema is not
+reached by changing a setting, and the process engine's tables are in the platform database. The sandbox has to be a
+separate **database** with its own copy of the tables and the engine's tables, and the draft's context has to use its
+data source. `BoxDatabases` and the import code already create, copy and swap databases.
+
+The spike answers: can the draft's context and the process engine be pointed at a copy, how long does a copy take at the
+size of the real data, and can the copy be taken while the box runs. What it would add:
+
+- `sandbox_create`, `sandbox_snapshot`, `sandbox_restore` and `sandbox_drop`. Restore is "drop and recreate from the
+  snapshot". Append-only triggers stay on, because the whole database is dropped instead of deleting rows.
+- `service_test` with `mode: committed`, run against a sandbox. Same scenarios and tests; commits really happen.
+- `test_seed`: named fixtures (a company, accounts, periods, users with balances) loaded into a sandbox, tagged with
+  the run id. Fixtures are data files, saved and reviewed like scenarios.
+- Test tokens (the reviewer's `test_user_token`) only if the spike shows that committed runs need real HTTP. In
+  rollback mode `as` replaces them. If built: only for users flagged as test users, never a real user, short lived,
+  every token recorded.
+
+If the spike says no, rollback mode stays the only mode, and tests of commit-time behaviour stay with the user.
+
+#### 1d: Regression by requirement, and a deploy gate
+
+- Scenarios can be **stored** with the service as `tests/<name>.json` (the allowed file names change), so they are
+  versioned, appear in the Git copy and in the admin app, and survive rollback.
+- `service_test` runs by service, requirement code or release, and returns a pass or fail for each requirement.
+- `service_deploy` can run the service's stored tests in rollback mode before it switches, and refuse on a failure,
+  unless the caller gives `skip_tests` with a reason (recorded). **Decision C (user, 11 December 2026): the gate is on by
+  default.**
+- Compare the shape of an API between draft and live (parameters, response fields), read from the controllers. Also list
+  endpoints that no requirement and no test covers.
 
 ### Step 2: Evidence and bulk handling of requirements
 
 **Changes**
 
-- `implementation_complete` takes `evidence`: a list of test run ids and an optional note. If given, the platform
-  checks that each run passed and belongs to a service version that implements the requirement. It is **not**
-  required in the first version (the user may still agree on other grounds), but the evidence is shown to the
-  user when asking, and stored with the mark.
+- `implementation_complete` shows, for the requirement, the **passing tests that proved its code** on the service
+  version now running (from `adm_test_result`, step 1b), and stores their ids with the mark. The user sees them
+  when asked to agree.
+- **Decision D (user, 11 December 2026): refuse.** `implementation_complete` refuses unless a passing test proved the
+  code on the running service version, or the caller gives `no_test_reason`, which is recorded with the mark. For
+  kinds that code cannot prove (roles, questions) it only shows what is linked, as today.
 - `implementation_list` gets filters `release`, `module`, `progress` and `summary=true`, which returns counts
   only. Without filters the answer stays as today.
 - A bulk form: `implementation_complete` with `codes` (many) instead of `code`, for the case where the user has
@@ -176,7 +272,10 @@ These are the most dependent on other work, so they come last.
 
 | Step | New MCP tools | Changed MCP tools | New tables | Main backend parts |
 | --- | --- | --- | --- | --- |
-| 1 | `service_logs`, `service_test` | `service_deploy` (dry run) | `adm_test_run` | log buffer in `ServiceHost`, test contract in `api/`, scratch database |
+| 1a | `service_logs` | `service_deploy` (dry run) | none | `ServiceLogs`, `ServiceController` (built) |
+| 1b | `service_test` | `service_deploy` dry run (API changes) | `adm_test_run`, `adm_test_result` | runner, request bridge, scenario reader, test contract in `api/` |
+| 1c | `sandbox_*`, `test_seed`, maybe test tokens | `service_test` (mode) | none, or a record of sandboxes | `BoxDatabases`, context on another data source (after a spike) |
+| 1d | none | `service_test` (by code, release), `service_deploy` (gate) | none | stored scenarios (`tests/*.json`), API shape compare |
 | 2 | none | `implementation_complete`, `implementation_list` | `adm_completion_evidence` | `Implementations` |
 | 3 | `page_save`, `page_get`, `page_list` | `menu_save`, `implementation_link` | `adm_page`, `adm_page_version`, a column on `adm_menu` | page checks, `frontend/` renderer |
 | 4 | `service_rollback`, `service_diff`, `backup_create`, `backup_list` | `migration_apply` (backup note) | none, or a small backup record | `ServiceController`, `BoxExportController` |
@@ -184,8 +283,12 @@ These are the most dependent on other work, so they come last.
 
 ## What is not decided
 
-- **A** (user): where tests run. Recommendation A2.
+- **A** (user, decided): tests run first in a rolled back transaction. A sandbox database is step 1c, after a spike.
 - **B** (user): how screens are made. Recommendation B1.
+- **C** (user, decided): `service_deploy` runs the service's stored tests by default (step 1d), with `skip_tests` and
+  a recorded reason as the way out.
+- **D** (user, decided): `implementation_complete` refuses without a passing test, with `no_test_reason` as the way out
+  (step 2).
 - Whether step 4 should come before step 3. The screens are the bigger blocker, but rollback and diff are small and
   could be done first for safety while the screen design is reviewed.
 - Whether backups through MCP are wanted at all, or the admin app is enough.
