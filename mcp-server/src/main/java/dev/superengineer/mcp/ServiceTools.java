@@ -155,6 +155,49 @@ class ServiceTools {
         });
     }
 
+    @McpTool(name = "service_test",
+            description = "Run tests of a service's DRAFT (not what is deployed) and save the run. Tests are the "
+                    + "service's own Java tests (files named *Test.java with public methods test...(TestContext t); "
+                    + "they are never part of a deployed version) and/or scenarios given here. Everything runs inside "
+                    + "the box in ONE database transaction that is always rolled back (each test in its own "
+                    + "savepoint), so nothing written stays, including in append-only tables. It runs against the "
+                    + "real tables with the application's rights. It cannot test what only happens at commit "
+                    + "(deferred triggers), sequence numbers are used up, and code that commits on its own "
+                    + "connection (REQUIRES_NEW) writes real data. Result: a run id, outcome, and for each test "
+                    + "whether it passed, the requirement codes it proved, the log lines of the run and, for a "
+                    + "scenario, each step's request, answer and failures. Only a passing test proves a requirement; "
+                    + "the run id is evidence for implementation_complete. A scenario is an object: "
+                    + "{name, proves: [requirement codes], steps: [...]}. A step is "
+                    + "{as: {user: 'alice', roles: ['ROLE-CODE']} (kept until the next as; the roles must be agreed "
+                    + "roles or ADMIN; the user need not exist), request: 'POST /api/s/journal/journals', body: {...}, "
+                    + "expect: {status: 200, json: {'$.id': {exists: true}, '$.status': 'waiting'}, bodyContains: '...'}, "
+                    + "save: {id: '$.id'}} or {query: 'select status from app.journal where id = {id}', "
+                    + "expect: {value: 'waiting', rows: 1, json: {'$[0].status': 'waiting'}}}. Without expect.status a "
+                    + "request must answer 2xx. json checks: a plain value means equals; or an object with exists, "
+                    + "equals, contains, matches (regex), gt, lt, size. Paths: $, .name, [0]. {name} in an address, a "
+                    + "body string or a query is replaced by a saved value (in a query it is a bind value). Steps run "
+                    + "in order and stop at the first failure. Requests go through the draft's own mappings but not "
+                    + "through sign-in: as sets the user that the service sees.",
+            annotations = @McpTool.McpAnnotations(
+                    readOnlyHint = false, destructiveHint = false, idempotentHint = false, openWorldHint = false))
+    String test(
+            @McpToolParam(description = NAME) String name,
+            @McpToolParam(description = "Scenarios to run; if given, the Java tests are not run unless java is true",
+                    required = false) List<Map<String, Object>> scenarios,
+            @McpToolParam(description = "Run the Java tests (*Test.java). Default: true if there are no scenarios",
+                    required = false) Boolean java,
+            @McpToolParam(description = "Only tests whose name contains this, ignoring case", required = false)
+                    String only,
+            @McpToolParam(description = "Time limit for the whole run, 1 to 300; 60 if left out", required = false)
+                    Integer timeoutSeconds) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("scenarios", scenarios);
+        body.put("java", java);
+        body.put("only", only);
+        body.put("timeoutSeconds", timeoutSeconds);
+        return api.post(body, uri -> uri.path("/api/services/{name}/test").build(name));
+    }
+
     @McpTool(name = "service_remove",
             description = "Unplug a running service, keeping its versions and draft; one never deployed is deleted. "
                     + "Refused while waiting process runs may call its actions. Ask the user first.",

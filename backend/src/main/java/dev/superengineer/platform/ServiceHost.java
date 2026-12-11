@@ -67,6 +67,14 @@ class ServiceHost implements SmartInitializingSingleton, DisposableBean {
 
     static final String ROOT = "/api/s";
 
+    /** The version number that marks the log lines and class loader of a test run (a dry run is 0). */
+    static final int TEST_RUN = -2;
+
+    /** A test file: compiled for a test run, never put into what is deployed or dry run. */
+    static boolean isTest(String path) {
+        return path.matches("[A-Z][A-Za-z0-9]*Test\\.java");
+    }
+
     /** What every service context has before its own beans. */
     @Configuration(proxyBeanMethods = false)
     @EnableWebMvc
@@ -184,13 +192,22 @@ class ServiceHost implements SmartInitializingSingleton, DisposableBean {
      * @throws IllegalStateException with the reason, if it does not start
      */
     Running start(String name, int version, Map<String, String> files) {
+        return start(name, version, files, false);
+    }
+
+    /** As above, and with the service's test files if {@code withTests}: only for a test run. */
+    Running start(String name, int version, Map<String, String> files, boolean withTests) {
+        Map<String, String> sources = new LinkedHashMap<>(files);
+        if (!withTests) {
+            sources.keySet().removeIf(ServiceHost::isTest);
+        }
         Running running = new Running(name, version);
         Thread thread = Thread.currentThread();
         ClassLoader before = thread.getContextClassLoader();
         boolean started = false;
         try {
             running.classes = Files.createTempDirectory("service-" + name + "-");
-            compiler.compile(name, files, running.classes);
+            compiler.compile(name, sources, running.classes);
             running.loader = new URLClassLoader(name + "-v" + version, new URL[] {running.classes.toUri().toURL()},
                     getClass().getClassLoader());
             thread.setContextClassLoader(running.loader);
@@ -254,6 +271,51 @@ class ServiceHost implements SmartInitializingSingleton, DisposableBean {
 
     void discard(Running running) {
         close(running);
+    }
+
+    // For a test run (ServiceTester): a started version that is not live, used from the thread that runs the test.
+
+    /** A class of the version, by name. @throws ClassNotFoundException if the version does not have it */
+    Class<?> loadClass(Running running, String className) throws ClassNotFoundException {
+        return Class.forName(className, false, running.loader);
+    }
+
+    ApplicationContext contextOf(Running running) {
+        return running.context;
+    }
+
+    /**
+     * Runs code on the current thread as the version would run it: its class loader, and its own actions for process
+     * runs the code starts.
+     */
+    <T> T asRunning(Running running, java.util.function.Supplier<T> code) {
+        Thread thread = Thread.currentThread();
+        ClassLoader before = thread.getContextClassLoader();
+        Running pinnedBefore = pinned.get();
+        thread.setContextClassLoader(running.loader);
+        pinned.set(running);
+        try {
+            return code.get();
+        } finally {
+            if (pinnedBefore == null) {
+                pinned.remove();
+            } else {
+                pinned.set(pinnedBefore);
+            }
+            thread.setContextClassLoader(before);
+        }
+    }
+
+    /** One request into the version's servlet, as {@link #serve} does. */
+    void dispatch(Running running, HttpServletRequest request, HttpServletResponse response) {
+        asRunning(running, () -> {
+            try {
+                running.servlet.service(request, response);
+            } catch (ServletException | IOException e) {
+                throw new IllegalStateException(e);
+            }
+            return null;
+        });
     }
 
     void remove(String name) {

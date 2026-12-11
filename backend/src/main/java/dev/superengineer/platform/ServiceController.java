@@ -60,10 +60,12 @@ class ServiceController {
     private final Implementations implementations;
     private final GitCopy git;
     private final ServiceLogs logs;
+    private final ServiceTester tester;
 
     ServiceController(JdbcTemplate jdbc, PlatformTransactionManager transactions, ServiceHost host,
             ServiceCompiler compiler, ObjectMapper json, ChangeLog changes, Implementations implementations,
-            GitCopy git, ServiceLogs logs) {
+            GitCopy git, ServiceLogs logs, ServiceTester tester) {
+        this.tester = tester;
         this.logs = logs;
         this.git = git;
         this.implementations = implementations;
@@ -238,6 +240,16 @@ class ServiceController {
         }
     }
 
+    /**
+     * Runs the tests of the draft (its Java tests, and scenarios given here) in a transaction that is rolled back.
+     * Saves the run. Answers 200 whether the tests pass or not: read {@code outcome}.
+     */
+    @PostMapping(path = "/{name}/test", consumes = MediaType.APPLICATION_JSON_VALUE)
+    Map<String, Object> test(@PathVariable String name, @RequestBody(required = false) ServiceTester.Options options) {
+        service(name);
+        return tester.run(name, draft(name), options);
+    }
+
     /** The newest log lines of a service, oldest first. They are kept in memory only: a restart clears them. */
     @GetMapping("/{name}/logs")
     Map<String, Object> logs(@PathVariable String name, @RequestParam(required = false) String level,
@@ -265,7 +277,8 @@ class ServiceController {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("time", line.time().toString());
             row.put("level", line.level().toString());
-            row.put("version", line.version() == 0 ? "dry run" : line.version() < 0 ? null : line.version());
+            row.put("version", line.version() == 0 ? "dry run" : line.version() == ServiceHost.TEST_RUN ? "test run"
+                    : line.version() < 0 ? null : line.version());
             row.put("logger", line.logger());
             row.put("message", line.message());
             return row;

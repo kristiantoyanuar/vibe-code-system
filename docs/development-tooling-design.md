@@ -1,6 +1,6 @@
 # Tools for the development process: design
 
-11 December 2026. Status: **proposal**. Step 1a (logs and dry run) is built and installed in the box (11 December 2026, on branch `service-logs-dry-run`). Step 1 was revised the same day after the second review. Nothing else is built.
+11 December 2026. Status: **proposal**. Step 1a (logs and dry run) is built and installed in the box (11 December 2026). Step 1b (test runner, rollback mode) is built on branch `service-test` and awaits review. Step 1 was revised the same day after the second review. Nothing else is built.
 Decision A (11 December 2026, user): tests first run live in a rolled back transaction (A1). A sandbox database for tests that need a commit is step 1c, after a spike. 11 December 2026, user: help the reviewer reach the goals in the second review.
 
 ## Why
@@ -77,7 +77,11 @@ has four parts. Each is reviewed before the next.
 
 `service_logs` and `service_deploy` with `dry_run`. See `services.md`.
 
-#### 1b: Test runner in rollback mode
+#### 1b: Test runner in rollback mode (built 11 December 2026, awaits review)
+
+How it works as built: `services.md`, section Tests. Differences from this text: the dry run does not yet list added and
+removed APIs (left for 1d); the run also stores the deployed version that equals the draft (`version`) and a file
+fingerprint, which step 2 uses as evidence.
 
 **Tool.** `service_test` takes a service name and either of:
 

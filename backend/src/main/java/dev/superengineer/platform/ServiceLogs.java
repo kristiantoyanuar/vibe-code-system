@@ -24,7 +24,7 @@ import org.springframework.stereotype.Component;
  * The latest log lines of each service, kept in memory only. Service code logs with SLF4J under
  * {@code service.<name>}; a restart clears the lines. Each line says which version wrote it, found from the name of
  * the class loader that the thread was using ({@link ServiceHost} names it {@code <name>-v<version>}). Version 0 is a
- * dry run of a deploy.
+ * dry run of a deploy, and -2 a test run.
  */
 @Component
 class ServiceLogs {
@@ -32,7 +32,7 @@ class ServiceLogs {
     static final int KEEP = 2000;
     private static final int MESSAGE = 2000;
     private static final int TRACE = 4000;
-    private static final Pattern LOADER = Pattern.compile(".+-v(\\d+)");
+    private static final Pattern LOADER = Pattern.compile(".+-v(-?\\d+)");
 
     record Line(Instant time, Level level, int version, String logger, String message) {}
 
