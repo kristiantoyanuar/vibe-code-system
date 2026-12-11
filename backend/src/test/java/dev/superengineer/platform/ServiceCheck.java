@@ -61,6 +61,11 @@ final class ServiceCheck {
         expect(post("/api/definitions/bpmn/journal-approval", Map.of("content", bpmn, "note", "check", "requirements", List.of("FR-01"))), 201, "");
         jdbc.execute("create table check_journal (id serial primary key, status text not null, run_id text, "
                 + "posted_by int)");
+        // Like the application's own tables that only grow: deleting is refused. A rolled back test run must still work.
+        jdbc.execute("create function check_no_delete() returns trigger language plpgsql as "
+                + "'begin raise exception ''append only''; end'");
+        jdbc.execute("create trigger check_keep before delete on check_journal for each row "
+                + "execute function check_no_delete()");
 
         // The shell.
         expect(post("/api/services", Map.of("name", "Journal", "reason", "check")), 400, "name must be");
@@ -77,6 +82,9 @@ final class ServiceCheck {
         expect(post("/api/services/journal/files", Map.of("path", "Bad.java",
                 "content", "package service.journal;\nclass Bad {\n    int x = \"no\";\n}\n", "reason", "mistake")), 200, "Bad.java");
         expect(post("/api/services/journal/check", Map.of()), 200, "\"line\":3");
+        expect(post("/api/services/journal/dry-run", Map.of()), 200, "\"ok\":false");
+        expect(post("/api/services/journal/dry-run", Map.of()), 200, "\"line\":3");
+        expect(post("/api/services/nothing/dry-run", Map.of()), 404, "no service called");
         expect(post("/api/services/journal/deploy", Map.of("note", "broken", "requirements", List.of("FR-01"))), 400, "nothing was changed");
         expect(post("/api/services/journal/files", Map.of("path", "Bad.java",
                 "content", "package dev.superengineer.platform;\nclass Bad {}\n", "reason", "other package")), 200, "");
@@ -97,11 +105,21 @@ final class ServiceCheck {
         expect(get("/api/services/journal"), 200, "\"liveVersion\":2");
         check(list().get(0).get("draftDiffers").asBoolean() == false, "draft equals the live version");
 
+        logsAndDryRun();
+
         int first = submit();
         int second = submit();
         int waiting = submit();
+        JsonNode lines = json.readTree(get("/api/services/journal/logs?contains=submitted").body());
+        check(lines.get("lines").size() == 3 && lines.get("lines").get(0).get("version").asInt() == 2,
+                "three submissions logged by version 2: " + lines);
+
+        tests();
         expect(post("/api/s/journal/journals/" + first + "/approve?fail=true", Map.of()), 500, "on purpose");
         check(journal(first).equals("waiting null"), "a failure undoes the posting: " + journal(first));
+        String warned = get("/api/services/journal/logs?level=WARN").body();
+        check(warned.contains("failing journal " + first + " on purpose") && !warned.contains("submitted journal"),
+                "the level filter keeps warnings only: " + warned);
         expect(post("/api/s/journal/journals/" + first + "/approve", Map.of()), 200, "");
         check(journal(first).equals("posted 2"), "approved and posted by the service: " + journal(first));
         expect(post("/api/s/journal/journals/" + first + "/approve", Map.of()), 409, "");
@@ -116,6 +134,7 @@ final class ServiceCheck {
                 """, "reason", "cannot start")), 200, "");
         expect(post("/api/services/journal/check", Map.of()), 200, "\"ok\":true");
         expect(post("/api/services/journal/deploy", Map.of("note", "broken", "requirements", List.of("FR-01"))), 400, "cannot start here");
+        expect(post("/api/services/journal/dry-run", Map.of()), 200, "cannot start here");
         expect(get("/api/s/journal/ping"), 200, "{\"version\":2}");
         expect(post("/api/services/journal/files", Map.of("path", "Broken.java", "content", "", "reason", "take it out")), 200, "");
 
@@ -125,6 +144,8 @@ final class ServiceCheck {
         // Another service may not offer the same action.
         expect(post("/api/services", Map.of("name", "other", "actions", List.of("PostJournal"), "reason", "clash")), 201, "");
         expect(post("/api/services/other/deploy", Map.of("note", "clash", "requirements", List.of("FR-01"))), 400, "already offered by 'journal'");
+        expect(post("/api/services/other/dry-run", Map.of()), 200, "already offered by 'journal'");
+        expect(get("/api/services/other/logs"), 200, "\"lines\":[]");
         expect(post("/api/services/other/remove", Map.of("reason", "unplug")), 200, "never been deployed");
 
         // Swap while requests arrive. A request that started before the swap ends on its version.
@@ -152,6 +173,10 @@ final class ServiceCheck {
         Thread.sleep(500);
         expect(post("/api/services/journal/deploy", Map.of("note", "three", "requirements", List.of("FR-01"))), 201, "");
         expect(get("/api/s/journal/ping"), 200, "{\"version\":3}");
+        ServiceHost host = app.getBean(ServiceHost.class);
+        check(loads(host, "service.journal.JournalService"), "a deployed version has its classes");
+        check(!loads(host, "service.journal.JournalTest"), "a deployed version has no test classes");
+        expect(get("/api/services/journal?version=3"), 200, "testSubmitAndApprove");
         check(slow.join().body().equals("{\"version\":2}"), "the running request ends on 2: " + slow.join().body());
         stop.set(true);
         for (Thread caller : callers) {
@@ -172,6 +197,264 @@ final class ServiceCheck {
         expect(get("/api/services/journal?version=2"), 200, "Approves journals");
         expect(get("/api/health"), 200, "\"services\":{\"live\":{\"journal\":3},\"broken\":[]}");
         jdbc.update("update check_journal set status = 'kept' where id = ?", waiting);
+    }
+
+    /** The log of the running version, and a dry run that changes nothing. */
+    private static void logsAndDryRun() throws Exception {
+        JsonNode started = json.readTree(get("/api/services/journal/logs?contains=STARTED").body());
+        check(started.get("lines").size() == 1 && started.get("lines").get(0).get("version").asInt() == 2
+                && started.get("lines").get(0).get("level").asText().equals("INFO")
+                && started.get("lines").get(0).get("logger").asText().equals("JournalService"),
+                "start-up of version 2 was logged: " + started);
+        expect(get("/api/services/journal/logs?level=LOUD"), 400, "level must be");
+        expect(get("/api/services/journal/logs?limit=0"), 400, "limit must be");
+        expect(get("/api/services/nothing/logs"), 404, "no service called");
+
+        int versions = count("adm_service_version");
+        String live = get("/api/services/journal").body();
+        HttpResponse<String> dry = post("/api/services/journal/dry-run", Map.of());
+        expect(dry, 200, "\"ok\":true");
+        check(dry.body().contains("\"dryRun\":true") && dry.body().contains("POST /api/s/journal/journals")
+                && dry.body().contains("PostJournal"), "a dry run lists what it would offer: " + dry.body());
+        check(count("adm_service_version") == versions, "a dry run saves no version");
+        check(get("/api/services/journal").body().equals(live), "a dry run changes nothing that runs");
+        expect(get("/api/s/journal/ping"), 200, "{\"version\":2}");
+        JsonNode lines = json.readTree(get("/api/services/journal/logs?contains=started").body());
+        check(lines.get("lines").size() == 2 && lines.get("lines").get(1).get("version").asText().equals("dry run"),
+                "the dry run's start-up is logged as a dry run: " + lines);
+        JsonNode one = json.readTree(get("/api/services/journal/logs?contains=started&limit=1").body());
+        check(one.get("lines").size() == 1 && one.get("lines").get(0).get("version").asText().equals("dry run"),
+                "limit gives the newest: " + one);
+    }
+
+    private static boolean loads(ServiceHost host, String className) {
+        try {
+            host.loadClass(host.running("journal"), className);
+            return true;
+        } catch (ClassNotFoundException e) {
+            return false;
+        }
+    }
+
+    private static JsonNode testRun(Map<String, ?> body) throws Exception {
+        HttpResponse<String> answer = post("/api/services/journal/test", body);
+        expect(answer, 200, "\"outcome\"");
+        return json.readTree(answer.body());
+    }
+
+    private static JsonNode result(JsonNode run, String name) {
+        for (JsonNode result : run.get("results")) {
+            if (result.get("name").asText().equals(name)) {
+                return result;
+            }
+        }
+        check(false, "no result called " + name + " in " + run.get("results"));
+        return json.createObjectNode();
+    }
+
+    private static Map<String, Object> scenario(String name, List<String> proves, Object... steps) {
+        Map<String, Object> scenario = new java.util.LinkedHashMap<>();
+        scenario.put("name", name);
+        scenario.put("proves", proves);
+        scenario.put("steps", List.of(steps));
+        return scenario;
+    }
+
+    private static Map<String, Object> as(String user) {
+        return Map.of("user", user, "roles", List.of("ADMIN"));
+    }
+
+    /** Tests of the draft: Java tests and scenarios, rolled back, stored, never deployed. */
+    private static void tests() throws Exception {
+        expect(post("/api/services/journal/test", Map.of()), 400, "has no tests");
+        expect(post("/api/services/nothing/test", Map.of()), 404, "no service called");
+        file("JournalTest.java", """
+                package service.journal;
+
+                import dev.superengineer.api.TestContext;
+                import java.util.Map;
+
+                public class JournalTest {
+                    public void testSubmitAndApprove(TestContext t) {
+                        t.as("alice", "ADMIN");
+                        var made = t.call("POST", "/api/s/journal/journals", Map.of());
+                        t.check(made.status() == 200, "submit: " + made.status() + " " + made.body());
+                        int id = made.json().get("id").asInt();
+                        t.as("bob", "ADMIN");
+                        var approved = t.call("POST", "/api/s/journal/journals/" + id + "/approve", Map.of());
+                        t.check(approved.status() == 200, "approve: " + approved.status() + " " + approved.body());
+                        String status = t.jdbc().queryForObject("select status from check_journal where id = ?",
+                                String.class, id);
+                        t.check("posted".equals(status), "status is " + status);
+                        t.proves("FR-01");
+                    }
+
+                    public void testFails(TestContext t) {
+                        t.proves("FR-01");
+                        t.check(1 + 1 == 3, "arithmetic");
+                    }
+
+                    public void testThrows(TestContext t) {
+                        throw new IllegalStateException("boom");
+                    }
+
+                    public void testBeanAndNoUser(TestContext t) {
+                        t.check(t.bean(JournalService.class) != null, "bean");
+                        boolean refused = false;
+                        try {
+                            t.bean(dev.superengineer.api.Users.class).current();
+                        } catch (IllegalStateException e) {
+                            refused = true;
+                        }
+                        t.check(refused, "no user until as() is called");
+                        try {
+                            t.as("carol", "NO-SUCH-ROLE");
+                            t.check(false, "an unknown role is refused");
+                        } catch (IllegalArgumentException e) {
+                            t.check(e.getMessage().contains("no agreed role"), e.getMessage());
+                        }
+                    }
+
+                    public void testIsolationFirst(TestContext t) {
+                        t.jdbc().update("insert into check_journal (status) values ('marker')");
+                    }
+
+                    public void testIsolationSecond(TestContext t) {
+                        Integer found = t.jdbc().queryForObject(
+                                "select count(*) from check_journal where status = 'marker'", Integer.class);
+                        t.check(found == 0, "the first test's row is gone: " + found);
+                    }
+                }
+                """);
+        int journals = count("check_journal");
+        int runsBefore = count("process_instances");
+        int stored = count("adm_test_run");
+
+        JsonNode run = testRun(Map.of());
+        check(run.get("outcome").asText().equals("failed") && run.get("failed").asInt() == 2
+                && run.get("passed").asInt() == 4 && run.get("mode").asText().equals("rollback"), "java run: " + run);
+        check(result(run, "JournalTest.testSubmitAndApprove").get("outcome").asText().equals("passed")
+                && result(run, "JournalTest.testSubmitAndApprove").get("proves").toString().equals("[\"FR-01\"]"),
+                "a passing test proves its codes: " + result(run, "JournalTest.testSubmitAndApprove"));
+        check(result(run, "JournalTest.testFails").get("outcome").asText().equals("failed")
+                && result(run, "JournalTest.testFails").get("message").asText().equals("arithmetic"),
+                "a failing check: " + result(run, "JournalTest.testFails"));
+        check(result(run, "JournalTest.testThrows").get("outcome").asText().equals("error")
+                && result(run, "JournalTest.testThrows").get("message").asText().contains("boom"), "a thrown error");
+        check(result(run, "JournalTest.testBeanAndNoUser").get("outcome").asText().equals("passed"),
+                "bean, no user and unknown role: " + result(run, "JournalTest.testBeanAndNoUser"));
+        check(result(run, "JournalTest.testIsolationSecond").get("outcome").asText().equals("passed"),
+                "a test does not see what the one before wrote");
+        check(run.get("logs").toString().contains("submitted journal"), "the run's own log lines: " + run.get("logs"));
+        check(run.get("sameAsVersion").isNull(), "the draft has a test file the deployed version has not");
+        check(count("check_journal") == journals && count("process_instances") == runsBefore,
+                "nothing is left behind by a run: " + count("check_journal") + " journals, "
+                        + count("process_instances") + " runs");
+        check(count("adm_test_run") == stored + 1, "the run is stored");
+        long id = run.get("runId").asLong();
+        check(jdbc.queryForObject("select count(*) from adm_test_result where run_id = ?", Integer.class, id) == 6,
+                "every result is stored");
+        check(jdbc.queryForObject("select proves[1] from adm_test_result where run_id = ? "
+                + "and name = 'JournalTest.testSubmitAndApprove'", String.class, id).equals("FR-01"), "proof is stored");
+        check(jdbc.queryForObject("select cardinality(proves) from adm_test_result where run_id = ? "
+                + "and name = 'JournalTest.testFails'", Integer.class, id) == 0, "a failing test proves nothing");
+        kept("update adm_test_run set outcome = 'passed'");
+        kept("delete from adm_test_result");
+        kept("delete from adm_test_run");
+        JsonNode logged = json.readTree(get("/api/services/journal/logs?contains=submitted&limit=1").body());
+        check(logged.get("lines").get(0).get("version").asText().equals("test run"), "labelled as a test run: " + logged);
+
+        check(testRun(Map.of("only", "isolation")).get("results").size() == 2, "only filters by name");
+        expect(post("/api/services/journal/test", Map.of("only", "nothing like this")), 400, "no test matches");
+
+        // Scenarios: steps as two people, saved values, queries, expectations, and nothing left behind.
+        JsonNode good = testRun(Map.of("scenarios", List.of(
+                scenario("submit and approve", List.of("FR-01"),
+                        Map.of("as", as("alice"), "request", "POST /api/s/journal/journals",
+                                "expect", Map.of("status", 200, "json", Map.of("$.id", Map.of("exists", true))),
+                                "save", Map.of("id", "$.id")),
+                        Map.of("query", "select status from check_journal where id = {id}",
+                                "expect", Map.of("value", "waiting", "rows", 1)),
+                        Map.of("as", as("bob"), "request", "POST /api/s/journal/journals/{id}/approve"),
+                        Map.of("query", "select status || ' ' || posted_by as state from check_journal where id = {id}",
+                                "expect", Map.of("json", Map.of("$[0].state", "posted 2")))),
+                scenario("ping without a user", List.of(),
+                        Map.of("request", "GET /api/s/journal/ping?sleep=0",
+                                "expect", Map.of("json", Map.of("$.version", 2))),
+                        Map.of("request", "GET /api/s/journal/journals/999999",
+                                "expect", Map.of("status", 404))))));
+        check(good.get("outcome").asText().equals("passed") && good.get("passed").asInt() == 2, "scenarios: " + good);
+        check(result(good, "submit and approve").get("steps").size() == 4
+                && result(good, "submit and approve").get("proves").toString().equals("[\"FR-01\"]"), "steps are listed");
+        check(count("check_journal") == journals && count("process_instances") == runsBefore,
+                "scenarios leave nothing behind");
+
+        JsonNode bad = testRun(Map.of("scenarios", List.of(
+                scenario("wrong status", List.of("FR-01"),
+                        Map.of("request", "GET /api/s/journal/nothing", "expect", Map.of("status", 200)),
+                        Map.of("request", "GET /api/s/journal/ping")),
+                scenario("missing saved value", List.of(),
+                        Map.of("request", "GET /api/s/journal/journals/{nowhere}")),
+                scenario("wrong json", List.of(),
+                        Map.of("request", "GET /api/s/journal/ping",
+                                "expect", Map.of("json", Map.of("$.version", 9)))))));
+        check(bad.get("outcome").asText().equals("failed") && bad.get("failed").asInt() == 3, "failing scenarios: " + bad);
+        check(result(bad, "wrong status").get("message").asText().contains("status: expected 200, got 404")
+                && result(bad, "wrong status").get("steps").get(1).get("outcome").asText().equals("skipped")
+                && result(bad, "wrong status").get("proves").size() == 0, "a failed step stops the scenario");
+        check(result(bad, "missing saved value").get("message").asText().contains("no saved value called 'nowhere'"),
+                "a missing saved value");
+        check(result(bad, "wrong json").get("message").asText().contains("expected 9, got 2"), "a wrong value");
+
+        // Mistakes in a scenario cost no run.
+        int runs = count("adm_test_run");
+        expect(post("/api/services/journal/test", Map.of("scenarios", List.of(Map.of("name", "x", "steps", List.of())))),
+                400, "steps must be");
+        expect(post("/api/services/journal/test", Map.of("scenarios", List.of(scenario("x", List.of(),
+                Map.of("as", Map.of("user", "a", "roles", List.of("NOPE")), "request", "GET /api/s/journal/ping"))))),
+                400, "no agreed role 'NOPE'");
+        expect(post("/api/services/journal/test", Map.of("scenarios", List.of(scenario("x", List.of("FR-99"),
+                Map.of("request", "GET /api/s/journal/ping"))))), 400, "FR-99");
+        expect(post("/api/services/journal/test", Map.of("scenarios", List.of(scenario("x", List.of(),
+                Map.of("request", "GET /elsewhere"))))), 400, "METHOD and an address under /api/s/");
+        expect(post("/api/services/journal/test", Map.of("scenarios", List.of(scenario("x", List.of(),
+                Map.of("query", "delete from check_journal"))))), 400, "one select statement");
+        check(count("adm_test_run") == runs, "a refused call stores nothing");
+
+        // A test file that does not compile, or never ends.
+        file("BrokenTest.java", "package service.journal;\npublic class BrokenTest { int x = \"no\"; }\n");
+        HttpResponse<String> broken = post("/api/services/journal/test", Map.of());
+        expect(broken, 200, "\"ran\":false");
+        check(broken.body().contains("\"outcome\":\"error\"") && broken.body().contains("BrokenTest.java"),
+                "a compile error is reported by file: " + broken.body());
+        check(count("adm_test_run") == runs, "a run that did not start is not stored");
+        file("BrokenTest.java", "");
+        file("SlowTest.java", """
+                package service.journal;
+
+                import dev.superengineer.api.TestContext;
+
+                public class SlowTest {
+                    public void testSleep(TestContext t) throws Exception {
+                        Thread.sleep(20000);
+                    }
+                }
+                """);
+        JsonNode slow = testRun(Map.of("only", "slow", "timeoutSeconds", 1));
+        check(slow.get("outcome").asText().equals("timed out")
+                && result(slow, "SlowTest.testSleep").get("message").asText().contains("did not finish"),
+                "a run that takes too long is stopped: " + slow);
+        file("SlowTest.java", "");
+        JsonNode again = null;
+        for (int i = 0; i < 50 && again == null; i++) {
+            HttpResponse<String> answer = post("/api/services/journal/test", Map.of("only", "isolation"));
+            if (answer.statusCode() == 200) {
+                again = json.readTree(answer.body());
+            } else {
+                Thread.sleep(200);
+            }
+        }
+        check(again != null && again.get("outcome").asText().equals("passed"), "a new run can start after a time out");
     }
 
     private static void implementations() throws Exception {
@@ -260,6 +543,10 @@ final class ServiceCheck {
 
     private static void restarted() throws Exception {
         expect(get("/api/s/journal/ping"), 200, "{\"version\":3}");
+        JsonNode logged = json.readTree(get("/api/services/journal/logs").body());
+        check(logged.get("lines").size() == 1 && logged.get("lines").get(0).get("message").asText().contains("started")
+                && logged.get("lines").get(0).get("version").asInt() == 3,
+                "after a restart the log holds only the new start-up: " + logged);
         int waiting = jdbc.queryForObject("select id from check_journal where status = 'kept'", Integer.class);
         jdbc.update("update check_journal set status = 'waiting' where id = ?", waiting);
         expect(post("/api/s/journal/journals/" + waiting + "/approve", Map.of()), 200, "");
@@ -333,6 +620,9 @@ final class ServiceCheck {
                 import dev.superengineer.api.Processes;
                 import java.math.BigDecimal;
                 import java.util.Map;
+                import jakarta.annotation.PostConstruct;
+                import org.slf4j.Logger;
+                import org.slf4j.LoggerFactory;
                 import org.springframework.http.HttpStatus;
                 import org.springframework.jdbc.core.JdbcTemplate;
                 import org.springframework.stereotype.Service;
@@ -342,6 +632,7 @@ final class ServiceCheck {
                 @Service
                 public class JournalService {
                     static final int VERSION = %d;
+                    private static final Logger LOG = LoggerFactory.getLogger(JournalService.class);
                     private final JdbcTemplate jdbc;
                     private final Processes processes;
 
@@ -350,12 +641,19 @@ final class ServiceCheck {
                         this.processes = processes;
                     }
 
+                    @PostConstruct
+                    void started() {
+                        LOG.info("journal service started");
+                    }
+
                     @Transactional
                     public int submit() {
                         String run = processes.start("journal-approval", Map.of("amount", new BigDecimal("10.05")));
-                        return jdbc.queryForObject(
+                        int id = jdbc.queryForObject(
                                 "insert into check_journal (status, run_id) values ('waiting', ?) returning id",
                                 Integer.class, run);
+                        LOG.info("submitted journal {}", id);
+                        return id;
                     }
 
                     @Transactional
@@ -368,6 +666,7 @@ final class ServiceCheck {
                         processes.complete("journal-approval", run.get(0), "first-approval",
                                 Map.of("decision", "approved", "secondNeeded", false));
                         if (fail) {
+                            LOG.warn("failing journal {} on purpose", id);
                             throw new IllegalStateException("on purpose");
                         }
                     }

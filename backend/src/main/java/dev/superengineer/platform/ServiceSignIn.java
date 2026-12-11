@@ -18,6 +18,15 @@ class ServiceSignIn {
 
     private static final ThreadLocal<Users.Caller> CALLER = new ThreadLocal<>();
 
+    /** For a test run (ServiceTester): this thread's {@link Users#current()} answers with this caller. */
+    static void actAs(Users.Caller caller) {
+        CALLER.set(caller);
+    }
+
+    static void clearCaller() {
+        CALLER.remove();
+    }
+
     @Bean
     Users users() {
         return () -> {
