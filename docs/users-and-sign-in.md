@@ -124,7 +124,8 @@ lets it through only for a signed-in user with `ADMIN`:
 | `403` | The cookie came from another site (`Sec-Fetch-Site`, for changes), or the password is temporary, or the user has no `ADMIN` |
 
 On 8082 these stay open to every signed-in or signed-out caller, so that the sign-in page works: `/api/auth/login`,
-`/api/auth/me`, `/api/auth/logout`, `/api/auth/password` and `/api/health`. (A browser reaches the first four
+`/api/auth/me`, `/api/auth/logout`, `/api/auth/password`, `/api/health` and `/api/import/status` (which tells
+anybody only the state and step of an import; an `ADMIN` gets more). (A browser reaches the first four
 through the main app's `/api/auth/`, not through `/admin-api/`.) Port 8080 is not checked by this filter. The role is
 read on every request, so taking `ADMIN` away shuts the admin app at once.
 
@@ -148,6 +149,27 @@ rows left out) and `manifest.json`; it is made as the platform database user. Bo
 on 8080, where nothing is signed in, they answer `404`. One export at a time (`409` for a second). The program is
 `pg_dump` from the PATH, or the property `export.pg-dump`; `export.timeout-minutes` (default 30) stops it. The dump
 is written to a private temporary directory that is removed afterwards. See `box-migration.md`.
+
+### The Box tab (import)
+
+The same tab has an **Import** section (built 2026-12-10, awaiting review; not yet tried on a live box or in a
+browser). It is two steps, so that the user sees what will be replaced before it is:
+
+1. **Upload and check.** Choose an export `.zip`; it is sent with a progress bar (`PUT /admin-api/import`, the file
+   as the body). The box checks it, restores it into a database beside the live one and shows a table *this box now /
+   the file* (requirements, links, modules, users, active admins, process and service versions, migrations, tables
+   in `app` and their rows, deployed services, saved processes). **Nothing live has changed yet.** *Cancel* drops the
+   copy.
+2. **Replace this box.** A red warning, a field where the exact text `replace this box` must be typed, and the
+   button, which stays disabled until it is. While it runs every request on both ports answers `503` "box is being
+   replaced" (except `/api/health` and `/api/import/status`) and the page shows the step.
+
+**Everybody is signed out afterwards, also the person who imported.** Sessions are not in the file, and the users
+are the file's. The page shows "Done: you are signed out. Sign in with a user from the imported box" on the sign-in
+page. The file is refused if it holds no active user with `ADMIN`. The database that was replaced is kept (one only)
+and listed under *Previous database* with **Go back** (the same swap the other way; also signs everybody out) and
+**Delete**, both needing the typed phrase. All of it is on port 8082 only (`404` on 8080), and each step needs
+`ADMIN`; the phrase travels in the header `X-Confirm`.
 
 ## In service code
 

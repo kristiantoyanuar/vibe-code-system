@@ -1,6 +1,6 @@
 # Box to box migration, and admin sign-in
 
-**Status:** design reviewed; steps 2 and 3 built, awaiting review (see the build steps). Steps 4 and 5 not built.
+**Status:** design reviewed; steps 2, 3 and 4 built, awaiting review (see the build steps). Step 5 (the move) not done.
 **Date:** 10 December 2026
 
 ## Goal
@@ -170,39 +170,108 @@ The running application holds the database open, and keeps what it loaded in mem
 `ServiceHost`, the Git copy). Restoring tables under it would leave all three wrong. So the new data is built **beside**
 the old and swapped in by name; nothing is changed in place.
 
-### Steps
+**Two phases (user decision 2026-12-10, after the first design):** the user sees what will be replaced before it is.
+Phase 1 (*stage*) changes nothing live. Phase 2 (*apply*) replaces the box and needs the typed phrase. All of it is
+answered on the admin port 8082 only (`404` on 8080, as for export) and needs a signed-in `ADMIN`, except
+`GET /api/import/status`, which tells anybody only `{state, step}`.
 
-1. **Upload.** `PUT /admin-api/import` with the file as the request body (not a form: one stream, no parser). Needs
-   `ADMIN`, the same-site check and the typed phrase *replace this box* sent in a header. nginx: `client_max_body_size`
-   raised on `/admin-api/` only (default is 1 MB).
-2. **Check the file.** Zip with both entries, `format` 1, the same PostgreSQL major version, at least one active
-   user with `ADMIN` (the manifest counts them), and the **same newest platform migration** as this box's own code. A file made by newer code is refused ("update this box first"); a file
-   from older code too, in this first version ("update the old box first, or export again"). Moving data forward
-   through migrations is for later.
-3. **Restore beside.** Create database `platform_import`, run `pg_restore` into it as the platform database user with
-   owners and grants kept (the roles `app_runtime` and `app_builder` already exist on every box: `DatabaseSetup`).
-4. **Check the copy.** The counts in the manifest equal the counts in `platform_import`; the schema history matches. If
-   not, drop `platform_import` and stop. **Nothing live has changed yet.** The screen shows why.
-5. **Maintenance.** From now every request on both ports except `/api/health` and the import status answers `503`
-   "box is being replaced". (The MCP server's calls on 8080 get it too, so Claude sees "being replaced", not odd data.) The import waits (up to 30 seconds) for requests that are already running.
-6. **Swap.** Suspend the connection pool and close its connections, end any other connection to `platform`, then in
-   one go: rename `platform` to `platform_before_<time>` and `platform_import` to `platform`. Open the pool again;
-   it now reaches the new data. Renames are instant, so the box is without data for a moment only.
-7. **Reload.** `ProcessRegistry` and `ServiceHost` drop what they hold and load again from the database, as at start
-   (a service that no longer compiles shows as broken, as today). The Git copy repository is wiped and rebuilt.
-   A line is added to a small record of imports (when, the manifest, the name of the kept database) in the new
-   database.
-8. **Maintenance off.** The answer says what was loaded and what is broken. The admin app returns to the sign-in page:
-   the old sessions are gone and the users are those of the file.
+### Phase 1: stage, `PUT /admin-api/import`
 
-If step 6 or 7 fails in a way the box cannot carry on from, the two names are swapped back and the box is as it was.
-A service that is merely broken after the swap is not a failure; the old data is kept to undo it.
+The zip is the raw request body, `Content-Type: application/zip`, no form. nginx: `client_max_body_size 2g` and
+`proxy_request_buffering off` on `/admin-api/` (nothing else changed there).
+
+1. **Receive** into a private temporary directory (`superengineer-import-*`, mode 700, files 600), at most
+   `import.max-bytes` (default 2 GiB; `413` at once for a larger `Content-Length`, and reading stops at the limit for
+   a body with none). Another content type is `415`.
+2. **Open the zip safely.** Exactly two entries, named `database.dump` and `manifest.json`, no directories, no
+   others; the names are only compared, never used as paths, so a path like `../x` is simply an entry that should not
+   be there. Each entry is cut off at a limit while it is unpacked (the manifest 1 MiB, the dump `import.max-bytes`),
+   so a small zip that unpacks huge is refused. `ZipFile` does not check checksums, so the program checks the CRC of
+   both entries itself.
+3. **Check the manifest.** `format` 1; `postgresMajor` equal to this server's; `platformMigration` equal to this box's
+   newest successful Flyway version (both older and newer files are refused, "update the older box first"); every
+   count present; **at least one active `ADMIN` in `counts.activeAdmins`**.
+4. **Restore beside.** A leftover `platform_import` is dropped, the database is created, and `pg_restore
+   --exit-on-error --single-transaction` runs into it as the platform user (owners and grants kept; the password goes in
+   `PGPASSWORD`, never on the command line). `import.pg-restore` names another program (for the check);
+   `import.timeout-minutes` (default 60) stops it.
+5. **Check the copy.** `app_runtime` and `app_builder` exist; the restored `sec_session` rows (there should be none)
+   are deleted; the counts, the newest migration and the lists of services and processes counted in `platform_import`
+   equal the manifest. The two are made by the same code (`BoxManifest`), as the export's manifest is.
+6. **Answer** `{file: <manifest>, live: <manifest of this box now>, stagedAt, bytes}` and stop. On any failure:
+   `platform_import` is dropped, the temporary directory is deleted, and the answer is a clear message (`400` for a file
+   that is refused or cannot be restored, with `pg_restore`'s error text trimmed to 2000 characters; `500` for the
+   program missing or timing out). The log gets the step and the status, not the text, which can hold a row.
+
+`POST /admin-api/import/cancel` (JSON `{}`) drops the staged copy, or a `platform_import` left from before a restart.
+The staged state is held in memory; after a restart the database is only a leftover, and the status says so.
+
+### Phase 2: apply, `POST /admin-api/import/apply`
+
+JSON body `{}` and the header `X-Confirm: replace this box`, exactly (else `400`). Valid only while a copy is staged
+(else `409`). One of stage, apply, rollback and export runs at a time (`409` otherwise; `BoxOperations`).
+
+1. **Check again.** The staged database is still there with the same id, and its counts still equal the file's
+   manifest. Gone or changed: `409`, nothing changed.
+2. **Grants, on the copy.** `DatabaseSetup.run` (the start-up code, refactored so that it can be called again) runs on
+   `platform_import`: logins, schema `app`, default privileges, the grants and revokes, `run_migration`. *Difference
+   from the plan:* done **before** the swap, not after, so that a failure here changes nothing.
+3. **Maintenance** (`BoxMaintenance`, a servlet filter on both ports, in front of the admin sign-in). Every request
+   except exactly `/api/health` and `/api/import/status` answers `503 {"error":"box is being replaced"}`. Requests that
+   are running are counted; the apply waits for them (up to 30 s, property `import.wait-millis` for the check). If
+   they do not finish it turns maintenance off and answers `409` with nothing changed.
+4. **Swap** (`BoxImport.exchange`), always in a `try/finally` that resumes the pool and ends maintenance:
+   suspend the Hikari pool (`spring.datasource.hikari.allow-pool-suspension=true`), soft-evict, wait until no
+   connection is in use (30 s, else resume and `409`), connect as the platform user to the database `postgres`, end
+   every other session on `platform` (`pg_terminate_backend`), and in **one transaction** rename `platform` to
+   `platform_before_<yyyyMMddHHmmss>` (UTC) and `platform_import` to `platform`. Both or neither: PostgreSQL allows
+   `ALTER DATABASE ... RENAME` inside a transaction, so the "rename the first one back" step of the plan is not
+   needed. Hikari tops its pool up in the background even while suspended, so a new session can appear between ending
+   the sessions and the rename; that gives "database is being accessed" (`55006`), and the step ends the sessions again
+   and tries up to ten times. Then resume the pool.
+5. **Prove.** A new connection through the pool must reach the swapped-in database (its id from
+   `pg_stat_activity`), and `BoxManifest` counted through the pool must equal the manifest.
+6. **Reload** (still in maintenance): `delete from sec_session`; `ProcessRegistry.reloadAll()` and
+   `ServiceHost.loadAll()` (stop every running service, start what the new database says is live; a service that does
+   not start shows as broken, as at start, and is listed in `warnings`, not a failure); `GitCopy.rebuild()` (empties
+   the repository directory, keeping the directory itself, only if it is empty or a bare repository; then rebuilds).
+7. **Undo if 5 or 6 throw.** The same swap in the other direction, the proof against the old counts, a reload of the
+   old state (without signing anybody out). The answer says it failed and the box was put back; the staged copy is
+   staged again. If the undo itself fails the answer names both databases, and the box needs a person.
+8. **Clean up.** Every `platform_before_*` except the one just made is dropped (a failure is a warning). Maintenance
+   ends. The answer: `{action, previousDatabase, signedOut: true, processes, services, git, warnings}`.
+
+Sessions are in the database and `sec_session` is exported without rows: **everyone is signed out afterwards,
+including the importing admin**, who signs in with a user from the file.
+
+### Status, rollback and delete
+
+- `GET /admin-api/import/status`: to anybody `{state, step}`, with `state` one of `idle`, `staging`, `staged`,
+  `applying`, `done`, `failed` (`staging` is the one more than the plan listed: the upload and check take a while).
+  Nothing in it reads the database, so it also answers during the swap. For an `ADMIN` (and outside maintenance) it
+  adds `staged` (the same summary the stage answered), `previous` (kept databases: name, when, bytes), `error`,
+  `result`, `busy`, `maxBytes` and `leftoverStagedDatabase`.
+- `POST /admin-api/import/rollback` (JSON `{}`, `X-Confirm`): the newest `platform_before_*` becomes `platform` and the
+  live one becomes the new `platform_before_<time>`; same steps 3 to 8 (refused with `409` if there is none, or if it
+  has no active `ADMIN`). Sessions are cleared here too: the old ones belong to a database that was live earlier.
+- `DELETE /admin-api/import/previous` (`X-Confirm`): drops the kept database(s).
+- The kept databases are found by listing `<live>_before_<14 digits>` in `pg_database`.
+
+**No record of imports and no new Flyway migration** (user decision 2026-12-10): the "record of imports" of the first
+design is dropped. Each action writes one log line (`import: apply on <host:port> database platform`, no data).
+
+### What it works on
+
+The database server and database named by `spring.datasource.url`, and the databases whose names are made from that
+name (`<name>_import`, `<name>_before_<time>`), and nothing else. The names are put into SQL as identifiers, so a name
+that is not `[a-z_][a-z0-9_]*` makes an import refuse (the application itself starts as before). `drop` refuses any name that is not one of
+those two forms. The check refuses a URL that is not a throwaway one and prints which it acts on.
 
 ### Undo and clean-up
 
-The previous database stays as `platform_before_<time>`. The Box tab lists it with *Go back* (the same swap in the
-other direction) and *Delete*. Only one is kept: the next import deletes the older one first. It uses disk of its
-own size on the same machine, which the screen says.
+The previous database stays as `platform_before_<time>`. The Box tab lists it with *Go back* and *Delete* (both need
+the typed phrase). Only one is kept: a later import deletes the older one. It uses disk of its own size on the same
+machine, which the screen says.
 
 ### Why not restore in place, and why not restart
 
@@ -211,7 +280,7 @@ own size on the same machine, which the screen says.
 - Restart: needs the service manager to bring the app up again (systemd, OpenRC, Docker restart) and a start-up step
   that restores before Flyway. More parts, and it hides errors until the next start.
 
-## Things to verify before step 4 (import) is coded
+## Things to verify before step 4 (import) was coded
 
 - **Who holds connections to `platform`.** The main pool, jBPM's store, `ServiceHost`'s service contexts (they may
   open their own), Flyway at start. Everything must go through the pool this feature suspends, or be closed by it.
@@ -291,6 +360,49 @@ jBPM's process instances are in the database and move with it; nothing starts a 
 
 Still open: how big an export gets (the box is small today: 4 MB), and disk for the second database during a swap.
 
+### What building step 4 found (10 December 2026)
+
+Checked on a throwaway PostgreSQL 17 cluster with `BoxImportCheck`, and once end to end through the real
+`box/nginx.conf`, the real application jar and the same cluster (see "Build steps"). Each line says what the
+investigation above claimed and what turned out.
+
+- **Held connections.** The claim stands for the application's own code. Two additions: Hikari tops its pool up in the
+  background even while suspended (suspension only blocks `getConnection`), so a new session can appear between ending
+  the sessions and the rename: the rename is retried (see apply, step 4). And a connection that was open to a renamed
+  database stays attached to that database's data, whatever it is called now, so the swap ends every session first
+  and the proof compares the database id, not only the name.
+- **Rename.** `ALTER DATABASE ... RENAME` works inside a transaction, so both renames are one atomic step. A session
+  on the staged copy makes the second rename fail and the first is rolled back with it (tried: `BoxImportCheck` holds
+  a connection to `platform_import` during an apply).
+- **Rights.** The platform user could create, rename and drop databases in every test. Only the native install's
+  `pg_hba.conf` needed a change (block rewritten on every run). That the new block lets `app_builder` in on Debian
+  and Ubuntu is not run there.
+- **Grants.** After a plain `pg_restore` the owners and the privileges of `app_runtime` and `app_builder` on every
+  table and sequence, the default privileges and the schema privileges are the same as in the exported database
+  (`BoxImportCheck` compares a query result of the staged copy with the one taken before the export). Running
+  `DatabaseSetup` on the copy is therefore a safety net, as planned, and it runs before the swap, not after.
+- **In memory.** What was found to hold database content: `ProcessRegistry` (three maps), `ServiceHost` (running
+  contexts and the broken list), `GitCopy` (the repository). What was looked at (a search for fields that hold state, then reading) and holds none: `Sessions`, `AuthController`
+  (failed-login counts are columns of `sec_user`), `RunningProcesses`, `RequirementService`, `Migrations`,
+  `ServiceSignIn` (a thread-local of the current request), `Dependencies`, the controllers, jBPM's
+  `JDBCProcessInstances` (reads the database on each call; the `BpmnProcess` objects are rebuilt by `reloadAll`). The
+  frontends hold nothing: the old page asks again and finds itself signed out.
+- **After a reload only the newest version of each process is loaded** (older ones only while runs are on them), as at
+  start; before the import a running application may have loaded more versions.
+- **The 503 on the MCP server.** Its calls to 8080 get the maintenance answer, so `server_health` shows an error for a
+  few seconds during an apply.
+- **`consumes = JSON` does not stop a body-less POST** when `@RequestBody(required = false)`: an early version of the
+  check applied an import by accident through a request with no body. The body is now required.
+- **An early refusal of a large body** (`413`, or a file whose zip is refused after the first megabytes) is sent while
+  the client is still sending. Tomcat reads and throws away up to 2 MB of the rest; beyond that it closes the
+  connection, and the client may then see a reset connection instead of the `413` (the Java HTTP client in the check
+  did, once in several runs, with a 9 MB body). The check therefore uses a 1 MiB limit and 1.5 MB bodies. A browser
+  talking to a 2 GiB limit through nginx can see the same for a file far over it; nginx's own `413` for a declared size
+  over `2g` is answered by nginx before the backend.
+- **Spring's JSON-only rule is not a CSRF defence by itself.** What guards a cross-site request is the `SameSite=Strict`
+  cookie, the `Sec-Fetch-Site` check on changes, and the `X-Confirm` header (which a browser cannot add cross-site
+  without a permission it will not get).
+
 ## Build steps (one at a time, review after each)
 
 | Step | What | Check |
@@ -298,7 +410,7 @@ Still open: how big an export gets (the box is small today: 4 MB), and disk for 
 | 1 | This document | Reviewed |
 | 2 | Admin API apart from the main app's: port 8082 and its filter, nginx `/admin-api/` (old `/api/` catch-all removed), `install.sh` fix, sign-in page, header user and sign-out, `api.ts` base; docs updated | **Built 2026-12-10, awaiting review.** `AdminSignInCheck` in `box/check.sh`: on 8082 no session 401, no `ADMIN` 403, `ADMIN` 200; on 8080 as before. Not yet tried on a live box or in a browser. One change to the design: login now sets the cookie for the path `/admin-api` as well as `/api` (the cookie is only sent under its own path) |
 | 3 | Export: endpoint, manifest, Box tab with download | **Built 2026-12-10, awaiting review.** `BoxExportCheck` in `box/check.sh`: 401, 403 and 200 on 8082, 404 on 8080, a valid zip, the manifest counts equal the database, `pg_restore --list` accepts the dump, a second export gets 409, no temporary files left, a missing or failing `pg_dump` gives its message. Not yet tried on a live box, through nginx or in a browser. What the file really holds: see "What step 3 built" below |
-| 4 | Import: upload, checks, restore beside, swap, reload, undo; Box tab | `BoxImportCheck`: round trip into a scratch database; a refused file changes nothing; a failed swap is undone |
+| 4 | Import in two phases: stage (upload, checks, restore beside), apply (maintenance, swap by rename, reload), rollback, delete previous; Box tab | **Built 2026-12-10, awaiting review.** `BoxImportCheck` in `box/check.sh`, on a throwaway cluster: a round trip (export, change, import: the first state returns in the database, process registry, services and Git copy; the previous database is kept; rollback; a second import keeps one; delete), 19 files that are refused with nothing changed, the access rules, the phrase, a failed apply (copy gone, a session on the copy so the rename fails, a request that does not end, a failure after the swap) leaves the box working and unchanged, `503` during the swap while `/api/health` answers, identical privileges of `app_runtime` and `app_builder`. Not yet tried on a live box, in a browser or in the Docker check image. Also run once through the real nginx.conf and application jar with `curl` |
 | 5 | Move the local box to the VM at 191.222.32.221 with it | By hand, on the live box |
 
 ## Not built
@@ -306,7 +418,8 @@ Still open: how big an export gets (the box is small today: 4 MB), and disk for 
 Moving data forward through platform migrations (a file from older code), leaving out users, moving only parts
 (one service, one module), a direct box-to-box transfer (the admin app does not call another box: the file goes
 through your own machine), scheduled exports, and a record of who exported or imported
-(no author is recorded anywhere yet).
+(no author is recorded anywhere yet; an import writes one log line, no data), and a check of free disk space before an
+import (the upload, the unpacked dump and the restored copy are on disk at the same time, about three times the file).
 
 ## Decided (2026-12-10)
 
@@ -315,6 +428,9 @@ through your own machine), scheduled exports, and a record of who exported or im
 2. A first import version takes only a file with the same newest platform migration.
 3. One previous database is kept.
 4. An import is refused if the file has no active `ADMIN` user.
+5. Import is a live restore (no restart), in two phases: stage, then apply with the typed phrase; same version only;
+   everything on port 8082 only. No record table and no new Flyway migration for imports; the kept databases are found
+   by their names.
 
 ## Done before step 2
 

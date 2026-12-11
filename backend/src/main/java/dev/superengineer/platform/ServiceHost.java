@@ -130,6 +130,27 @@ class ServiceHost implements SmartInitializingSingleton, DisposableBean {
     /** Starts what was live. One that cannot start must not stop the application. */
     @Override
     public void afterSingletonsInstantiated() {
+        load();
+    }
+
+    /**
+     * Stops every running service and starts what the database now says is live, as at start. For an import
+     * (docs/box-migration.md), which swaps the database while no request is being served. A service that does not
+     * start shows as broken, as at start.
+     */
+    void loadAll() {
+        List<String> names;
+        synchronized (lock) {
+            names = new ArrayList<>(live.keySet());
+        }
+        names.forEach(this::remove);
+        synchronized (lock) {
+            broken.clear();
+        }
+        load();
+    }
+
+    private void load() {
         jdbc.query("""
                 select v.service, v.version, v.files::text as files from adm_service s
                 join adm_service_version v on v.service = s.name and v.version = s.live_version

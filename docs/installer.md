@@ -42,7 +42,12 @@ do next. A random password is printed once and is not stored in plain text.
 Both: the build tools are removed after the build; nginx listens on `127.0.0.1:8400` only; the Java apps run with
 `-XX:+UseSerialGC` and `-Xmx512m` (platform) and `-Xmx128m` (MCP), changed in `/etc/super-engineer/platform.env` and
 `mcp.env` (Alpine: `/etc/conf.d/super-engineer-platform` and `-mcp`). PostgreSQL has small settings (64 MB shared
-buffers) and trusts logins from 127.0.0.1, so use a machine that holds only the box. On Ubuntu/Debian a new machine's own
+buffers) and trusts logins from 127.0.0.1, so use a machine that holds only the box. The `pg_hba.conf` lines are a block
+between two marker comments at the top of the file, **rewritten on every run** of the installer (so a box installed earlier
+gets the new lines too): `host all platform` (the platform user on every database: an import creates, restores into and
+renames databases), `host platform app_runtime` and `host platform app_builder`, all from 127.0.0.1 with `trust`. The old
+unmarked three-line form is removed when found; nothing else in the file is touched, and a begin marker without its end
+marker stops the installer rather than deleting the rest. On Ubuntu/Debian a new machine's own
 automatic update may hold the package manager; the installer waits up to 10 minutes for it.
 
 Caddy is given a finished `/etc/caddy/Caddyfile` (the template `caddy/Caddyfile` with the address filled in, validated
@@ -100,5 +105,8 @@ nginx, both Java services under OpenRC, Caddy on a bare public IP, the first ADM
 under OpenRC (it now starts through a small script with its own log) and the health check looking at port 80, which
 Caddy holds on a native box (`FRONTEND_URL`).
 
-**Ubuntu 22.04/24.04 and Debian 13: written, not run on a real machine.** No apt or systemd step has run live. Most
+**Ubuntu 22.04/24.04 and Debian 13: written, not run on a real machine.** No apt or systemd step has run live.
+One finding is fixed in the code but untested there: `Migrations` logs in as `app_builder` over 127.0.0.1 with no
+password, and the old `pg_hba.conf` had no line for it. Alpine's default rules let it in; Debian's and Ubuntu's ask for
+a password, so the migration tools would have failed there. The new block above has the line. Most
 likely trouble: the PGDG repository script, the Node tarball, the Caddy package and the service sandbox settings.

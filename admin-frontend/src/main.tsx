@@ -14,7 +14,7 @@ import { Services } from "./Services";
 import { Shell, TABS, type Tab } from "./Shell";
 import { SignIn } from "./SignIn";
 import { Users } from "./Users";
-import { me, SESSION_LOST, signOut, type Me } from "./api";
+import { me, SESSION_LOST, SIGN_IN_NOTICE, signOut, type Me } from "./api";
 import "./style.scss";
 
 /** The address after # is "tab" or "tab/selection", optionally followed by "?" and view settings. */
@@ -89,7 +89,11 @@ function App() {
     load();
     addEventListener("focus", load);
     addEventListener(SESSION_LOST, load);
+    // After an import every session is gone: the page that did it says so on the sign-in page.
+    const said = (event: Event) => setNotice(String((event as CustomEvent).detail));
+    addEventListener(SIGN_IN_NOTICE, said);
     return () => {
+      removeEventListener(SIGN_IN_NOTICE, said);
       removeEventListener("focus", load);
       removeEventListener(SESSION_LOST, load);
     };

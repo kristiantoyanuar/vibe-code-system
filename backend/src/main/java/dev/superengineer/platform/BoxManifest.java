@@ -59,6 +59,18 @@ class BoxManifest {
         }
     }
 
+    /** The manifest of another database, on a connection the caller opened. For checking a restored copy. */
+    static Map<String, Object> of(Connection connection) throws SQLException {
+        connection.setAutoCommit(false);
+        connection.setReadOnly(true);
+        connection.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
+        try {
+            return build(new JdbcTemplate(new SingleConnectionDataSource(connection, true)));
+        } finally {
+            connection.rollback();
+        }
+    }
+
     record Snapshot(Connection connection, String id, Map<String, Object> manifest) implements AutoCloseable {
         @Override
         public void close() throws SQLException {

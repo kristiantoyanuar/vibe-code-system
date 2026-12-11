@@ -24,7 +24,9 @@ class AdminSignIn {
 
     /** Open on the admin port, so that the sign-in page works: they check the session themselves. */
     private static final Set<String> OPEN = Set.of("/api/auth/login", "/api/auth/me", "/api/auth/logout",
-            "/api/auth/password", "/api/health");
+            "/api/auth/password", "/api/health",
+            // Answers only the state to everybody; the controller shows more to an ADMIN (BoxImportController).
+            "/api/import/status");
 
     @Bean
     WebServerFactoryCustomizer<TomcatServletWebServerFactory> adminConnector(@Value("${admin.port:8082}") int port) {
@@ -51,7 +53,8 @@ class AdminSignIn {
         };
         FilterRegistrationBean<Filter> registration = new FilterRegistrationBean<>(filter);
         registration.addUrlPatterns("/*");
-        registration.setOrder(Ordered.HIGHEST_PRECEDENCE);
+        // After the maintenance filter (BoxMaintenance), which must answer without reading the database.
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 10);
         return registration;
     }
 
@@ -69,17 +72,32 @@ class AdminSignIn {
             chain.doFilter(request, response);
             return;
         }
+        switch (denial(sessions, request)) {
+            case 0 -> chain.doFilter(request, response);
+            case 401 -> response.sendError(401, "sign in first: POST /api/auth/login");
+            case 1403 -> response.sendError(403, "this request came from another site");
+            case 2403 -> response.sendError(403, "change your temporary password first: POST /api/auth/password");
+            default -> response.sendError(403, "the admin app needs the role ADMIN");
+        }
+    }
+
+    /** True for a signed-in, current ADMIN, by the same rules as the filter. */
+    static boolean isAdmin(Sessions sessions, HttpServletRequest request) {
+        return denial(sessions, request) == 0;
+    }
+
+    /** 0 when let through; else 401 or 403, with 1000 or 2000 added to 403 for the two special reasons. */
+    private static int denial(Sessions sessions, HttpServletRequest request) {
         Sessions.Session session = sessions.find(request).orElse(null);
         if (session == null) {
-            response.sendError(401, "sign in first: POST /api/auth/login");
+            return 401;
         } else if (session.fromCookie() && Sessions.fromElsewhere(request)) {
-            response.sendError(403, "this request came from another site");
+            return 1403;
         } else if (session.mustChangePassword()) {
-            response.sendError(403, "change your temporary password first: POST /api/auth/password");
+            return 2403;
         } else if (!session.roles().contains("ADMIN")) {
-            response.sendError(403, "the admin app needs the role ADMIN");
-        } else {
-            chain.doFilter(request, response);
+            return 403;
         }
+        return 0;
     }
 }

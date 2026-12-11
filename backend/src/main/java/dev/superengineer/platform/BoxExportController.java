@@ -19,7 +19,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 import java.util.zip.Deflater;
 import java.util.zip.ZipEntry;
@@ -54,15 +53,16 @@ class BoxExportController {
     private final String url;
     private final String user;
     private final String password;
-    /** One export at a time: it reads the whole database and uses disk of its size. */
-    private final AtomicBoolean running = new AtomicBoolean();
+    /** One export, upload, apply or rollback at a time: each reads or replaces the whole database. */
+    private final BoxOperations operations;
 
-    BoxExportController(BoxManifest manifest, @Value("${admin.port:8082}") int adminPort,
+    BoxExportController(BoxManifest manifest, BoxOperations operations, @Value("${admin.port:8082}") int adminPort,
             Environment environment,
             @Value("${export.timeout-minutes:30}") long timeoutMinutes,
             @Value("${spring.datasource.url}") String url, @Value("${spring.flyway.user}") String user,
             @Value("${spring.flyway.password:}") String password) {
         this.manifest = manifest;
+        this.operations = operations;
         this.adminPort = adminPort;
         this.environment = environment;
         this.timeoutMinutes = timeoutMinutes;
@@ -81,11 +81,8 @@ class BoxExportController {
     @GetMapping
     void export(HttpServletRequest request, HttpServletResponse response) throws IOException {
         onlyAdminPort(request);
-        if (!running.compareAndSet(false, true)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "an export is already running");
-        }
         Path directory = null;
-        try {
+        try (BoxOperations.Lease lease = operations.acquire("export")) {
             directory = Files.createTempDirectory("superengineer-export-",
                     PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
             Path dump = Files.createFile(directory.resolve("database.dump"),
@@ -122,7 +119,6 @@ class BoxExportController {
             if (directory != null) {
                 delete(directory);
             }
-            running.set(false);
         }
     }
 

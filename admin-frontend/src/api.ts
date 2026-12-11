@@ -242,3 +242,47 @@ export type BoxSummary = {
   services: { name: string; version: number }[];
   processes: { name: string; version: number }[];
 };
+
+/** Where an import is. The open part of /import/status, which anybody may read. */
+export type ImportState = {
+  state: "idle" | "staging" | "staged" | "applying" | "done" | "failed";
+  step: string;
+};
+
+/** A kept database: what an import replaced, and can bring back. */
+export type PreviousDatabase = { name: string; replacedAt: string; bytes: number };
+
+/** The staged file next to the live box. `file` and `live` are manifests, as in an export. */
+export type StagedImport = { file: BoxSummary; live: BoxSummary; stagedAt: string; bytes: number };
+
+export type ImportResult = {
+  action: string;
+  previousDatabase: string;
+  signedOut: boolean;
+  warnings: string[];
+};
+
+/** For an ADMIN, /import/status also has these. */
+export type ImportStatus = ImportState & {
+  busy?: string | null;
+  error?: string | null;
+  staged?: StagedImport | null;
+  leftoverStagedDatabase?: boolean;
+  previous?: PreviousDatabase[];
+  maxBytes?: number;
+  result?: ImportResult | null;
+  problem?: string;
+};
+
+/** Sent with a text, so that the sign-in page can say why the user is there. */
+export const SIGN_IN_NOTICE = "admin-sign-in-notice";
+
+/** The text of an error answer: the application's own message, or the 503 of a box being replaced. */
+export function errorText(status: number, body: string): string {
+  try {
+    const answer = JSON.parse(body);
+    return answer.message || answer.error || `The server answered ${status}`;
+  } catch {
+    return `The server answered ${status}`;
+  }
+}
