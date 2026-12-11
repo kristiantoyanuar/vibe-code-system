@@ -13,6 +13,7 @@ import { Requirements } from "./Requirements";
 import { Services } from "./Services";
 import { Shell, TABS, type Tab } from "./Shell";
 import { SignIn } from "./SignIn";
+import { Tracker } from "./Tracker";
 import { Users } from "./Users";
 import { me, SESSION_LOST, SIGN_IN_NOTICE, signOut, type Me } from "./api";
 import "./style.scss";
@@ -45,6 +46,7 @@ function Tabs({ user, problem, onSignOut }: { user: Me; problem: string; onSignO
       {problem && <InlineNotification kind="error" lowContrast hideCloseButton title={problem} />}
       <h1 className="page-title">{TABS[current].title}</h1>
       {current === "requirements" && <Requirements selected={selected} params={params} refresh={refresh} />}
+      {current === "tracker" && <Tracker selected={selected} params={params} refresh={refresh} />}
       {current === "permissions" && <Permissions selected={selected} params={params} refresh={refresh} />}
       {current === "users" && <Users refresh={refresh} />}
       {current === "datamodel" && <DataModel selected={selected} params={params} refresh={refresh} />}

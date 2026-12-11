@@ -1,4 +1,4 @@
-import { Archive, Branch, Code, DataBase, Flow, ListChecked, Locked, Logout, RecentlyViewed, Renew, UserMultiple } from "@carbon/icons-react";
+import { Archive, Branch, Code, Dashboard, DataBase, Flow, ListChecked, Locked, Logout, RecentlyViewed, Renew, UserMultiple } from "@carbon/icons-react";
 import {
   Content,
   Header,
@@ -17,6 +17,7 @@ import type { Me } from "./api";
 
 export const TABS = {
   requirements: { title: "Requirements", icon: ListChecked },
+  tracker: { title: "Tracker", icon: Dashboard },
   permissions: { title: "Permissions", icon: Locked },
   users: { title: "Users", icon: UserMultiple },
   datamodel: { title: "Data model", icon: DataBase },

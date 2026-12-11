@@ -7,13 +7,28 @@ import { ModuleSelect, useModules } from "./modules";
 import { type Arrange, buildTree, byCode, countUnder, indexLinks, type Node, pathTo, planWarnings, PLANNED, PRIORITIES, prune } from "./tree";
 import { Message, Status, TYPES } from "./ui";
 
+export const STAGES = ["not started", "in progress", "complete", "outdated"];
+
 const LEVELS = ["Modules", "Business", "Functions", "Everything"];
 const FILTERS = ["module", "type", "status", "needsReview", "priority", "release", "text"];
 
 type Props = { selected?: string; params: URLSearchParams; refresh: number };
 
 /** The types whose progress is worth showing. */
-const BUILT = ["functional_requirement", "business_rule", "non_functional"];
+export const BUILT =["functional_requirement", "business_rule", "non_functional"];
+
+/** "7/12 complete" with a small bar; the other stages are in the tooltip. */
+function RollUp({ total, count }: { total: number; count: Record<string, number> }) {
+  if (!total) return null;
+  const done = count.complete ?? 0;
+  const tip = STAGES.map((stage) => `${count[stage] ?? 0} ${stage}`).join(", ");
+  return (
+    <span className="rollup" title={tip}>
+      <span className="bar"><span style={{ inlineSize: `${(done / total) * 100}%` }} /></span>
+      {done}/{total} complete
+    </span>
+  );
+}
 
 /** The view (arrangement, sorting, level and filters) is kept in the address, after "?". */
 export function Requirements({ selected, params, refresh }: Props) {
@@ -103,6 +118,22 @@ export function Requirements({ selected, params, refresh }: Props) {
     document.querySelector("table.tree tr.cds--data-table--selected")?.scrollIntoView({ block: "nearest" });
   }, [selected, ready, toggled]);
 
+  /** How far the built-type items under a node are, each counted once. */
+  const rollUp = (node: Node) => {
+    const count: Record<string, number> = {};
+    const seen = new Set<string>();
+    const walk = (n: Node) => {
+      const stage = n.code && BUILT.includes(items.get(n.code)?.type ?? "") ? progress.get(n.code) : undefined;
+      if (stage && !seen.has(n.code!)) {
+        seen.add(n.code!);
+        count[stage] = (count[stage] ?? 0) + 1;
+      }
+      n.children.forEach(walk);
+    };
+    node.children.forEach(walk);
+    return { total: seen.size, count };
+  };
+
   const columns = [
     ["code", "Requirement"], ["priority", "Priority"], ["release", "Release"], ["status", "Status"], ["built", "Built"],
     ["needs", "Needs"], ["questions", "Open Q"], ["tests", "Tests"], ["roles", "Roles"],
@@ -127,6 +158,7 @@ export function Requirements({ selected, params, refresh }: Props) {
           <TableRow key={node.id} className="folder clickable" onClick={() => toggle(node)}>
             <TableCell colSpan={columns.length} style={indent}>
               {twist}{node.name} <span className="muted">({countUnder(node, shown)})</span>
+              <RollUp {...rollUp(node)} />
             </TableCell>
           </TableRow>,
           ...below,
