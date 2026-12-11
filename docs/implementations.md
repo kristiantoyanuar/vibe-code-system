@@ -32,7 +32,10 @@ link in use to the requirement as it reads now.
 `adm_implementation`, `adm_completion` and the views `adm_implementation_current`, `adm_progress` (`V11`). Rows are
 only added or marked removed, and appear in the requirement's change record. Read with `implementation_list`. The
 admin app shows a **Built** column and **Implemented by** on requirements, and the codes on services, processes and
-the Data model tab's **Migrations** view.
+the Data model tab's **Migrations** view. Module and folder rows on the Requirements tab show a roll-up
+("7/12 complete"). The **Tracker** tab shows a read-only board (not started, in progress, complete, outdated) of the
+built requirement types, optionally in swimlanes by module; cards cannot be dragged, because "complete" is only
+recorded with `implementation_complete`.
 
 ## Not built
 
