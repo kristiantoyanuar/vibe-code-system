@@ -16,9 +16,25 @@ It is written through MCP, stored in the database, compiled in the box and swapp
 | `service_file_save` | Adds, replaces or removes one draft file | No |
 | `service_check` | Compiles the draft; errors by file and line. Runs no code | No |
 | `service_deploy` | Starts the draft, saves it as the next version, switches | Yes |
+| `service_deploy` with `dry_run` | Starts the draft beside the live version, checks it as a deploy would, throws it away. Saves nothing | No |
+| `service_logs` | The newest log lines of a service, with the version that wrote each | No |
 | `service_remove` | Unplugs. A never deployed service is deleted | Yes |
 
 To go back, put the old files into the draft (`service_get` with a version) and deploy again.
+
+## Logs and dry run (11 December 2026)
+
+Service code logs with SLF4J (a logger in package `service.<name>`). `ServiceLogs` keeps the last 2000 lines of each
+service **in memory**; a restart clears them. Each line has the version that wrote it, found from the name of the
+class loader the thread was using (`<name>-v<version>`). Services log at INFO and above unless the application's
+`logging.level.service` says otherwise. `service_logs` filters by level and text and returns the newest lines, oldest
+first. `GET /api/services/<name>/logs`.
+
+A **dry run** (`POST /api/services/<name>/dry-run`, `service_deploy` with `dry_run`) compiles and starts the draft
+beside the live version, runs the checks a deploy runs (it starts, no other service offers the same action, no action
+that waiting runs may call is dropped), and discards it. The live version keeps serving and nothing is saved. **The
+draft's start-up code does run, with the application's rights, against the real database**, as in a deploy: keep
+start-up code free of side effects. A dry run does not check requirement codes. Its log lines show version "dry run".
 
 ## Documentation
 
@@ -74,5 +90,5 @@ read-only Git repository: see `git-copy-design.md`.
 
 ## Not built
 
-Service logs, service tests, settings and secrets for outside systems, services calling each other, extra
+Service tests (planned: `development-tooling-design.md`, step 1b), settings and secrets for outside systems, services calling each other, extra
 libraries, and detection of old versions that stay in memory.

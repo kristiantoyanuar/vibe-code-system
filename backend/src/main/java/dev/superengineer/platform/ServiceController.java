@@ -59,10 +59,12 @@ class ServiceController {
 
     private final Implementations implementations;
     private final GitCopy git;
+    private final ServiceLogs logs;
 
     ServiceController(JdbcTemplate jdbc, PlatformTransactionManager transactions, ServiceHost host,
             ServiceCompiler compiler, ObjectMapper json, ChangeLog changes, Implementations implementations,
-            GitCopy git) {
+            GitCopy git, ServiceLogs logs) {
+        this.logs = logs;
         this.git = git;
         this.implementations = implementations;
         this.changes = changes;
@@ -183,6 +185,91 @@ class ServiceController {
                 }
             }
         }
+        return answer;
+    }
+
+    /**
+     * Starts the draft beside what runs, checks it as a deploy would, and throws it away. Nothing is saved and the
+     * live version is not touched. Its start-up code does run, with the application's rights, as in a deploy.
+     */
+    @PostMapping(path = "/{name}/dry-run", consumes = MediaType.APPLICATION_JSON_VALUE)
+    synchronized Map<String, Object> dryRun(@PathVariable String name, @RequestBody Empty ignored) {
+        service(name);
+        Map<String, Object> answer = new LinkedHashMap<>();
+        answer.put("dryRun", true);
+        ServiceHost.Running next;
+        try {
+            // Version 0 marks its log lines as a dry run (ServiceLogs).
+            next = host.start(name, 0, draft(name));
+        } catch (ServiceCompiler.Failed failed) {
+            answer.put("ok", false);
+            answer.put("errors", failed.problems);
+            return answer;
+        } catch (IllegalStateException e) {
+            answer.put("ok", false);
+            answer.put("problems", List.of(e.getMessage()));
+            return answer;
+        }
+        try {
+            List<String> problems = new ArrayList<>();
+            for (String action : next.actions) {
+                String other = host.offering(action, name);
+                if (other != null) {
+                    problems.add("the action " + action + " is already offered by '" + other + "'");
+                }
+            }
+            ServiceHost.Running old = host.running(name);
+            if (old != null) {
+                List<String> dropped = new ArrayList<>(old.actions);
+                dropped.removeAll(next.actions);
+                try {
+                    keepNeeded(dropped);
+                } catch (ResponseStatusException e) {
+                    problems.add(String.valueOf(e.getReason()));
+                }
+            }
+            answer.put("ok", problems.isEmpty());
+            answer.put("problems", problems);
+            answer.put("apis", next.apis);
+            answer.put("actions", next.actions);
+            return answer;
+        } finally {
+            host.discard(next);
+        }
+    }
+
+    /** The newest log lines of a service, oldest first. They are kept in memory only: a restart clears them. */
+    @GetMapping("/{name}/logs")
+    Map<String, Object> logs(@PathVariable String name, @RequestParam(required = false) String level,
+            @RequestParam(required = false) String contains, @RequestParam(defaultValue = "100") int limit) {
+        service(name);
+        ch.qos.logback.classic.Level atLeast = ch.qos.logback.classic.Level.ALL;
+        if (level != null && !level.isBlank()) {
+            atLeast = ch.qos.logback.classic.Level.toLevel(level.trim(), null);
+            if (atLeast == null || atLeast == ch.qos.logback.classic.Level.OFF
+                    || atLeast == ch.qos.logback.classic.Level.ALL) {
+                throw bad("level must be TRACE, DEBUG, INFO, WARN or ERROR");
+            }
+        }
+        if (limit < 1 || limit > 500) {
+            throw bad("limit must be from 1 to 500");
+        }
+        Map<String, Object> answer = new LinkedHashMap<>();
+        answer.put("name", name);
+        answer.put("keeps", ServiceLogs.KEEP);
+        answer.put("buffered", logs.buffered(name));
+        if (!logs.working()) {
+            answer.put("note", "the application does not use Logback, so no lines are kept");
+        }
+        answer.put("lines", logs.read(name, atLeast, contains, limit).stream().map(line -> {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("time", line.time().toString());
+            row.put("level", line.level().toString());
+            row.put("version", line.version() == 0 ? "dry run" : line.version() < 0 ? null : line.version());
+            row.put("logger", line.logger());
+            row.put("message", line.message());
+            return row;
+        }).toList());
         return answer;
     }
 

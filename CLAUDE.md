@@ -35,6 +35,8 @@ and the data model, so check recent changes before restarting the box.
   `docs/db-migration-design.md`). Never run that SQL on the application's own or the superuser connection.
 - Application Java code is in **services**, written through the `service_*` MCP tools, stored in the database and
   swapped without restart (`docs/services.md`). Not in `backend/`. Service code has all rights: review before deploy.
+  `service_logs` and `service_deploy` with `dry_run` (2026-12-11, await review). Plan for testing, evidence, screens and
+  safety tools: `docs/development-tooling-design.md` (step 1b, `service_test`, runs live in a rolled back transaction).
 - What is published is also copied to Git, read only: `git clone http://127.0.0.1:8400/git/app.git`
   (`docs/git-copy-design.md`).
 - Publishing (`migration_apply`, `process_save`, `service_deploy`) must name requirement codes; see
