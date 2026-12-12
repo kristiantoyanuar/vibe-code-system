@@ -30,6 +30,28 @@
   }
 }
 
+// Side menu sections: a small heading over each group, only a rule between groups when the menu is the narrow rail.
+.menu-group {
+  list-style: none;
+
+  &__title {
+    @include type-style("label-01");
+    color: $text-secondary;
+    padding: $spacing-05 $spacing-05 $spacing-02;
+    text-transform: uppercase;
+    letter-spacing: 0.32px;
+    white-space: nowrap;
+  }
+
+  ul { list-style: none; margin: 0; padding: 0; }
+}
+
+.cds--side-nav--rail:not(.cds--side-nav--expanded):not(:hover) .menu-group {
+  border-block-start: 1px solid $border-subtle;
+  &:first-child { border-block-start: 0; }
+  &__title { display: none; }
+}
+
 .page-title {
   @include type-style("heading-03");
   margin-block-end: $spacing-04;

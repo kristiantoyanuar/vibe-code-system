@@ -31,6 +31,14 @@ export const TABS = {
 
 export type Tab = keyof typeof TABS;
 
+/** The menu's sections, in the order a product owner asks: what is wanted, how it is built, what happened, who and where. */
+export const GROUPS: { title: string; tabs: Tab[] }[] = [
+  { title: "Product", tabs: ["requirements", "tracker", "quality"] },
+  { title: "Build", tabs: ["datamodel", "processes", "services"] },
+  { title: "Activity", tabs: ["changes", "git"] },
+  { title: "Settings", tabs: ["permissions", "users", "box"] },
+];
+
 type Props = { current: Tab; user: Me; onRefresh: () => void; onSignOut: () => void; children: ReactNode };
 
 /** Carbon's large breakpoint: from here the menu is beside the page, not over it. */
@@ -90,17 +98,24 @@ export function Shell({ current, user, onRefresh, onSignOut, children }: Props) 
       {/* Collapsed, the menu is Carbon's rail: pointing at it or tabbing into it shows the names. */}
       <SideNav aria-label="Menu" isRail={rail} expanded={expanded} onSideNavBlur={close} onOverlayClick={close} href="#main-content">
         <SideNavItems>
-          {Object.entries(TABS).map(([key, { title, icon }]) => (
-            <SideNavLink
-              key={key}
-              renderIcon={icon}
-              href={`#${key}`}
-              isActive={key === current}
-              // On a narrow screen the menu lies over the tab that was just chosen.
-              onClick={close}
-            >
-              {title}
-            </SideNavLink>
+          {GROUPS.map(({ title, tabs }) => (
+            <li key={title} className="menu-group" role="presentation">
+              <div className="menu-group__title" aria-hidden="true">{title}</div>
+              <ul role="group" aria-label={title}>
+                {tabs.map((key) => (
+                  <SideNavLink
+                    key={key}
+                    renderIcon={TABS[key].icon}
+                    href={`#${key}`}
+                    isActive={key === current}
+                    // On a narrow screen the menu lies over the tab that was just chosen.
+                    onClick={close}
+                  >
+                    {TABS[key].title}
+                  </SideNavLink>
+                ))}
+              </ul>
+            </li>
           ))}
         </SideNavItems>
       </SideNav>
