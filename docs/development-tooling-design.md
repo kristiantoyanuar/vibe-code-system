@@ -139,7 +139,8 @@ and the time. The run also returns the **log lines written during the run**, and
 
 **Stored.** `V15` adds `adm_test_run` (service, the draft or the version it ran on, who asked, time, mode, outcome) and
 `adm_test_result` (one row per test or step, with the requirement codes it proved). Rows are only added, as with
-`adm_service_version`.
+`adm_service_version`. The admin app's Quality tab shows them (`test-coverage-design.md`, built 12 December 2026); it
+reads `adm_test_result.detail` for steps, which holds scenario steps only, so log lines of a run are not shown there.
 
 **Dry run, extended.** The answer also lists **added and removed APIs** compared with the live version, which covers
 the common breaking change. Parameters and response fields are not compared (1d).

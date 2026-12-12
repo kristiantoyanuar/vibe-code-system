@@ -97,6 +97,9 @@ class ServiceTester {
         String outcome = "passed";
         String message;
         final List<String> proves = new ArrayList<>();
+        // The codes the test names, whatever its outcome. Stored for every result, so a failure can be traced to the
+        // requirements it was meant to prove. Only a pass proves them (proves).
+        final List<String> names = new ArrayList<>();
         long millis;
         List<Map<String, Object>> steps;
 
@@ -284,7 +287,7 @@ class ServiceTester {
                 jdbc.update("""
                         insert into adm_test_result (run_id, seq, name, kind, outcome, message, proves, duration_ms, detail)
                         values (?, ?, ?, ?, ?, ?, ?::text[], ?, ?::jsonb)""", run, seq++, result.name, result.kind,
-                        result.outcome, result.message, array(result.outcome.equals("passed") ? result.proves : List.of()),
+                        result.outcome, result.message, array(result.names),
                         (int) result.millis, result.steps == null ? null : write(result.steps));
             }
             return run;
@@ -410,6 +413,8 @@ class ServiceTester {
                 }
                 result.proves.addAll(session.proves);
             });
+            // A test that fails before it reaches proves(...) names only the codes it got to.
+            session.proves.stream().filter(code -> !result.names.contains(code)).forEach(result.names::add);
             results.add(result);
         }
     }
@@ -592,6 +597,8 @@ class ServiceTester {
     }
 
     private void scenario(Result result, Scenario scenario, Session session) {
+        // Declared up front, so they are known even if the scenario fails or throws.
+        result.names.addAll(scenario.proves());
         Map<String, JsonNode> saved = new LinkedHashMap<>();
         result.steps = new ArrayList<>();
         int number = 0;

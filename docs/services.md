@@ -46,7 +46,8 @@ start-up code free of side effects. A dry run does not check requirement codes. 
 database transaction that is **always rolled back**; each test or scenario has its own savepoint, so one cannot leave
 anything for the next. Append-only tables do not matter: a rollback is not a delete. The process engine's data source
 is transaction aware, so process runs roll back too. One run at a time, with a time limit (default 60 s, at most 300).
-The results are saved afterwards in `adm_test_run` and `adm_test_result` (`V15`); both only grow.
+The results are saved afterwards in `adm_test_run` and `adm_test_result` (`V15`); both only grow. The admin app's Quality tab reads them (`docs/test-coverage-design.md`): which requirement codes are
+proved, the steps of a scenario run (`detail`) and the last ten results of each test. Log lines are not stored.
 
 **What it cannot test.** What happens only at commit (such as deferred constraint triggers). Sequence numbers are used
 up. Code that commits on its own connection (`REQUIRES_NEW`) writes real data. Tests run on the real tables with the
@@ -76,7 +77,11 @@ sign-in: `as` sets what `Users.current()` answers.
 
 **Proof.** A passing test or scenario proves the requirement codes it names (`proves`) for the draft's files at that
 time. The run stores a fingerprint of the files and the deployed version that has exactly these files, if any. A
-failing test proves nothing. Step 2 uses this as evidence for `implementation_complete`.
+failing test proves nothing. Step 2 uses this as evidence for `implementation_complete`. Since 11 December 2026 the stored
+`proves` of a result holds the codes the test **names**, whatever its outcome (a scenario's declared codes, or the codes a
+Java test reached before it failed), so the admin app can trace a failure to its requirements. Only `outcome = 'passed'`
+proves: anything that reads `adm_test_result` as evidence must filter on it. The answer of `service_test` still lists
+`proves` only for passing tests.
 
 **Log lines.** Lines logged during a run are returned with it, and `service_logs` shows them as version "test run".
 
