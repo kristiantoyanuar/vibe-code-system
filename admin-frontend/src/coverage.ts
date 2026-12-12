@@ -45,11 +45,36 @@ export type Evidence = {
 
 export type Unattributed = Omit<Evidence, "code" | "proof">;
 
+/** One earlier result of a test. */
+export type Past = { outcome: string; run_id: number; run_at: string; run_version: number | null; on_live_version: boolean };
+
+/** One step of a scenario run, as ServiceTester stores it in adm_test_result.detail. */
+export type Step = {
+  step: number;
+  outcome: string;
+  as?: string;
+  request?: string;
+  status?: number;
+  query?: string;
+  response?: string;
+  durationMs?: number;
+  failures?: string[];
+};
+
+/** A test and its latest result in full, with its recent history, newest first. Java tests have no steps. */
+export type Suite = Omit<Evidence, "code" | "proof"> & {
+  duration_ms: number;
+  proves: string[];
+  steps: Step[] | null;
+  history: Past[];
+};
+
 export type Coverage = {
   criteria: Criterion[];
   requirements: Requirement[];
   evidence: Evidence[];
   unattributed: Unattributed[];
+  suites: Suite[];
   services: { name: string; live_version: number | null }[];
 };
 
@@ -65,6 +90,52 @@ export function resultStatus(row: Pick<Evidence, "outcome" | "on_live_version">)
   if (row.outcome === "skipped") return "notrun";
   if (!row.on_live_version) return "stale";
   return row.outcome === "passed" ? "passed" : "failed";
+}
+
+/** The suite behind a piece of evidence: the same test of the same service. */
+export const suiteOf = (suites: Suite[], row: Pick<Evidence, "service" | "test" | "kind">): Suite | undefined =>
+  suites.find((s) => s.service === row.service && s.test === row.test && s.kind === row.kind);
+
+const PAST_MARKS: Record<string, string> = { passed: "✓", failed: "✗", error: "✗", skipped: "·" };
+
+/** "#18 ✗ #17 ✓ #15 ✓": the recent runs of a test, as given (newest first). */
+export const historyLine = (history: Past[]): string => history.map((h) => `#${h.run_id} ${PAST_MARKS[h.outcome] ?? "?"}`).join(" ");
+
+/** The steps that did not pass, with what they said. A skipped step comes after a failure and is not one. */
+export const failingSteps = (steps: Step[] | null): Step[] => (steps ?? []).filter((s) => s.outcome === "failed" || s.outcome === "error");
+
+/** A test seen by service: its status by the same rule as a code's. */
+export type SuiteGroup = { service: string; live_version: number | null; status: Status; tests: { suite: Suite; status: Status }[] };
+
+/** Services, then tests (name, then kind), each with its status; a service shows the worst of its tests. */
+export function groupSuites(suites: Suite[]): SuiteGroup[] {
+  const groups = new Map<string, SuiteGroup>();
+  const sorted = [...suites].sort((a, b) => a.service.localeCompare(b.service) || a.test.localeCompare(b.test) || a.kind.localeCompare(b.kind));
+  for (const suite of sorted) {
+    const status = resultStatus(suite);
+    const group = groups.get(suite.service) ?? { service: suite.service, live_version: suite.live_version, status, tests: [] };
+    group.tests.push({ suite, status });
+    group.status = worse(group.status, status);
+    groups.set(suite.service, group);
+  }
+  return [...groups.values()];
+}
+
+/**
+ * Narrows the tests the way the requirement filters narrow the tree. A test belongs to the codes it names (a failed
+ * test names none, so it is seen only when no module, release or priority is set). Text also matches the service,
+ * the test name and the codes it names. `codes` are the requirement and criterion codes that are kept.
+ */
+export function filterSuites(suites: Suite[], kept: Set<string>, filters: Filters & { status?: Status | null }): Suite[] {
+  const text = filters.text?.trim().toLowerCase();
+  const attributesSet = !!(filters.module || filters.release || filters.priority);
+  return suites.filter((s) => {
+    const named = s.proves.some((c) => kept.has(c));
+    const own = !!text && [s.service, s.test, ...s.proves].some((x) => x.toLowerCase().includes(text));
+    if (attributesSet && !named) return false;
+    if (text && !own && !named) return false;
+    return !filters.status || resultStatus(s) === filters.status;
+  });
 }
 
 /** The status of a code from the tests that name it: the worst of them, or not covered if none does. */

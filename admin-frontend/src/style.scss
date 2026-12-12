@@ -309,4 +309,8 @@ pre.diff .gap { color: $text-helper; }
 .mark.failed { color: $support-error; }
 .mark.stale { color: $support-caution-major; }
 .mark.notrun, .mark.uncovered, .mark.nocriteria { color: $text-helper; }
+.steps { margin: 0; padding: 0; list-style: none; font-size: 0.8125rem; }
+.steps li { margin-block-end: $spacing-02; overflow-wrap: anywhere; }
+.steps .message { margin-inline-start: 1.25rem; font-size: 0.75rem; color: $support-error; white-space: pre-wrap; }
+.history { margin-block-start: $spacing-02; font-size: 0.75rem; font-family: monospace; color: $text-secondary; }
 .tests .message { margin-block-start: $spacing-02; font-size: 0.75rem; color: $support-error; white-space: pre-wrap; overflow-wrap: anywhere; }

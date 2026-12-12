@@ -82,7 +82,8 @@ final class TestCoverageCheck {
         result(jdbc, 1, 3, "dropped one", "java", "passed", null, "{AC-02,FR-02}");
         // Run 2 (v2, live): "approves" now fails and, as ServiceTester stores it, names nothing.
         run(jdbc, 2, "ledger", 2);
-        result(jdbc, 2, 1, "approves", "scenario", "failed", "step 3 expected 200, got 403", "{}");
+        result(jdbc, 2, 1, "approves", "scenario", "failed", "step 3 expected 200, got 403", "{}",
+                "[{\"step\":1,\"outcome\":\"passed\"},{\"step\":3,\"outcome\":\"failed\",\"failures\":[\"expected 200, got 403\"]}]");
         result(jdbc, 2, 2, "rejects", "java", "passed", null, "{FR-01}");
         // Run 3: a test of another service on a draft that matches no deployed version, naming FR-03.
         run(jdbc, 3, "draftonly", null);
@@ -90,6 +91,11 @@ final class TestCoverageCheck {
         // Run 4: a failure that names its code (what the page needs once failures keep their codes).
         run(jdbc, 4, "ledger", 2);
         result(jdbc, 4, 1, "named failure", "java", "failed", "boom", "{AC-01}");
+        // Runs 5 to 17: "busy" passes in every run but run 9, which is skipped, so its history is longer than the cap.
+        for (int id = 5; id <= 17; id++) {
+            run(jdbc, id, "ledger", 2);
+            result(jdbc, id, 1, "busy", "java", id == 9 ? "skipped" : "passed", null, "{FR-03}");
+        }
     }
 
     private static void run(JdbcTemplate jdbc, long id, String service, Integer version) {
@@ -100,9 +106,15 @@ final class TestCoverageCheck {
 
     private static void result(JdbcTemplate jdbc, long run, int seq, String name, String kind, String outcome,
             String message, String proves) {
+        result(jdbc, run, seq, name, kind, outcome, message, proves, null);
+    }
+
+    private static void result(JdbcTemplate jdbc, long run, int seq, String name, String kind, String outcome,
+            String message, String proves, String detail) {
         jdbc.update("""
-                insert into adm_test_result (run_id, seq, name, kind, outcome, message, proves, duration_ms)
-                values (?, ?, ?, ?, ?, ?, ?::text[], 1)""", run, seq, name, kind, outcome, message, proves);
+                insert into adm_test_result (run_id, seq, name, kind, outcome, message, proves, duration_ms, detail)
+                values (?, ?, ?, ?, ?, ?, ?::text[], 1, ?::jsonb)""", run, seq, name, kind, outcome, message, proves,
+                detail);
     }
 
     private static void verify() throws Exception {
@@ -146,6 +158,32 @@ final class TestCoverageCheck {
                 && failure.get(0).get("message").asText().equals("boom"), "named failure " + failure);
         check(rows(body, "AC-01", "approves").isEmpty(), "the failed 'approves' proves nothing for AC-01");
 
+        // By suite: one entry per test, latest result in full, history newest first and capped at ten.
+        JsonNode suites = body.get("suites");
+        JsonNode approves = suite(suites, "ledger", "approves");
+        check(approves != null && approves.get("run_id").asInt() == 2 && approves.get("outcome").asText().equals("failed")
+                && approves.get("message").asText().equals("step 3 expected 200, got 403")
+                && approves.get("proves").size() == 0 && approves.get("on_live_version").asBoolean(),
+                "suite latest " + approves);
+        check(approves != null && approves.get("steps").size() == 2
+                && approves.get("steps").get(1).get("failures").get(0).asText().equals("expected 200, got 403"),
+                "suite steps " + approves);
+        check(approves != null && ids(approves.get("history")).equals(List.of(2, 1))
+                && approves.get("history").get(0).get("outcome").asText().equals("failed")
+                && approves.get("history").get(1).get("outcome").asText().equals("passed")
+                && !approves.get("history").get(1).get("on_live_version").asBoolean(),
+                "suite history " + approves);
+        JsonNode busy = suite(suites, "ledger", "busy");
+        check(busy != null && ids(busy.get("history")).equals(List.of(17, 16, 15, 14, 13, 12, 11, 10, 9, 8)),
+                "history is newest first and capped " + busy);
+        check(busy != null && busy.get("steps").isNull() && busy.get("proves").get(0).asText().equals("FR-03"),
+                "a java test has no steps " + busy);
+        JsonNode other = suite(suites, "draftonly", "draft test");
+        check(other != null && !other.get("on_live_version").asBoolean() && other.get("history").size() == 1,
+                "suite on a draft run " + other);
+        check(suite(suites, "ledger", "dropped one") != null, "a test that names only dropped codes still has a suite");
+        check(suites.size() == 6, "suites " + suites.size());
+
         // Dropped codes have no evidence rows.
         for (JsonNode row : body.get("evidence")) {
             String code = row.get("code").asText();
@@ -159,6 +197,21 @@ final class TestCoverageCheck {
         List<String> codes = new ArrayList<>();
         items.forEach(item -> codes.add(item.get("code").asText()));
         return codes;
+    }
+
+    private static JsonNode suite(JsonNode suites, String service, String test) {
+        for (JsonNode suite : suites) {
+            if (suite.get("service").asText().equals(service) && suite.get("test").asText().equals(test)) {
+                return suite;
+            }
+        }
+        return null;
+    }
+
+    private static List<Integer> ids(JsonNode history) {
+        List<Integer> ids = new ArrayList<>();
+        history.forEach(entry -> ids.add(entry.get("run_id").asInt()));
+        return ids;
     }
 
     private static List<JsonNode> rows(JsonNode body, String code, String test) {

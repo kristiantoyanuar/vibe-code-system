@@ -1,10 +1,11 @@
-import { Search, Select, SelectItem, Table, TableBody, TableCell, TableRow, Tag, Tile } from "@carbon/react";
+import { ContentSwitcher, Search, Select, SelectItem, Table, TableBody, TableCell, TableRow, Tag, Tile, Switch } from "@carbon/react";
 import { useEffect, useState } from "react";
 import { API, type Release, useApi } from "./api";
 import { ModuleSelect, useModules } from "./modules";
 import {
-  buildCoverage, filterByStatus, filterCoverage, LABELS, ORDER, summarize,
-  type Coverage, type Evidence, type Node, type Status,
+  buildCoverage, failingSteps, filterByStatus, filterCoverage, filterSuites, groupSuites, historyLine, LABELS, ORDER,
+  resultStatus, suiteOf, summarize,
+  type Coverage, type Evidence, type Node, type Status, type Suite,
 } from "./coverage";
 import { PRIORITIES } from "./tree";
 import { Message, when } from "./ui";
@@ -63,19 +64,56 @@ function Tiles({ data }: { data: Coverage }) {
   );
 }
 
-/** Where the tests of one node are, and what they said. */
-function TestRow({ row }: { row: Evidence }) {
-  const status = row.outcome === "passed" ? (row.on_live_version ? "passed" : "stale") : row.outcome === "skipped" ? "notrun" : row.on_live_version ? "failed" : "stale";
+/** What a scenario run did, step by step; the failing steps say why. Java tests keep no steps. */
+function Steps({ suite }: { suite: Suite }) {
+  const steps = suite.steps ?? [];
+  if (!steps.length) return <p className="muted">{suite.kind === "java" ? "A Java test keeps no steps or log lines." : "No steps were kept for this run."}</p>;
+  return (
+    <ol className="steps">
+      {steps.map((step) => (
+        <li key={step.step} className={step.outcome}>
+          <Mark status={step.outcome === "passed" ? "passed" : step.outcome === "skipped" ? "notrun" : "failed"} /> step {step.step}
+          {step.request && <> {step.request}{step.status !== undefined && ` -> ${step.status}`}</>}
+          {step.query && <> query {step.query}</>}
+          {step.as && <span className="muted"> as {step.as}</span>}
+          {step.durationMs !== undefined && <span className="muted"> {step.durationMs} ms</span>}
+          {step.failures?.map((f, i) => <div key={i} className="message">{f}</div>)}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** "#18 ✗ #17 ✓ #15 ✓", newest first. */
+function History({ suite }: { suite: Suite }) {
+  return <p className="history" title="Recent runs of this test, newest first">{historyLine(suite.history) || "no earlier runs"}</p>;
+}
+
+/** Where a test ran and with what version. */
+function Where({ row }: { row: Omit<Evidence, "code" | "proof"> }) {
+  return (
+    <>
+      <a href={`#services/${row.service}`}>{row.service}</a> · {row.kind} · run #{row.run_id} ·{" "}
+      {row.run_version === null ? "a draft" : `v${row.run_version}`}{row.on_live_version ? " (running)" : row.live_version ? `, now v${row.live_version}` : ", not running"} · {when(row.run_at)}
+    </>
+  );
+}
+
+/** Where the tests of one node are, and what they said; a failure shows the step that broke and the recent runs. */
+function TestRow({ row, suites }: { row: Evidence; suites: Suite[] }) {
+  const suite = suiteOf(suites, row);
+  const broken = failingSteps(suite?.steps ?? null);
   return (
     <TableRow>
-      <TableCell><Mark status={status} /></TableCell>
+      <TableCell><Mark status={resultStatus(row)} /></TableCell>
       <TableCell>
         <div>{row.test}</div>
-        <div className="muted">
-          <a href={`#services/${row.service}`}>{row.service}</a> · {row.kind} · run #{row.run_id} ·{" "}
-          {row.run_version === null ? "a draft" : `v${row.run_version}`}{row.on_live_version ? " (running)" : row.live_version ? `, now v${row.live_version}` : ", not running"} · {when(row.run_at)}
-        </div>
+        <div className="muted"><Where row={row} /></div>
         {row.message && <div className="message">{row.message}</div>}
+        {broken.map((step) => (
+          <div key={step.step} className="message">step {step.step}{step.request && ` ${step.request}`}{step.status !== undefined && ` -> ${step.status}`}: {step.failures?.join("; ") ?? step.outcome}</div>
+        ))}
+        {suite && suite.history.length > 1 && <History suite={suite} />}
       </TableCell>
     </TableRow>
   );
@@ -95,12 +133,35 @@ function Pane({ node, data }: { node: Node; data: Coverage }) {
       {node.kind === "requirement" && <p><Counts node={node} /></p>}
       <h3>{node.kind === "requirement" ? "Tests that name this requirement" : "Tests"}</h3>
       {node.tests.length ? (
-        <Table size="sm" className="tests"><TableBody>{node.tests.map((t) => <TestRow key={`${t.service}/${t.kind}/${t.test}`} row={t} />)}</TableBody></Table>
+        <Table size="sm" className="tests"><TableBody>{node.tests.map((t) => <TestRow key={`${t.service}/${t.kind}/${t.test}`} row={t} suites={data.suites} />)}</TableBody></Table>
       ) : (
         <p className="muted">
           {node.kind === "requirement" && node.children.length ? "None by name; see its criteria." : "No test names it."}
         </p>
       )}
+    </>
+  );
+}
+
+const testKey = (s: Pick<Suite, "service" | "test" | "kind">) => `${s.service}|${s.kind}|${s.test}`;
+
+/** The detail of one test: its latest result, steps and recent runs. */
+function SuitePane({ suite, status }: { suite: Suite; status: Status }) {
+  return (
+    <>
+      <h2>{suite.test} <Tag as="span" size="sm" type={TAGS[status]}>{LABELS[status]}</Tag></h2>
+      <p className="muted"><Where row={suite} /> · {suite.duration_ms} ms</p>
+      {suite.message && <p className="message">{suite.message}</p>}
+      <h3>Proves</h3>
+      {suite.proves.length ? (
+        <p>{suite.proves.map((code, i) => <span key={code}>{i > 0 && ", "}<a href={`#quality/${code}`}>{code}</a></span>)}</p>
+      ) : (
+        <p className="muted">{suite.outcome === "passed" ? "It names no requirement." : "A test that did not pass is stored without the codes it names."}</p>
+      )}
+      <h3>Steps of the last run</h3>
+      <Steps suite={suite} />
+      <h3>Recent runs</h3>
+      <History suite={suite} />
     </>
   );
 }
@@ -127,6 +188,11 @@ export function Quality({ selected, params, refresh }: Props) {
   const full = narrowed ? buildCoverage(narrowed) : [];
   const tree = status ? filterByStatus(full, new Set([status])) : full;
   const filtering = FILTERS.some((key) => params.get(key));
+  const bySuite = params.get("view") === "suite";
+  const kept = new Set(narrowed ? [...narrowed.criteria, ...narrowed.requirements].map((x) => x.code) : []);
+  const groups = groupSuites(narrowed ? filterSuites(narrowed.suites, kept, { module: params.get("module") ?? "", release: params.get("release") ?? "", priority: params.get("priority") ?? "", text: params.get("text") ?? "", status }) : []);
+  const openTest = params.get("test");
+  const chosenTest = groups.flatMap((g) => g.tests).find((t) => testKey(t.suite) === openTest);
 
   // Modules and requirements are open to start with; criteria are the leaves. A filtered tree shows what was kept.
   const defaultOpen = (node: Node) => node.kind !== "criterion" && (filtering || node.kind !== "requirement");
@@ -197,6 +263,10 @@ export function Quality({ selected, params, refresh }: Props) {
         {select("status", "Status", "All statuses", ORDER.map((s): [string, string] => [s, LABELS[s]]))}
         <Search size="sm" labelText="Search" placeholder="Search" value={params.get("text") ?? ""} onChange={(e) => set({ text: e.target.value })} />
       </div>
+      <ContentSwitcher size="sm" selectedIndex={bySuite ? 1 : 0} onChange={(e) => set({ view: e.name === "suite" ? "suite" : "", test: "" })}>
+        <Switch name="requirement" text="By requirement" />
+        <Switch name="suite" text="By suite" />
+      </ContentSwitcher>
       <p className="muted">
         Read only. A test counts for a requirement when it names its code (<code>proves</code>); only a pass on the version now running is a pass.
         ✓ passed · ✗ failed · ▒ stale · · not run · ░ not covered · ○ no criteria.
@@ -209,13 +279,35 @@ export function Quality({ selected, params, refresh }: Props) {
       )}
       <div className="split tracker">
         <div className="pane">
-          {!ready ? <Message error={error} /> : tree.length === 0 ? (
+          {!ready ? <Message error={error} /> : bySuite ? (
+            groups.length === 0 ? <Message empty={filtering ? "Nothing matches." : "No test has run yet."} /> : (
+              <Table size="sm" className="tree quality"><TableBody>
+                {groups.flatMap((group) => [
+                  <TableRow key={group.service} className="folder">
+                    <TableCell><Mark status={group.status} /> {group.service} <span className="rollup">{group.live_version ? `v${group.live_version} running` : "not running"}</span></TableCell>
+                  </TableRow>,
+                  ...group.tests.map(({ suite, status: st }) => (
+                    <TableRow key={testKey(suite)} className="clickable" isSelected={testKey(suite) === openTest} onClick={() => set({ test: testKey(suite) })}>
+                      <TableCell style={{ paddingLeft: "1.5rem" }}>
+                        <Mark status={st} /> {suite.test} <span className="rollup">{suite.kind}</span>
+                        <div className="muted">{suite.proves.length ? `proves ${suite.proves.join(", ")}` : "names no requirement"}</div>
+                      </TableCell>
+                    </TableRow>
+                  )),
+                ])}
+              </TableBody></Table>
+            )
+          ) : tree.length === 0 ? (
             <Message empty={filtering ? "Nothing matches." : "No requirements yet."} />
           ) : (
             <Table size="sm" className="tree quality"><TableBody>{rows(tree, 0)}</TableBody></Table>
           )}
         </div>
-        <div className="pane detail">{chosen && narrowed ? <Pane key={chosen.id} node={chosen} data={narrowed} /> : <p className="muted">Select a requirement or criterion.</p>}</div>
+        <div className="pane detail">
+          {bySuite ? (
+            chosenTest ? <SuitePane key={openTest} suite={chosenTest.suite} status={chosenTest.status} /> : <p className="muted">Select a test.</p>
+          ) : chosen && narrowed ? <Pane key={chosen.id} node={chosen} data={narrowed} /> : <p className="muted">Select a requirement or criterion.</p>}
+        </div>
       </div>
     </>
   );

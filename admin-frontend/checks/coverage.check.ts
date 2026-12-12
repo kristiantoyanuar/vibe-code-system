@@ -1,8 +1,9 @@
 // Checks the status rules and roll-ups of src/coverage.ts. A plain program, like the backend's *Check.java:
 //   node admin-frontend/checks/coverage.check.ts      (Node 22.18 or later runs TypeScript as it is)
 import {
-  buildCoverage, evidenceStatus, filterByStatus, filterCoverage, resultStatus, summarize, worst,
-  type Coverage, type Criterion, type Evidence, type Node, type Requirement, type Status,
+  buildCoverage, evidenceStatus, failingSteps, filterByStatus, filterCoverage, filterSuites, groupSuites, historyLine, resultStatus,
+  suiteOf, summarize, worst,
+  type Coverage, type Criterion, type Evidence, type Node, type Requirement, type Status, type Suite,
 } from "../src/coverage.ts";
 
 let checked = 0;
@@ -64,6 +65,7 @@ const data: Coverage = {
     ev("AC-5", "passed"), ev("AC-6", "passed"), ev("FR-3", "passed"),
   ],
   unattributed: [],
+  suites: [],
   services: [{ name: "svc", live_version: 2 }],
 };
 const roots = buildCoverage(data);
@@ -134,6 +136,47 @@ same(codesOf(filterCoverage(withMeta, { text: "ac-2" })), [["FR-1"], ["AC-2"]], 
 same(codesOf(filterCoverage(withMeta, { text: "fr-3" })), [["FR-3"], []], "text on a requirement");
 same(filterCoverage(withMeta, { module: "A" }).evidence.every((e) => !["AC-8", "AC-7"].includes(e.code)), true, "evidence follows what is kept");
 same(summarize(filterCoverage(withMeta, { release: "R1" })).criteria, 4, "the tiles follow the filter");
+
+// ---- by suite
+const suite = (service: string, test: string, outcome: string, live: boolean, proves: string[] = [], extra: Partial<Suite> = {}): Suite => ({
+  service, test, kind: "scenario", outcome, message: null, run_id: 5, run_at: "2026-12-11", run_version: live ? 2 : 1, live_version: 2,
+  on_live_version: live, duration_ms: 3, proves, steps: null, history: [], ...extra,
+});
+const suites = [
+  suite("ledger", "b ok", "passed", true, ["AC-1"]),
+  suite("ledger", "a bad", "failed", true, [], { steps: [{ step: 1, outcome: "passed" }, { step: 3, outcome: "failed", failures: ["got 403"] }, { step: 4, outcome: "skipped" }] }),
+  suite("billing", "old", "passed", false, ["AC-5"]),
+  suite("billing", "skip", "skipped", true),
+  suite("ledger", "a bad", "passed", true, ["FR-3"], { kind: "java" }),
+];
+const groups = groupSuites(suites);
+same(groups.map((g) => g.service), ["billing", "ledger"], "services in order");
+same(groups[1].tests.map((t) => `${t.suite.test}/${t.suite.kind}`), ["a bad/java", "a bad/scenario", "b ok/scenario"], "tests by name, then kind");
+same(groups[1].tests.map((t) => t.status), ["passed", "failed", "passed"], "status of a test: only a pass on the live version passes");
+same(groups[1].status, "failed", "a service shows its worst test");
+same(groups[0].tests.map((t) => t.status), ["stale", "notrun"], "billing: an old pass is stale, a skipped test is not run");
+same(groups[0].status, "stale", "stale ranks above not run");
+same(groupSuites([]), [], "no tests, no groups");
+
+same(historyLine([
+  { outcome: "failed", run_id: 18, run_at: "", run_version: 2, on_live_version: true },
+  { outcome: "passed", run_id: 17, run_at: "", run_version: 2, on_live_version: true },
+  { outcome: "skipped", run_id: 15, run_at: "", run_version: 1, on_live_version: false },
+  { outcome: "error", run_id: 14, run_at: "", run_version: 1, on_live_version: false },
+]), "#18 ✗ #17 ✓ #15 · #14 ✗", "history keeps the given order (newest first)");
+same(historyLine([]), "", "no history");
+same(failingSteps(suites[1].steps).map((s) => s.step), [3], "only the failed step, not the skipped one after it");
+same(failingSteps(null), [], "a java test has no steps");
+same(suiteOf(suites, { service: "ledger", test: "a bad", kind: "java" })?.outcome, "passed", "evidence finds its suite by service, test and kind");
+same(suiteOf(suites, { service: "ledger", test: "nope", kind: "java" }), undefined, "no suite for an unknown test");
+
+const kept = new Set(["AC-1", "FR-3"]);
+same(filterSuites(suites, kept, {}).length, 5, "no filter keeps all tests");
+same(filterSuites(suites, kept, { module: "A" }).map((s) => s.test), ["b ok", "a bad"], "a module keeps tests that name its codes, not a failure that names none");
+same(filterSuites(suites, kept, { status: "failed" }).map((s) => s.test), ["a bad"], "status of the test");
+same(filterSuites(suites, kept, { status: "stale" }).map((s) => s.service), ["billing"], "stale filter");
+same(filterSuites(suites, new Set(), { text: "BILL" }).map((s) => s.test), ["old", "skip"], "text matches the service");
+same(filterSuites(suites, new Set(), { text: "ac-5" }).map((s) => s.test), ["old"], "text matches a code it names");
 
 console.log(`${checked} checks, ${failed} failed`);
 process.exit(failed ? 1 : 0);
