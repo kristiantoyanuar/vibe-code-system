@@ -36,17 +36,27 @@ export type Evidence = {
   outcome: string;
   proof: boolean;
   message: string | null;
-  run_id: number;
-  run_at: string;
+  /** Null for a stored scenario that has never run (outcome "notrun"). */
+  run_id: number | null;
+  run_at: string | null;
+  /** The deployed version whose files the run used; null for a draft that matched none, or the gate of a deploy. */
   run_version: number | null;
+  /** "deploy" for the gate of a deploy, "manual" for service_test; null if never run. */
+  run_source: string | null;
   live_version: number | null;
+  /** The run used exactly the live version's files (compared by fingerprint, not by version number). */
   on_live_version: boolean;
 };
 
 export type Unattributed = Omit<Evidence, "code" | "proof">;
 
 /** One earlier result of a test. */
-export type Past = { outcome: string; run_id: number; run_at: string; run_version: number | null; on_live_version: boolean };
+export type Past = {
+  outcome: string; run_id: number; run_at: string; run_version: number | null; run_source: string; on_live_version: boolean;
+};
+
+/** A stored scenario (tests/*.json) of a running service: its name and the codes it names. */
+export type CatalogEntry = { service: string; test: string; kind: string; file: string; proves: string[]; live_version: number };
 
 /** One step of a scenario run, as ServiceTester stores it in adm_test_result.detail. */
 export type Step = {
@@ -75,8 +85,33 @@ export type Coverage = {
   evidence: Evidence[];
   unattributed: Unattributed[];
   suites: Suite[];
+  /** The stored scenarios of the services that run. Java tests are known only once they have run. */
+  catalog?: CatalogEntry[];
   services: { name: string; live_version: number | null }[];
 };
+
+/**
+ * Stored scenarios that have no result at all, as suites that say "not run". A scenario that ran once, on any version,
+ * is not here: its result says stale or failed or passed.
+ */
+export function notRunSuites(data: Pick<Coverage, "suites" | "catalog">): Suite[] {
+  return (data.catalog ?? [])
+    .filter((c) => !data.suites.some((s) => s.service === c.service && s.test === c.test && s.kind === c.kind))
+    .map((c) => ({
+      service: c.service, test: c.test, kind: c.kind, outcome: "notrun", message: null, run_id: null, run_at: null,
+      run_version: null, run_source: null, live_version: c.live_version, on_live_version: false, duration_ms: 0,
+      proves: c.proves, steps: null, history: [],
+    }));
+}
+
+/** The tests a page lists: those that have run, and the stored scenarios that have not. */
+export const allSuites = (data: Pick<Coverage, "suites" | "catalog">): Suite[] => [...data.suites, ...notRunSuites(data)];
+
+/** One piece of evidence for each code a never-run stored scenario names. Its status is "not run". */
+export const notRunEvidence = (data: Pick<Coverage, "suites" | "catalog">): Evidence[] =>
+  notRunSuites(data).flatMap(({ proves, duration_ms, steps, history, ...rest }) =>
+    proves.map((code) => ({ ...rest, code, proof: false })),
+  );
 
 export const worse = (a: Status, b: Status): Status => (ORDER.indexOf(a) <= ORDER.indexOf(b) ? a : b);
 export const worst = (statuses: Status[], none: Status = "uncovered"): Status => statuses.reduce(worse, statuses[0] ?? none);
@@ -84,10 +119,11 @@ export const worst = (statuses: Status[], none: Status = "uncovered"): Status =>
 /**
  * What one test's latest result says. Only a pass on the version now running is a pass; a pass on an older version is
  * stale. A failure on an older version is stale too: the code has changed since. A failure or error on the running
- * version is a failure. A skipped test says nothing, so it counts as not run.
+ * version is a failure. A skipped test says nothing, so it counts as not run, as does a stored scenario that has
+ * never run (outcome "notrun", from the catalog).
  */
 export function resultStatus(row: Pick<Evidence, "outcome" | "on_live_version">): Status {
-  if (row.outcome === "skipped") return "notrun";
+  if (row.outcome === "skipped" || row.outcome === "notrun") return "notrun";
   if (!row.on_live_version) return "stale";
   return row.outcome === "passed" ? "passed" : "failed";
 }
@@ -203,7 +239,7 @@ const finish = (node: Omit<Node, "counts" | "withoutCriteria" | "status"> & { st
  */
 export function buildCoverage(data: Coverage): Node[] {
   const byCode = new Map<string, Evidence[]>();
-  for (const row of data.evidence) byCode.set(row.code, [...(byCode.get(row.code) ?? []), row]);
+  for (const row of [...data.evidence, ...notRunEvidence(data)]) byCode.set(row.code, [...(byCode.get(row.code) ?? []), row]);
   const testsOf = (code: string) => byCode.get(code) ?? [];
 
   const criterionStatus = new Map<string, Status>(data.criteria.map((c) => [c.code, evidenceStatus(testsOf(c.code))]));

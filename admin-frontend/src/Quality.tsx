@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { API, type Release, useApi } from "./api";
 import { ModuleSelect, useModules } from "./modules";
 import {
-  buildCoverage, failingSteps, filterByStatus, filterCoverage, filterSuites, groupSuites, historyLine, LABELS, ORDER,
+  allSuites, buildCoverage, failingSteps, filterByStatus, filterCoverage, filterSuites, groupSuites, historyLine, LABELS, ORDER,
   resultStatus, suiteOf, summarize,
   type Coverage, type Evidence, type Node, type Status, type Suite,
 } from "./coverage";
@@ -91,10 +91,17 @@ function History({ suite }: { suite: Suite }) {
 
 /** Where a test ran and with what version. */
 function Where({ row }: { row: Omit<Evidence, "code" | "proof"> }) {
+  if (row.run_id === null || row.run_at === null) {
+    return <><a href={`#services/${row.service}`}>{row.service}</a> · {row.kind} · stored, never run</>;
+  }
+  // The gate of a deploy runs before the version exists, so it has no version of its own: if its files are what runs,
+  // it is the running version's.
+  const version = row.run_version ?? (row.on_live_version ? row.live_version : null);
   return (
     <>
-      <a href={`#services/${row.service}`}>{row.service}</a> · {row.kind} · run #{row.run_id} ·{" "}
-      {row.run_version === null ? "a draft" : `v${row.run_version}`}{row.on_live_version ? " (running)" : row.live_version ? `, now v${row.live_version}` : ", not running"} · {when(row.run_at)}
+      <a href={`#services/${row.service}`}>{row.service}</a> · {row.kind} · run #{row.run_id}
+      {row.run_source && ` (${row.run_source === "deploy" ? "deploy gate" : row.run_source})`} ·{" "}
+      {version === null ? "a draft" : `v${version}`}{row.on_live_version ? " (running)" : row.live_version ? `, now v${row.live_version}` : ", not running"} · {when(row.run_at)}
     </>
   );
 }
@@ -150,7 +157,7 @@ function SuitePane({ suite, status }: { suite: Suite; status: Status }) {
   return (
     <>
       <h2>{suite.test} <Tag as="span" size="sm" type={TAGS[status]}>{LABELS[status]}</Tag></h2>
-      <p className="muted"><Where row={suite} /> · {suite.duration_ms} ms</p>
+      <p className="muted"><Where row={suite} />{suite.run_id !== null && ` · ${suite.duration_ms} ms`}</p>
       {suite.message && <p className="message">{suite.message}</p>}
       <h3>Proves</h3>
       {suite.proves.length ? (
@@ -158,10 +165,16 @@ function SuitePane({ suite, status }: { suite: Suite; status: Status }) {
       ) : (
         <p className="muted">{suite.outcome === "passed" ? "It names no requirement." : "A test that did not pass is stored without the codes it names."}</p>
       )}
-      <h3>Steps of the last run</h3>
-      <Steps suite={suite} />
-      <h3>Recent runs</h3>
-      <History suite={suite} />
+      {suite.run_id === null ? (
+        <p className="muted">This stored scenario has no result yet. It runs with service_test and as the gate of a deploy.</p>
+      ) : (
+        <>
+          <h3>Steps of the last run</h3>
+          <Steps suite={suite} />
+          <h3>Recent runs</h3>
+          <History suite={suite} />
+        </>
+      )}
     </>
   );
 }
@@ -190,7 +203,7 @@ export function Quality({ selected, params, refresh }: Props) {
   const filtering = FILTERS.some((key) => params.get(key));
   const bySuite = params.get("view") === "suite";
   const kept = new Set(narrowed ? [...narrowed.criteria, ...narrowed.requirements].map((x) => x.code) : []);
-  const groups = groupSuites(narrowed ? filterSuites(narrowed.suites, kept, { module: params.get("module") ?? "", release: params.get("release") ?? "", priority: params.get("priority") ?? "", text: params.get("text") ?? "", status }) : []);
+  const groups = groupSuites(narrowed ? filterSuites(allSuites(narrowed), kept, { module: params.get("module") ?? "", release: params.get("release") ?? "", priority: params.get("priority") ?? "", text: params.get("text") ?? "", status }) : []);
   const openTest = params.get("test");
   const chosenTest = groups.flatMap((g) => g.tests).find((t) => testKey(t.suite) === openTest);
 

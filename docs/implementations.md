@@ -12,7 +12,10 @@ read at that time. It records what the builder says; **it does not prove the cod
 | `migration_apply`, `process_save`, `service_deploy` take `requirements` | Always required, at least one. A service gives the full list at every deploy |
 | `implementation_link` | For things built before, or to remove a wrong link |
 
-Unknown, dropped and role codes are refused and nothing is published. A migration's links are written right after it
+Unknown, dropped and role codes are refused and nothing is published. The codes are checked first. Since 12 December
+2026 `service_deploy` then also runs the service's whole test set and is refused if any test fails (`services.md`,
+`test-automation-design.md`); the links are written only when the version is saved, so a refused deploy links nothing.
+Linking itself is unchanged: a link still records what the builder says, and a passing gate is evidence, not a link. A migration's links are written right after it
 (its SQL runs on another login); the codes are checked before it runs.
 
 ## Progress
@@ -39,4 +42,5 @@ recorded with `implementation_complete`.
 
 ## Not built
 
-Tests as evidence (acceptance criteria are not run), and links for pages, which do not exist yet.
+Tests as evidence for `implementation_complete` (step 2 of `development-tooling-design.md`; the Quality tab shows test
+results by requirement, but completion does not read them), and links for pages, which do not exist yet.

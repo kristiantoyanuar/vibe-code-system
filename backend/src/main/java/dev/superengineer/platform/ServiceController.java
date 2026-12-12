@@ -38,7 +38,7 @@ class ServiceController {
 
     record ServiceFile(String path, String content, String reason) {}
 
-    record Deployment(String note, List<String> requirements) {}
+    record Deployment(String note, List<String> requirements, Boolean skipTests, String skipTestsReason) {}
 
     record Removal(String reason) {}
 
@@ -46,7 +46,8 @@ class ServiceController {
 
     private static final Pattern NAME = Pattern.compile("[a-z][a-z0-9]{1,29}");
     private static final Pattern ACTION = Pattern.compile("[A-Z][A-Za-z0-9]{1,59}");
-    private static final Pattern PATH = Pattern.compile("[A-Z][A-Za-z0-9]{0,59}\\.java|README\\.md");
+    private static final Pattern PATH = Pattern.compile(
+            "[A-Z][A-Za-z0-9]{0,59}\\.java|README\\.md|" + ServiceTester.STORED.pattern());
     private static final int MAX_FILES = 100;
     private static final int MAX_CONTENT = 200_000;
 
@@ -142,7 +143,8 @@ class ServiceController {
         String path = request.path();
         String content = request.content();
         if (path == null || !PATH.matcher(path).matches()) {
-            throw bad("path is a Java file name such as JournalApi.java, or README.md, without folders");
+            throw bad("path is a Java file name such as JournalApi.java, README.md, or a stored scenario "
+                    + "tests/<name>.json (lower case letters, digits, - and _), without other folders");
         }
         if (content == null || content.isEmpty()) {
             record(request.reason(), () -> {
@@ -157,6 +159,10 @@ class ServiceController {
             Map<String, String> files = draft(name);
             if (!files.containsKey(path) && files.size() >= MAX_FILES) {
                 throw bad("a service has at most " + MAX_FILES + " files");
+            }
+            if (ServiceTester.isStored(path)) {
+                // A malformed scenario is refused now, not when a deploy runs it.
+                tester.checkStored(path, content, files);
             }
             record(request.reason(), () -> write(name, path, content));
         }
@@ -234,6 +240,15 @@ class ServiceController {
             answer.put("problems", problems);
             answer.put("apis", next.apis);
             answer.put("actions", next.actions);
+            // The dry run does not run them: it says how many a real deploy would.
+            ServiceTester.Count count = tester.count(draft(name));
+            Map<String, Object> tests = new LinkedHashMap<>();
+            tests.put("javaTestFiles", count.javaFiles());
+            tests.put("storedScenarios", count.scenarios());
+            tests.put("note", count.total() == 0
+                    ? "the service has no tests: a deploy would go ahead with a warning"
+                    : "a deploy would run all of them first, and stop on any failure");
+            answer.put("tests", tests);
             return answer;
         } finally {
             host.discard(next);
@@ -241,8 +256,9 @@ class ServiceController {
     }
 
     /**
-     * Runs the tests of the draft (its Java tests, and scenarios given here) in a transaction that is rolled back.
-     * Saves the run. Answers 200 whether the tests pass or not: read {@code outcome}.
+     * Runs the tests of the draft in a transaction that is rolled back. Without scenarios in the call: all of them (its
+     * Java tests and its stored scenarios, tests/*.json); with scenarios: those. Saves the run as a manual run.
+     * Answers 200 whether the tests pass or not: read {@code outcome}.
      */
     @PostMapping(path = "/{name}/test", consumes = MediaType.APPLICATION_JSON_VALUE)
     Map<String, Object> test(@PathVariable String name, @RequestBody(required = false) ServiceTester.Options options) {
@@ -294,6 +310,10 @@ class ServiceController {
         if (request.note() == null || request.note().isBlank()) {
             throw bad("note is required: say what changed and why");
         }
+        boolean skip = Boolean.TRUE.equals(request.skipTests());
+        if (skip && (request.skipTestsReason() == null || request.skipTestsReason().isBlank())) {
+            throw bad("skip_tests needs skip_tests_reason: say why the tests are not run. It is kept with the version");
+        }
         Map<String, String> files = draft(name);
         int version = jdbc.queryForObject(
                 "select coalesce(max(version), 0) + 1 from adm_service_version where service = ?", Integer.class, name);
@@ -312,6 +332,7 @@ class ServiceController {
             throw bad("nothing was changed: " + e.getMessage());
         }
         boolean saved = false;
+        Map<String, Object> tests;
         try {
             for (String action : next.actions) {
                 String other = host.offering(action, name);
@@ -325,9 +346,15 @@ class ServiceController {
                 dropped.removeAll(next.actions);
                 keepNeeded(dropped);
             }
+            // The last thing before the switch: all of the draft's tests, in rollback mode. A failure refuses.
+            tests = gate(name, files, skip, request.skipTestsReason());
+            Long gateRun = (Long) tests.get("runId");
+            String skipped = skip ? request.skipTestsReason().strip() : null;
             record(request.note(), () -> {
-                jdbc.update("insert into adm_service_version (service, version, files, note) values (?, ?, ?::jsonb, ?)",
-                        name, version, write(files), request.note());
+                jdbc.update("""
+                        insert into adm_service_version (service, version, files, note, gate_run_id, tests_skipped_reason)
+                        values (?, ?, ?::jsonb, ?, ?, ?)""",
+                        name, version, write(files), request.note(), gateRun, skipped);
                 jdbc.update("update adm_service set live_version = ? where name = ?", version, name);
                 implementations.record(targets, "service", name, version, request.note());
             });
@@ -339,7 +366,95 @@ class ServiceController {
         }
         host.activate(next);
         git.update();
-        return Map.of("name", name, "version", version, "apis", next.apis, "actions", next.actions);
+        Map<String, Object> answer = new LinkedHashMap<>();
+        answer.put("name", name);
+        answer.put("version", version);
+        answer.put("apis", next.apis);
+        answer.put("actions", next.actions);
+        answer.put("tests", tests);
+        if (tests.get("warning") != null) {
+            answer.put("warnings", List.of(tests.get("warning")));
+        }
+        return answer;
+    }
+
+    /**
+     * The deploy gate: all of the draft's tests (Java tests and stored scenarios) in rollback mode, with the existing
+     * runner. Refuses (409, nothing switched) if any test failed, errored, was skipped, or the run timed out or could
+     * not start. A service with no tests goes ahead with a warning. With {@code skip} nothing runs and the reason is
+     * kept with the version.
+     */
+    private Map<String, Object> gate(String name, Map<String, String> files, boolean skip, String reason) {
+        Map<String, Object> summary = new LinkedHashMap<>();
+        if (skip) {
+            summary.put("ran", false);
+            summary.put("skipped", true);
+            summary.put("reason", reason.strip());
+            summary.put("warning", "the tests were not run (skip_tests): " + reason.strip());
+            return summary;
+        }
+        if (tester.count(files).total() == 0) {
+            summary.put("ran", false);
+            summary.put("warning", "service '" + name + "' has no tests, so nothing checked this version before it was "
+                    + "switched. Add a Java test (*Test.java) or a stored scenario (tests/<name>.json)");
+            return summary;
+        }
+        Map<String, Object> run;
+        try {
+            run = tester.run(name, files, null, "deploy");
+        } catch (ResponseStatusException e) {
+            if (e.getStatusCode().value() != 400) {
+                throw e; // another run is going: one at a time
+            }
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "nothing was changed: the tests could not be run. " + e.getReason());
+        }
+        if (Boolean.FALSE.equals(run.get("ran"))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "nothing was changed: the tests could not be started: "
+                            + (run.get("errors") != null ? run.get("errors") : run.get("problems")));
+        }
+        List<String> failing = new ArrayList<>();
+        for (Object each : (List<?>) run.get("results")) {
+            Map<?, ?> result = (Map<?, ?>) each;
+            if (!"passed".equals(result.get("outcome"))) {
+                StringBuilder line = new StringBuilder(String.valueOf(result.get("name")))
+                        .append(" (").append(result.get("kind")).append(", ").append(result.get("outcome")).append(")");
+                if (result.get("message") != null) {
+                    line.append(": ").append(result.get("message"));
+                }
+                if (result.get("steps") instanceof List<?> steps) {
+                    for (Object step : steps) {
+                        Map<?, ?> detail = (Map<?, ?>) step;
+                        if ("failed".equals(detail.get("outcome"))) {
+                            line.append(" [failing step ").append(detail.get("step"));
+                            if (detail.get("request") != null) {
+                                line.append(" ").append(detail.get("request"));
+                            }
+                            if (detail.get("query") != null) {
+                                line.append(" query ").append(detail.get("query"));
+                            }
+                            line.append(": ").append(detail.get("failures")).append("]");
+                            break;
+                        }
+                    }
+                }
+                failing.add(line.toString());
+            }
+        }
+        if (!"passed".equals(run.get("outcome")) || !failing.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "nothing was changed: the tests of '" + name
+                    + "' did not pass (run " + run.get("runId") + ", " + run.get("outcome") + ", "
+                    + failing.size() + " of " + ((List<?>) run.get("results")).size() + " not passed). "
+                    + String.join(" | ", failing)
+                    + ". Fix them, or deploy with skip_tests and skip_tests_reason");
+        }
+        summary.put("ran", true);
+        summary.put("runId", run.get("runId"));
+        summary.put("outcome", run.get("outcome"));
+        summary.put("passed", run.get("passed"));
+        summary.put("durationMs", run.get("durationMs"));
+        return summary;
     }
 
     /** Unplugs a running service, keeping its versions and draft. One never deployed is deleted. */

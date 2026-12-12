@@ -140,9 +140,11 @@ final class TestCoverageCheck {
                 drop("AC-02", "Criterion two"), drop("FR-02", "Beta")), null));
 
         jdbc.update("insert into adm_service (name, live_version) values ('ledger', 2), ('draftonly', null)");
+        // The files differ, so that a run is told apart by the fingerprint of its files, as the runner stores it.
+        // Version 2 also stores scenarios: two that can be read (the catalog) and one that cannot (left out of it).
         for (int version : new int[] {1, 2}) {
             jdbc.update("insert into adm_service_version (service, version, files, note) "
-                    + "values ('ledger', ?, '{}'::jsonb, 'v')", version);
+                    + "values ('ledger', ?, ?::jsonb, 'v')", version, files(files(version)));
         }
         // Run 1 (v1): "approves" passes AC-01 and FR-03; "rejects" passes FR-01 directly; one names dropped codes.
         run(jdbc, 1, "ledger", 1);
@@ -165,12 +167,39 @@ final class TestCoverageCheck {
             run(jdbc, id, "ledger", 2);
             result(jdbc, id, 1, "busy", "java", id == 9 ? "skipped" : "passed", null, "{FR-03}");
         }
+        // Run 18: the gate of a deploy. It ran before the version existed, so it has none, but its files are the live
+        // version's files. Run 19: a manual run of a draft that differs from the live files.
+        run(jdbc, 18, "ledger", null, ServiceTester.hash(files(2)), "deploy");
+        result(jdbc, 18, 1, "gate test", "java", "passed", null, "{FR-03}");
+        run(jdbc, 19, "ledger", null, ServiceTester.hash(Map.of("A.java", "draft")), "manual");
+        result(jdbc, 19, 1, "changed draft test", "java", "passed", null, "{FR-01}");
+    }
+
+    private static Map<String, String> files(int version) {
+        return version == 1 ? Map.of("A.java", "one") : Map.of("A.java", "two",
+                "tests/approves.json", "{\"name\": \"approves\", \"proves\": [\"AC-01\"], \"steps\": []}",
+                "tests/never.json", "{\"name\": \"never ran\", \"proves\": [\"AC-03\", \"FR-03\"], \"steps\": []}",
+                "tests/unreadable.json", "not json");
+    }
+
+    private static String files(Map<String, String> files) {
+        try {
+            return json.writeValueAsString(files);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static void run(JdbcTemplate jdbc, long id, String service, Integer version) {
+        // The files of the deployed version the run is on; a draft run matches none.
+        run(jdbc, id, service, version, version == null ? "draft" : ServiceTester.hash(files(version)), "manual");
+    }
+
+    private static void run(JdbcTemplate jdbc, long id, String service, Integer version, String hash, String source) {
         jdbc.update("""
-                insert into adm_test_run (id, service, mode, files_hash, version, outcome, passed, failed, duration_ms)
-                values (?, ?, 'rollback', 'h', ?, 'passed', 0, 0, 1)""", id, service, version);
+                insert into adm_test_run (id, service, mode, files_hash, version, outcome, passed, failed, duration_ms,
+                                          source)
+                values (?, ?, 'rollback', ?, ?, 'passed', 0, 0, 1, ?)""", id, service, hash, version, source);
     }
 
     private static void result(JdbcTemplate jdbc, long run, int seq, String name, String kind, String outcome,
@@ -220,6 +249,18 @@ final class TestCoverageCheck {
                 && draft.get(0).get("run_version").isNull() && draft.get(0).get("live_version").isNull(),
                 "draft " + draft);
 
+        // Live is decided by the files, not the version number. The gate of a deploy has no version (it ran before the
+        // switch) but used the live files, so it is on the live version; a manual run of a changed draft is not.
+        List<JsonNode> gate = rows(body, "FR-03", "gate test");
+        check(gate.size() == 1 && gate.get(0).get("on_live_version").asBoolean() && gate.get(0).get("run_version").isNull()
+                && gate.get(0).get("run_source").asText().equals("deploy") && gate.get(0).get("live_version").asInt() == 2
+                && !gate.get(0).has("files_hash"), "the gate run is on the live version " + gate);
+        List<JsonNode> changed = rows(body, "FR-01", "changed draft test");
+        check(changed.size() == 1 && !changed.get(0).get("on_live_version").asBoolean()
+                && changed.get(0).get("run_source").asText().equals("manual") && changed.get(0).get("run_version").isNull(),
+                "a changed draft is not on the live version " + changed);
+        check(direct.get(0).get("run_source").asText().equals("manual"), "the source of a run is returned");
+
         // A failed result that names its code is returned, and is not proof.
         List<JsonNode> failure = rows(body, "AC-01", "named failure");
         check(failure.size() == 1 && !failure.get(0).get("proof").asBoolean()
@@ -250,8 +291,23 @@ final class TestCoverageCheck {
         JsonNode other = suite(suites, "draftonly", "draft test");
         check(other != null && !other.get("on_live_version").asBoolean() && other.get("history").size() == 1,
                 "suite on a draft run " + other);
+        JsonNode gated = suite(suites, "ledger", "gate test");
+        check(gated != null && gated.get("on_live_version").asBoolean() && gated.get("run_source").asText().equals("deploy")
+                && gated.get("history").get(0).get("on_live_version").asBoolean()
+                && gated.get("history").get(0).get("run_source").asText().equals("deploy"), "suite of a gate run " + gated);
+
+        // The catalog: the stored scenarios of the live version, by name, with the codes they name. A service that is
+        // not running has none, and a file that cannot be read is left out.
+        JsonNode catalog = body.get("catalog");
+        check(catalog.size() == 2 && catalog.get(0).get("service").asText().equals("ledger")
+                && catalog.get(0).get("test").asText().equals("approves")
+                && catalog.get(0).get("kind").asText().equals("scenario")
+                && catalog.get(0).get("proves").toString().equals("[\"AC-01\"]")
+                && catalog.get(1).get("test").asText().equals("never ran")
+                && catalog.get(1).get("proves").toString().equals("[\"AC-03\",\"FR-03\"]")
+                && catalog.get(1).get("live_version").asInt() == 2, "catalog " + catalog);
         check(suite(suites, "ledger", "dropped one") != null, "a test that names only dropped codes still has a suite");
-        check(suites.size() == 6, "suites " + suites.size());
+        check(suites.size() == 8, "suites " + suites.size());
 
         // Dropped codes have no evidence rows.
         for (JsonNode row : body.get("evidence")) {

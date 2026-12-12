@@ -15,10 +15,10 @@ It is written through MCP, stored in the database, compiled in the box and swapp
 | `service_create` | Makes the empty shell as a draft | No |
 | `service_file_save` | Adds, replaces or removes one draft file | No |
 | `service_check` | Compiles the draft; errors by file and line. Runs no code | No |
-| `service_deploy` | Starts the draft, saves it as the next version, switches | Yes |
-| `service_deploy` with `dry_run` | Starts the draft beside the live version, checks it as a deploy would, throws it away. Saves nothing | No |
+| `service_deploy` | Starts the draft, runs all its tests (the gate), saves it as the next version, switches. A failing test refuses it | Yes |
+| `service_deploy` with `dry_run` | Starts the draft beside the live version, checks it as a deploy would, throws it away. Saves nothing, runs no tests, says how many a deploy would run | No |
 | `service_logs` | The newest log lines of a service, with the version that wrote each | No |
-| `service_test` | Runs the draft's tests (Java tests and scenarios) in a transaction that is rolled back, and saves the run | No |
+| `service_test` | Runs all the draft's tests (Java tests and stored scenarios), or the scenarios given, in a transaction that is rolled back, and saves the run | No |
 | `service_remove` | Unplugs. A never deployed service is deleted | Yes |
 
 To go back, put the old files into the draft (`service_get` with a version) and deploy again.
@@ -40,7 +40,9 @@ start-up code free of side effects. A dry run does not check requirement codes. 
 ## Tests (11 December 2026)
 
 `service_test` (`POST /api/services/<name>/test`) runs the tests of the **draft**, not of what is deployed. Design:
-`development-tooling-design.md`, step 1b.
+`development-tooling-design.md`, steps 1b and 1d. Without `scenarios` in the call it runs **all** the draft's tests: the
+`*Test.java` tests and every stored scenario (below). With `scenarios` in the call it runs those alone (and the Java
+tests only with `java: true`). `only` filters either by name. A run asked for here is stored with source `manual`.
 
 **How.** The draft is started beside the live version, with its test files. Everything then runs on one thread in one
 database transaction that is **always rolled back**; each test or scenario has its own savepoint, so one cannot leave
@@ -58,7 +60,7 @@ A test fails if it throws. `TestContext` (`dev.superengineer.api`): `bean(Class)
 `call(method, address, body)`, `proves(codes...)`, `check(condition, message)`. Test files are compiled for a test run
 and for `service_check`, but are left out of what a deploy or a dry run starts. They stay in the stored version files.
 
-**Scenarios.** JSON given in the call, nothing stored. `{name, proves: [codes], steps: [...]}`; a step is a request
+**Scenarios.** JSON given in the call, or stored with the service (next section). `{name, proves: [codes], steps: [...]}`; a step is a request
 (`"request": "POST /api/s/journal/journals"`, `body`) or a `query` (one `select`), with `as` (a username and agreed
 role codes or `ADMIN`; the user need not exist; kept until the next `as`), `expect` and `save`.
 
@@ -85,6 +87,37 @@ proves: anything that reads `adm_test_result` as evidence must filter on it. The
 
 **Log lines.** Lines logged during a run are returned with it, and `service_logs` shows them as version "test run".
 
+## Stored scenarios and the deploy gate (12 December 2026)
+
+Design: `test-automation-design.md`; user decision C of `development-tooling-design.md`.
+
+**Stored scenarios.** A scenario is saved with the service as `tests/<name>.json` (`service_file_save`; the name is lower
+case letters, digits, `-` and `_`; no other folders). The file is **one scenario object**, in the format above. It is
+checked on save with the same reader as a scenario in a call (steps, roles, requirement codes) and a mistake is a 400
+that names the file and stores nothing; two files may not use the same scenario name. Like `README.md` and `*Test.java`
+it is part of the version's stored files, so it is versioned, appears in the Git copy, and comes back with a rollback
+(the files of an old version are put into the draft and deployed again). It is **not compiled and not in the classes** of
+what a deploy or dry run starts. The scenario's result is named after its `name`, not the file.
+
+**The gate.** `service_deploy` (a real one) runs, after the draft has compiled and started, the actions clash check and
+the check for dropped actions, and just before the version is saved and switched: **all** the draft's tests, with the
+runner of `service_test` (rollback mode, one run at a time, 60 s limit). Any test that fails, errors, is skipped or does
+not finish in time, or a test file that does not compile, **refuses the deploy**: 409, nothing is saved or switched, and
+the answer lists each failing test with its message and the failing step. The run is stored (source `deploy`) whether it
+passed or not. A service with **no tests** deploys, with a warning in the answer (`warnings`) and no run. The answer's
+`tests` says what ran (`runId`, `passed`) or was skipped.
+
+**Skipping.** `skip_tests: true` with a non-empty `skip_tests_reason` skips the gate. The reason is stored on the
+version (`adm_service_version.tests_skipped_reason`; the version has no `gate_run_id`) and repeated as a warning. `skip_tests`
+without a reason is a 400. A passing gate stores the run's id on the version (`gate_run_id`). `V16`; versions are still
+only added.
+
+**Source.** `adm_test_run.source` is `deploy` (the gate) or `manual` (`service_test`, the default). The gate run has no
+`version` (it ran before the switch). The Quality tab counts a run as on the live version when its `files_hash` equals the
+fingerprint of the live version's files (`ServiceTester.hash`, computed again from the stored files), so the gate run, and
+a manual run of a draft that equals what runs, count, and a changed draft is stale. The tab shows the source of a run and
+lists stored scenarios that have no result as "Not run".
+
 ## Documentation
 
 Each service has a `README.md` beside its Java files (not compiled, versioned with them): what it does, requirement
@@ -110,8 +143,9 @@ request. `change_list` lists a file only by its number of lines.
 - Only the application's own libraries. No new ones without rebuilding the box.
 - Process actions are beans of type `dev.superengineer.api.Action`, named after the action. Runs are started and
   completed with `dev.superengineer.api.Processes`, inside a transaction.
-- Deploy is refused if it does not compile or start, if another service offers the same action, or if it drops an
-  action that waiting runs may call. The old version keeps serving.
+- Deploy is refused if it does not compile or start, if another service offers the same action, if it drops an
+  action that waiting runs may call, or if any of its tests does not pass (unless `skip_tests` with a reason). The old
+  version keeps serving.
 - Requests already running finish on the old version. Table changes must work with both: add first, remove later.
 - A service that cannot start after a restart does not stop the application. `/api/health` shows it.
 
@@ -140,5 +174,7 @@ read-only Git repository: see `git-copy-design.md`.
 
 ## Not built
 
-Tests that need a commit (a sandbox: `development-tooling-design.md`, step 1c), stored scenarios and a deploy check (step 1d), settings and secrets for outside systems, services calling each other, extra
+Tests that need a commit (a sandbox: `development-tooling-design.md`, step 1c), running tests by requirement code or
+release across services and comparing the shape of an API (rest of step 1d), tests on a timer or after a migration
+(`test-automation-design.md`), settings and secrets for outside systems, services calling each other, extra
 libraries, and detection of old versions that stay in memory.

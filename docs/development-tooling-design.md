@@ -1,6 +1,6 @@
 # Tools for the development process: design
 
-11 December 2026. Status: **proposal**. Step 1a (logs and dry run) is built and installed in the box (11 December 2026). Step 1b (test runner, rollback mode) is built on branch `service-test` and awaits review. Step 1 was revised the same day after the second review. Nothing else is built.
+11 December 2026, updated 12 December 2026. Status: **partly built**. Step 1a (logs and dry run) is built and installed. Step 1b (test runner, rollback mode) is built and merged. Step 1d is **partly built** (12 December 2026, branch `deploy-test-gate`, awaits review): stored scenarios (`tests/<name>.json`) and the deploy gate with `skip_tests` (below, and `test-automation-design.md`). Not built: step 1c (sandbox), the rest of 1d (run by requirement code or release across services, API shape compare, endpoints no test covers), and steps 2 to 5. Step 1 was revised on 11 December 2026 after the second review.
 Decision A (11 December 2026, user): tests first run live in a rolled back transaction (A1). A sandbox database for tests that need a commit is step 1c, after a spike. 11 December 2026, user: help the reviewer reach the goals in the second review.
 
 ## Why
@@ -30,7 +30,7 @@ show and finish R1 without leaving MCP.**
 
 - A tool is three pieces: a small class in `mcp-server/` that calls the main app's API, an endpoint in
   `backend/.../platform/`, and a `*Check.java` program in `box/check.sh`. Platform tables come from a new Flyway
-  file (`V15` is next).
+  file (`V16` is the newest).
 - `ServiceHost` gives every service version its own class loader, Spring context and servlet, and starts a new
   version beside the old one. This is the base for tests and a deploy dry run.
 - `docs/services.md` already lists "service logs, service tests" as not built.
@@ -71,13 +71,13 @@ has four parts. Each is reviewed before the next.
 | Check wiring before deploy | Dry run (1a, built), with added and removed APIs (1b) |
 | Evidence on completion, by requirement | Tests name the codes they prove; stored in `adm_test_run` (1b); used by step 2 |
 | Tests that need a commit, fixtures, snapshots | Sandbox database (1c), after a spike |
-| Regression by requirement, release or service; deploy gate | Stored scenarios and a deploy check (1d) |
+| Regression by requirement, release or service; deploy gate | Stored scenarios and a deploy gate (1d, built 12 December 2026) |
 
 #### 1a: Logs and dry run (built, 11 December 2026)
 
 `service_logs` and `service_deploy` with `dry_run`. See `services.md`.
 
-#### 1b: Test runner in rollback mode (built 11 December 2026, awaits review)
+#### 1b: Test runner in rollback mode (built 11 December 2026)
 
 How it works as built: `services.md`, section Tests. Differences from this text: the dry run does not yet list added and
 removed APIs (left for 1d); the run also stores the deployed version that equals the draft (`version`) and a file
@@ -179,16 +179,29 @@ size of the real data, and can the copy be taken while the box runs. What it wou
 
 If the spike says no, rollback mode stays the only mode, and tests of commit-time behaviour stay with the user.
 
-#### 1d: Regression by requirement, and a deploy gate
+#### 1d: Regression by requirement, and a deploy gate (partly built, 12 December 2026, awaits review)
 
-- Scenarios can be **stored** with the service as `tests/<name>.json` (the allowed file names change), so they are
-  versioned, appear in the Git copy and in the admin app, and survive rollback.
-- `service_test` runs by service, requirement code or release, and returns a pass or fail for each requirement.
-- `service_deploy` can run the service's stored tests in rollback mode before it switches, and refuse on a failure,
-  unless the caller gives `skip_tests` with a reason (recorded). **Decision C (user, 11 December 2026): the gate is on by
-  default.**
-- Compare the shape of an API between draft and live (parameters, response fields), read from the controllers. Also list
+**Built** (`services.md`, section Stored scenarios and the deploy gate; `test-automation-design.md`):
+
+- Scenarios are **stored** with the service as `tests/<name>.json` (one scenario object per file, checked on save with
+  the scenario reader), so they are versioned, appear in the Git copy and the admin app's Services tab, and survive
+  rollback. They are not compiled and not in what is deployed.
+- `service_test` without `scenarios` runs all the draft's tests: the `*Test.java` tests and every stored scenario.
+- `service_deploy` runs the service's **whole** test set in rollback mode before it switches and refuses on any
+  failure, error, skip or time out, unless the caller gives `skip_tests` with a `skip_tests_reason` (recorded on the
+  version). **Decision C (user, 11 December 2026): the gate is on by default.** A service with no tests deploys with a
+  warning, and a time out refuses (both assumed, the user left them open).
+- `adm_test_run.source` (`deploy` or `manual`); the Quality tab counts a run as on the live version by the fingerprint
+  of its files, and lists a stored scenario that has no result as "Not run" (`test-coverage-design.md`).
+- The dry run reports how many tests a deploy would run. It does not list added and removed APIs (still open).
+
+**Not built:**
+
+- `service_test` **by requirement code or release**, across services, returning a pass or fail for each requirement.
+- **API shape compare** between draft and live (parameters, response fields), read from the controllers, and a list of
   endpoints that no requirement and no test covers.
+- The sandbox for tests that need a commit (1c), and the automation around the gate (`test-automation-design.md`).
+- Java tests in the catalog: "Not run" covers stored scenarios only, as a Java test is known only once it has run.
 
 ### Step 2: Evidence and bulk handling of requirements
 
@@ -208,7 +221,7 @@ If the spike says no, rollback mode stays the only mode, and tests of commit-tim
 - `requirement_save` already takes many items. Add the same filter style to `requirement_list` for `release` and
   `module` if missing (to be checked in the code).
 
-**Needs** `V15` for the evidence table (`adm_completion_evidence`). Rows are only added.
+**Needs** a new Flyway file (the next free number) for the evidence table (`adm_completion_evidence`). Rows are only added.
 
 **Check:** `ImplementationCheck` or an extension of the existing check.
 
@@ -280,7 +293,7 @@ These are the most dependent on other work, so they come last.
 | 1a | `service_logs` | `service_deploy` (dry run) | none | `ServiceLogs`, `ServiceController` (built) |
 | 1b | `service_test` | `service_deploy` dry run (API changes) | `adm_test_run`, `adm_test_result` | runner, request bridge, scenario reader, test contract in `api/` |
 | 1c | `sandbox_*`, `test_seed`, maybe test tokens | `service_test` (mode) | none, or a record of sandboxes | `BoxDatabases`, context on another data source (after a spike) |
-| 1d | none | `service_test` (by code, release), `service_deploy` (gate) | none | stored scenarios (`tests/*.json`), API shape compare |
+| 1d | none | `service_test` (stored scenarios; by code, release not built), `service_deploy` (gate, `skip_tests`; built) | `V16`: `adm_test_run.source`, gate columns on `adm_service_version` | stored scenarios (`tests/*.json`, built), API shape compare (not built) |
 | 2 | none | `implementation_complete`, `implementation_list` | `adm_completion_evidence` | `Implementations` |
 | 3 | `page_save`, `page_get`, `page_list` | `menu_save`, `implementation_link` | `adm_page`, `adm_page_version`, a column on `adm_menu` | page checks, `frontend/` renderer |
 | 4 | `service_rollback`, `service_diff`, `backup_create`, `backup_list` | `migration_apply` (backup note) | none, or a small backup record | `ServiceController`, `BoxExportController` |
@@ -290,7 +303,7 @@ These are the most dependent on other work, so they come last.
 
 - **A** (user, decided): tests run first in a rolled back transaction. A sandbox database is step 1c, after a spike.
 - **B** (user): how screens are made. Recommendation B1.
-- **C** (user, decided): `service_deploy` runs the service's stored tests by default (step 1d), with `skip_tests` and
+- **C** (user, decided): `service_deploy` runs the whole test set of the service by default (step 1d, built 12 December 2026), with `skip_tests` and
   a recorded reason as the way out.
 - **D** (user, decided): `implementation_complete` refuses without a passing test, with `no_test_reason` as the way out
   (step 2).
