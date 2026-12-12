@@ -417,6 +417,45 @@ ul.attention {
 // Tree, Board, Tests: small and left, over the filters.
 #main-content .cds--content-switcher.requirement-views {
   margin-block-end: $spacing-05;
-  inline-size: 18.5rem;
+  inline-size: 15rem;
   .cds--content-switcher-btn { flex: 1; inline-size: auto; }
 }
+
+// One row of controls: the daily ones in it, the others behind a button.
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-02;
+  margin-block-end: $spacing-04;
+
+  .cds--form-item { flex: none; margin: 0; }
+  .cds--select { inline-size: 8.5rem; }
+  .cds--select-input__wrapper { inline-size: 100%; }
+  .cds--search { flex: none; inline-size: 9rem; }
+  // The switcher and the selects are one size, so the row is one height.
+  .cds--content-switcher.requirement-views { margin: 0; }
+  .grow { margin-inline-start: auto; display: flex; align-items: center; gap: $spacing-03; }
+  .cds--tag { margin: 0; }
+
+  &__count { margin-inline-start: $spacing-03; }
+  &__menu { position: relative; }
+  &__panel { padding: $spacing-05; min-inline-size: 16rem; }
+  &__panel .cds--form-item, &__panel .cds--checkbox-wrapper { display: block; margin-block-end: $spacing-04; }
+  &__panel .cds--select, &__panel .cds--select-input__wrapper { inline-size: 100%; }
+  &__panel .panel-label { @include type-style("label-01"); color: $text-secondary; display: block; margin-block-end: $spacing-02; }
+  &__panel .cds--content-switcher { inline-size: 100%; }
+}
+
+// The test summary in one line; its tiles open on demand.
+.summary {
+  margin-block-end: $spacing-03;
+  summary { cursor: pointer; padding-block: $spacing-02; color: $text-secondary; }
+  summary b { color: $text-primary; font-weight: 600; }
+  .bad, .bad b { color: $support-error; }
+  .stats { margin-block-start: $spacing-03; }
+}
+
+// In a panel the switcher shares the panel's width (the page-wide rule gives each button a fixed one).
+#main-content .toolbar__panel .cds--content-switcher { inline-size: 100%; }
+#main-content .toolbar__panel .cds--content-switcher-btn { inline-size: auto; flex: 1; }

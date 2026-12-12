@@ -67,16 +67,16 @@ export function Overview({ params, refresh }: Props) {
   return (
     <>
       <Pipeline counts={tally(rows)} />
-      <p className="muted">
-        Of {rows.length} requirements{draft > 0 && ` (${draft} still draft)`}. Every number is a link to the requirements behind it.
-      </p>
-
-      <div className="filters">
-        <span>Group by:</span>
-        <ContentSwitcher size="sm" aria-label="Group by" selectedIndex={by === "module" ? 0 : 1} onChange={({ name }) => set(String(name))}>
-          <Switch name="module" text="Module" />
-          <Switch name="release" text="Release" />
-        </ContentSwitcher>
+      <div className="toolbar">
+        <span className="muted">
+          Of {rows.length} requirements{draft > 0 && ` (${draft} still draft)`}. Every number links to the requirements behind it.
+        </span>
+        <span className="grow">
+          <ContentSwitcher size="sm" aria-label="Group by" selectedIndex={by === "module" ? 0 : 1} onChange={({ name }) => set(String(name))}>
+            <Switch name="module" text="By module" />
+            <Switch name="release" text="By release" />
+          </ContentSwitcher>
+        </span>
       </div>
       <table className="overview">
         <thead>

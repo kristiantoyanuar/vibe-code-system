@@ -8,6 +8,7 @@ import {
   type Coverage, type Evidence, type Node, type Status, type Suite,
 } from "./coverage";
 import { PRIORITIES } from "./tree";
+import { Chip, Info, Menu, Toolbar } from "./Toolbar";
 import { Message, when } from "./ui";
 
 const FILTERS = ["module", "release", "priority", "status", "text"];
@@ -16,7 +17,7 @@ const TAGS: Record<Status, "green" | "red" | "warm-gray" | "gray" | "cool-gray" 
   passed: "green", failed: "red", stale: "warm-gray", notrun: "gray", uncovered: "cool-gray", nocriteria: "purple",
 };
 
-type Props = { selected?: string; params: URLSearchParams; refresh: number };
+type Props = { selected?: string; params: URLSearchParams; refresh: number; lead?: React.ReactNode };
 
 function Mark({ status }: { status: Status }) {
   return <span className={`mark ${status}`} title={LABELS[status]} aria-label={LABELS[status]}>{MARKS[status]}</span>;
@@ -46,12 +47,16 @@ function Spread({ counts, total }: { counts: Record<"passed" | "failed" | "stale
 
 function Tiles({ data }: { data: Coverage }) {
   const s = summarize(data);
+  const pct = (v: number | null) => (v === null ? "–" : `${v} %`);
   const tile = (label: string, value: string, note?: string, cls = "") => (
     <Tile className={`stat ${cls}`}><div className="label">{label}</div><div className="value">{value}</div><div className="note">{note ?? " "}</div></Tile>
   );
-  const pct = (v: number | null) => (v === null ? "–" : `${v} %`);
   return (
-    <>
+    <details className="summary">
+      <summary>
+        <b>{pct(s.coveredPct)}</b> covered · <b>{pct(s.passRate)}</b> pass rate ·{" "}
+        <span className={s.failed ? "bad" : ""}><b>{s.failed}</b> failed</span> · <b>{s.stale}</b> stale · <b>{s.withoutCriteria}</b> of {s.requirements} without criteria
+      </summary>
       <div className="stats">
         {tile("Criteria covered", pct(s.coveredPct), `${s.covered} / ${s.criteria}`)}
         {tile("Pass rate", pct(s.passRate), `${s.passed} / ${s.covered} covered`)}
@@ -59,8 +64,7 @@ function Tiles({ data }: { data: Coverage }) {
         {tile("Stale", String(s.stale), "run on an older version", s.stale ? "stale" : "")}
         {tile("Requirements without criteria", `${s.withoutCriteria} / ${s.requirements}`)}
       </div>
-      <Spread counts={s} total={s.criteria} />
-    </>
+    </details>
   );
 }
 
@@ -180,7 +184,7 @@ function SuitePane({ suite, status }: { suite: Suite; status: Status }) {
 }
 
 /** How well the requirements are tested. The view is kept in the address, after "?". */
-export function Quality({ selected, params, refresh }: Props) {
+export function Quality({ selected, params, refresh, lead }: Props) {
   const modules = useModules(refresh);
   const releases = useApi<Release[]>(`${API}/releases`, refresh);
   const coverage = useApi<Coverage>(`${API}/test-coverage`, refresh);
@@ -256,8 +260,8 @@ export function Quality({ selected, params, refresh }: Props) {
       ];
     });
 
-  const select = (key: string, label: string, all: string, options: [string, string][]) => (
-    <Select id={`quality-${key}`} size="sm" labelText={label} hideLabel value={params.get(key) ?? ""} onChange={(e) => set({ [key]: e.target.value })}>
+  const select = (key: string, label: string, all: string, options: [string, string][], inPanel = false) => (
+    <Select id={`quality-${key}`} size="sm" labelText={label} hideLabel={!inPanel} value={params.get(key) ?? ""} onChange={(e) => set({ [key]: e.target.value })}>
       <SelectItem value="" text={all} />
       {options.map(([value, text]) => <SelectItem key={value} value={value} text={text} />)}
     </Select>
@@ -268,22 +272,32 @@ export function Quality({ selected, params, refresh }: Props) {
 
   return (
     <>
-      {ready && <Tiles data={narrowed} />}
-      <div className="filters">
-        <ModuleSelect modules={modules.data ?? []} value={params.get("module") ?? ""} onChange={(code) => set({ module: code })} />
-        {select("release", "Release", "All releases", [...(releases.data ?? []).map((r): [string, string] => [r.code, `${r.code} ${r.name}`]), ["none", "no release"]])}
-        {select("priority", "Priority", "All priorities", [...PRIORITIES.map((p): [string, string] => [p, p]), ["none", "no priority"]])}
-        {select("status", "Status", "All statuses", ORDER.map((s): [string, string] => [s, LABELS[s]]))}
+      <Toolbar>
+        {lead}
         <Search size="sm" labelText="Search" placeholder="Search" value={params.get("text") ?? ""} onChange={(e) => set({ text: e.target.value })} />
-      </div>
-      <ContentSwitcher size="sm" selectedIndex={bySuite ? 1 : 0} onChange={(e) => set({ view: e.name === "suite" ? "suite" : "", test: "" })}>
-        <Switch name="requirement" text="By requirement" />
-        <Switch name="suite" text="By suite" />
-      </ContentSwitcher>
-      <p className="muted">
-        Read only. A test counts for a requirement when it names its code (<code>proves</code>); only a pass on the version now running is a pass.
-        ✓ passed · ✗ failed · ▒ stale · · not run · ░ not covered · ○ no criteria.
-      </p>
+        <ModuleSelect modules={modules.data ?? []} value={params.get("module") ?? ""} onChange={(code) => set({ module: code })} />
+        {select("release", "Release", "Releases", [...(releases.data ?? []).map((r): [string, string] => [r.code, `${r.code} ${r.name}`]), ["none", "no release"]])}
+        {select("priority", "Priority", "Priorities", [...PRIORITIES.map((p): [string, string] => [p, p]), ["none", "no priority"]])}
+        <Menu label="More filters" kind="filters" count={status ? 1 : 0}>
+          {select("status", "Status", "All statuses", ORDER.map((s): [string, string] => [s, LABELS[s]]), true)}
+        </Menu>
+        <Menu label="View" kind="view">
+          <span className="panel-label">Show</span>
+          <ContentSwitcher size="sm" selectedIndex={bySuite ? 1 : 0} onChange={(e) => set({ view: e.name === "suite" ? "suite" : "", test: "" })}>
+            <Switch name="requirement" text="By requirement" />
+            <Switch name="suite" text="By suite" />
+          </ContentSwitcher>
+        </Menu>
+        {status && <Chip text={LABELS[status]} onClear={() => set({ status: "" })} />}
+        <span className="grow">
+          <Info label="How tests are counted">
+            Read only. A test counts for a requirement when it names its code (<code>proves</code>); only a pass on the version now running is a pass.
+            <br />✓ passed · ✗ failed · ▒ stale · · not run · ░ not covered · ○ no criteria.
+          </Info>
+        </span>
+      </Toolbar>
+      {ready && <Tiles data={narrowed} />}
+      {ready && <Spread counts={summarize(narrowed)} total={summarize(narrowed).criteria} />}
       {failures.length > 0 && (
         <p className="muted">
           {failures.length} failing {failures.length === 1 ? "test names" : "tests name"} no requirement:{" "}

@@ -1,4 +1,4 @@
-import { Checkbox, ContentSwitcher, Tag as ChipTag, Search, Select, SelectItem, Switch, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Tag } from "@carbon/react";
+import { Checkbox, ContentSwitcher, Search, Select, SelectItem, Switch, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Tag } from "@carbon/react";
 import { useEffect, useState } from "react";
 import { API, type Item, type Link, type Release, useApi, type ProgressRow } from "./api";
 import type { Coverage } from "./coverage";
@@ -6,6 +6,7 @@ import { Detail } from "./Detail";
 import { LENSES, lensCodes, lifecycle } from "./lifecycle";
 import { Progress } from "./Implementations";
 import { ModuleSelect, useModules } from "./modules";
+import { Chip, Menu, Toolbar } from "./Toolbar";
 import { type Arrange, buildTree, byCode, countUnder, indexLinks, type Node, pathTo, planWarnings, PLANNED, PRIORITIES, prune } from "./tree";
 import { Message, Status, TYPES } from "./ui";
 
@@ -15,7 +16,7 @@ const LEVELS = ["Modules", "Business", "Functions", "Everything"];
 const FILTERS = ["module", "type", "status", "needsReview", "priority", "release", "text"];
 /** The server narrows by FILTERS; lens (see lifecycle.ts) needs the tests too, so it is applied here. */
 
-type Props = { selected?: string; params: URLSearchParams; refresh: number };
+type Props = { selected?: string; params: URLSearchParams; refresh: number; lead?: React.ReactNode };
 
 /** The types whose progress is worth showing. */
 export const BUILT =["functional_requirement", "business_rule", "non_functional"];
@@ -34,7 +35,7 @@ function RollUp({ total, count }: { total: number; count: Record<string, number>
 }
 
 /** The view (arrangement, sorting, level and filters) is kept in the address, after "?". */
-export function Requirements({ selected, params, refresh }: Props) {
+export function Requirements({ selected, params, refresh, lead }: Props) {
   const modules = useModules(refresh);
   const releases = useApi<Release[]>(`${API}/releases`, refresh);
   const everything = useApi<Item[]>(`${API}/requirements`, refresh);
@@ -208,48 +209,52 @@ export function Requirements({ selected, params, refresh }: Props) {
       ];
     });
 
-  const select = (key: string, label: string, all: string, options: [string, string][]) => (
-    <Select id={`filter-${key}`} size="sm" labelText={label} hideLabel value={params.get(key) ?? ""}
+  const select = (key: string, label: string, all: string, options: [string, string][], inPanel = false) => (
+    <Select id={`filter-${key}`} size="sm" labelText={label} hideLabel={!inPanel} value={params.get(key) ?? ""}
       onChange={(e) => set({ [key]: e.target.value })}>
       <SelectItem value="" text={all} />
       {options.map(([optionValue, text]) => <SelectItem key={optionValue} value={optionValue} text={text} />)}
     </Select>
   );
   const error = everything.error ?? links.error ?? modules.error ?? releases.error ?? matching.error ?? coverage.error;
+  const typeName = params.get("type") ? TYPES[params.get("type")!] ?? params.get("type")! : "";
+  const hidden = ["type", "status", "needsReview"].filter((key) => params.get(key));
 
   return (
     <>
-      <div className="filters">
-        <ModuleSelect modules={modules.data ?? []} value={params.get("module") ?? ""} onChange={(code) => set({ module: code })} />
-        {select("type", "Type", "All types", Object.entries(TYPES))}
-        {select("status", "Status", "All statuses", [["draft", "draft"], ["agreed", "agreed"], ["dropped", "dropped"]])}
-        {select("priority", "Priority", "All priorities", [...PRIORITIES.map((p): [string, string] => [p, p]), ["none", "no priority"]])}
-        {select("release", "Release", "All releases", [...releaseList.map((r): [string, string] => [r.code, `${r.code} ${r.name}`]), ["none", "no release"]])}
-        <Checkbox id="needs-review" labelText="Needs review" checked={params.get("needsReview") === "true"}
-          onChange={(_, { checked }) => set({ needsReview: checked ? "true" : "" })} />
+      <Toolbar>
+        {lead}
         <Search size="sm" labelText="Search" placeholder="Search" value={params.get("text") ?? ""}
           onChange={(e) => set({ text: e.target.value })} />
-        {lens && (
-          <ChipTag type="blue" size="md" filter onClose={() => set({ lens: "" })} title="Narrowed from the overview">
-            {LENSES[lens].label}
-          </ChipTag>
-        )}
+        <ModuleSelect modules={modules.data ?? []} value={params.get("module") ?? ""} onChange={(code) => set({ module: code })} />
+        {select("release", "Release", "Releases", [...releaseList.map((r): [string, string] => [r.code, `${r.code} ${r.name}`]), ["none", "no release"]])}
+        {select("priority", "Priority", "Priorities", [...PRIORITIES.map((p): [string, string] => [p, p]), ["none", "no priority"]])}
+        <Menu label="More filters" kind="filters" count={hidden.length}>
+          {select("type", "Type", "All types", Object.entries(TYPES), true)}
+          {select("status", "Status", "All statuses", [["draft", "draft"], ["agreed", "agreed"], ["dropped", "dropped"]], true)}
+          <Checkbox id="needs-review" labelText="Needs review" checked={params.get("needsReview") === "true"}
+            onChange={(_, { checked }) => set({ needsReview: checked ? "true" : "" })} />
+        </Menu>
+        <Menu label="View" kind="view">
+          <Select id="arrange" size="sm" labelText="Inside each module, arrange by" value={arrange}
+            onChange={(e) => { setToggled(new Set()); set({ arrange: e.target.value === "br" ? "" : e.target.value }); }}>
+            <SelectItem value="br" text="Business requirement" />
+            <SelectItem value="priority" text="Priority" />
+            <SelectItem value="release" text="Release" />
+            <SelectItem value="status" text="Status" />
+          </Select>
+          <span className="panel-label">Open to</span>
+          <ContentSwitcher size="sm" aria-label="Open to" selectedIndex={level}
+            onChange={({ name }) => { setToggled(new Set()); set({ level: String(name) }); }}>
+            {LEVELS.map((label, n) => <Switch key={label} name={n} text={label} disabled={narrowed} />)}
+          </ContentSwitcher>
+        </Menu>
+        {lens && <Chip text={LENSES[lens].label} onClear={() => set({ lens: "" })} />}
+        {typeName && <Chip text={typeName} onClear={() => set({ type: "" })} />}
+        {params.get("status") && <Chip text={`Status: ${params.get("status")}`} onClear={() => set({ status: "" })} />}
+        {params.get("needsReview") === "true" && <Chip text="Needs review" onClear={() => set({ needsReview: "" })} />}
         {narrowed && (filter.size ? matching.data : byLens) && <span className="muted">{filter.size ? matched.size : byLens!.size} match</span>}
-      </div>
-      <div className="filters">
-        <Select id="arrange" size="sm" inline labelText="Inside each module, arrange by" value={arrange}
-          onChange={(e) => { setToggled(new Set()); set({ arrange: e.target.value === "br" ? "" : e.target.value }); }}>
-          <SelectItem value="br" text="Business requirement" />
-          <SelectItem value="priority" text="Priority" />
-          <SelectItem value="release" text="Release" />
-          <SelectItem value="status" text="Status" />
-        </Select>
-        <span>Open to:</span>
-        <ContentSwitcher size="sm" aria-label="Open to" selectedIndex={level}
-          onChange={({ name }) => { setToggled(new Set()); set({ level: String(name) }); }}>
-          {LEVELS.map((label, n) => <Switch key={label} name={n} text={label} disabled={narrowed} />)}
-        </ContentSwitcher>
-      </div>
+      </Toolbar>
 
       <div className="split">
         <div className="pane">

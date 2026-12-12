@@ -40,6 +40,7 @@ function Tabs({ user, problem, onSignOut }: { user: Me; problem: string; onSignO
 
   const current = tab in TABS ? (tab as Tab) : "overview";
   const viewed = VIEWS.some((v) => v.tab === current);
+  const lead = viewed ? <RequirementViews current={current} selected={selected} params={params} /> : null;
 
   useEffect(() => {
     document.title = `${TABS[current].title} - Veridia HQ`;
@@ -49,11 +50,10 @@ function Tabs({ user, problem, onSignOut }: { user: Me; problem: string; onSignO
     <Shell current={current} user={user} onRefresh={() => setRefresh((n) => n + 1)} onSignOut={onSignOut}>
       {problem && <InlineNotification kind="error" lowContrast hideCloseButton title={problem} />}
       <h1 className="page-title">{viewed ? "Requirements" : TABS[current].title}</h1>
-      {viewed && <RequirementViews current={current} selected={selected} params={params} />}
-      {current === "overview" && <Overview params={params} refresh={refresh} />}
-      {current === "requirements" && <Requirements selected={selected} params={params} refresh={refresh} />}
-      {current === "tracker" && <Tracker selected={selected} params={params} refresh={refresh} />}
-      {current === "quality" && <Quality selected={selected} params={params} refresh={refresh} />}
+            {current === "overview" && <Overview params={params} refresh={refresh} />}
+      {current === "requirements" && <Requirements selected={selected} params={params} refresh={refresh} lead={lead} />}
+      {current === "tracker" && <Tracker selected={selected} params={params} refresh={refresh} lead={lead} />}
+      {current === "quality" && <Quality selected={selected} params={params} refresh={refresh} lead={lead} />}
       {current === "permissions" && <Permissions selected={selected} params={params} refresh={refresh} />}
       {current === "users" && <Users refresh={refresh} />}
       {current === "datamodel" && <DataModel selected={selected} params={params} refresh={refresh} />}
