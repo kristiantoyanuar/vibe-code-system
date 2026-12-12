@@ -1,9 +1,9 @@
 // Checks the status rules and roll-ups of src/coverage.ts. A plain program, like the backend's *Check.java:
 //   node admin-frontend/checks/coverage.check.ts      (Node 22.18 or later runs TypeScript as it is)
 import {
-  buildCoverage, evidenceStatus, failingSteps, filterByStatus, filterCoverage, filterSuites, groupSuites, historyLine, resultStatus,
-  suiteOf, summarize, worst,
-  type Coverage, type Criterion, type Evidence, type Node, type Requirement, type Status, type Suite,
+  allSuites, buildCoverage, evidenceStatus, failingSteps, filterByStatus, filterCoverage, filterSuites, groupSuites, historyLine, resultStatus,
+  notRunEvidence, notRunSuites, suiteOf, summarize, worst,
+  type CatalogEntry, type Coverage, type Criterion, type Evidence, type Node, type Requirement, type Status, type Suite,
 } from "../src/coverage.ts";
 
 let checked = 0;
@@ -26,7 +26,7 @@ const fr = (code: string, module: string | null, extra: object = {}): Requiremen
 const ac = (code: string, verifies: string[]): Criterion => ({ ...tag(code, null), verifies });
 const ev = (code: string, outcome: string, live = true, test = `t-${code}-${outcome}`): Evidence => ({
   code, service: "svc", test, kind: "scenario", outcome, proof: outcome === "passed", message: null, run_id: 1,
-  run_at: "2026-12-11", run_version: live ? 2 : 1, live_version: 2, on_live_version: live,
+  run_at: "2026-12-11", run_source: "manual", run_version: live ? 2 : 1, live_version: 2, on_live_version: live,
 });
 
 // ---- one result
@@ -37,6 +37,11 @@ same(resultStatus(ev("X", "error")), "failed", "an error is a failure");
 same(resultStatus(ev("X", "failed", false)), "stale", "a failure on an older version is stale");
 same(resultStatus(ev("X", "skipped")), "notrun", "a skipped test says nothing");
 same(resultStatus({ outcome: "passed", on_live_version: false }), "stale", "a draft run matches no deployed version");
+same(resultStatus({ outcome: "notrun", on_live_version: false }), "notrun", "a stored scenario that never ran");
+// A gate run has no version of its own (it ran before the switch); the server marks it live by the files' fingerprint,
+// so the rule only reads on_live_version.
+same(resultStatus({ ...ev("X", "passed"), run_version: null, run_source: "deploy" }), "passed", "a gate run on the live files is a pass");
+same(resultStatus({ ...ev("X", "passed", false), run_version: null }), "stale", "a draft that differs from live is stale");
 
 // ---- several results for one code
 same(evidenceStatus([]), "uncovered", "no test names it");
@@ -140,7 +145,7 @@ same(summarize(filterCoverage(withMeta, { release: "R1" })).criteria, 4, "the ti
 
 // ---- by suite
 const suite = (service: string, test: string, outcome: string, live: boolean, proves: string[] = [], extra: Partial<Suite> = {}): Suite => ({
-  service, test, kind: "scenario", outcome, message: null, run_id: 5, run_at: "2026-12-11", run_version: live ? 2 : 1, live_version: 2,
+  service, test, kind: "scenario", outcome, message: null, run_id: 5, run_at: "2026-12-11", run_source: "deploy", run_version: live ? 2 : 1, live_version: 2,
   on_live_version: live, duration_ms: 3, proves, steps: null, history: [], ...extra,
 });
 const suites = [
@@ -160,10 +165,10 @@ same(groups[0].status, "stale", "stale ranks above not run");
 same(groupSuites([]), [], "no tests, no groups");
 
 same(historyLine([
-  { outcome: "failed", run_id: 18, run_at: "", run_version: 2, on_live_version: true },
-  { outcome: "passed", run_id: 17, run_at: "", run_version: 2, on_live_version: true },
-  { outcome: "skipped", run_id: 15, run_at: "", run_version: 1, on_live_version: false },
-  { outcome: "error", run_id: 14, run_at: "", run_version: 1, on_live_version: false },
+  { outcome: "failed", run_id: 18, run_at: "", run_version: 2, run_source: "deploy", on_live_version: true },
+  { outcome: "passed", run_id: 17, run_at: "", run_version: 2, run_source: "deploy", on_live_version: true },
+  { outcome: "skipped", run_id: 15, run_at: "", run_version: 1, run_source: "manual", on_live_version: false },
+  { outcome: "error", run_id: 14, run_at: "", run_version: 1, run_source: "manual", on_live_version: false },
 ]), "#18 ✗ #17 ✓ #15 · #14 ✗", "history keeps the given order (newest first)");
 same(historyLine([]), "", "no history");
 same(failingSteps(suites[1].steps).map((s) => s.step), [3], "only the failed step, not the skipped one after it");
@@ -178,6 +183,32 @@ same(filterSuites(suites, kept, { status: "failed" }).map((s) => s.test), ["a ba
 same(filterSuites(suites, kept, { status: "stale" }).map((s) => s.service), ["billing"], "stale filter");
 same(filterSuites(suites, new Set(), { text: "BILL" }).map((s) => s.test), ["old", "skip"], "text matches the service");
 same(filterSuites(suites, new Set(), { text: "ac-5" }).map((s) => s.test), ["old"], "text matches a code it names");
+
+// ---- not run: the catalog of stored scenarios
+const entry = (test: string, proves: string[], service = "ledger"): CatalogEntry => ({ service, test, kind: "scenario", file: `tests/${test}.json`, proves, live_version: 2 });
+const catalog = [entry("b ok", ["AC-1"]), entry("never ran", ["AC-3", "FR-5"]), entry("also never", ["AC-4"]), entry("fresh", ["AC-3"], "billing")];
+// "b ok" has a result already; the others have none.
+same(notRunSuites({ suites, catalog }).map((s) => `${s.service}/${s.test}`), ["ledger/never ran", "ledger/also never", "billing/fresh"], "only a scenario without any result is not run");
+same(notRunSuites({ suites, catalog: undefined }), [], "no catalog, nothing not run");
+same(notRunSuites({ suites, catalog })[0].run_id, null, "a not run test has no run");
+same(allSuites({ suites, catalog }).length, suites.length + 3, "tests that ran, then those that did not");
+same(groupSuites(allSuites({ suites, catalog })).map((g) => `${g.service}:${g.status}`), ["billing:stale", "ledger:failed"], "not run ranks below stale and failed");
+same(groupSuites(notRunSuites({ suites: [], catalog })).map((g) => `${g.service}:${g.status}`), ["billing:notrun", "ledger:notrun"], "a service whose tests never ran is not run");
+same(notRunEvidence({ suites, catalog }).map((e) => `${e.code}/${e.test}`), ["AC-3/never ran", "FR-5/never ran", "AC-4/also never", "AC-3/fresh"], "one row for each code it names");
+same(notRunEvidence({ suites, catalog }).every((e) => e.proof === false && resultStatus(e) === "notrun"), true, "not run is never proof");
+
+const withCatalog = buildCoverage({ ...data, suites, catalog });
+const inTree = (id: string) => find(withCatalog, id)!;
+same(inTree("AC-3").status, "notrun", "a criterion named only by a stored scenario that never ran");
+same(inTree("AC-4").status, "stale", "stale ranks above not run for a criterion with both");
+same(inTree("AC-1").status, "passed", "a catalogued scenario that has a result adds nothing");
+same(inTree("FR-5").status, "notrun", "a requirement named directly by a never-run scenario");
+same(inTree("FR-1").status, "failed", "a requirement takes its worst criterion");
+same(inTree("FR-1").counts, { failed: 1, stale: 1, notrun: 1, uncovered: 0, passed: 1 }, "not run is counted apart from not covered");
+const tiles = summarize({ ...data, suites, catalog });
+same([tiles.notrun, tiles.uncovered], [1, 2], "the tiles count a not run criterion once");
+same(tiles.covered, 5, "not run is not covered by a result");
+same(filterByStatus(withCatalog, new Set<Status>(["notrun"])).length > 0, true, "the status filter finds not run");
 
 console.log(`${checked} checks, ${failed} failed`);
 process.exit(failed ? 1 : 0);
