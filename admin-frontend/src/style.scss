@@ -336,3 +336,87 @@ pre.diff .gap { color: $text-helper; }
 .steps .message { margin-inline-start: 1.25rem; font-size: 0.75rem; color: $support-error; white-space: pre-wrap; }
 .history { margin-block-start: $spacing-02; font-size: 0.75rem; font-family: monospace; color: $text-secondary; }
 .tests .message { margin-block-start: $spacing-02; font-size: 0.75rem; color: $support-error; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+// Overview: the pipeline of stages, the share bars and the list of what needs a look.
+.pipeline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-03;
+  margin-block-end: $spacing-04;
+
+  &__step { display: flex; align-items: stretch; flex: 1 1 12rem; gap: $spacing-03; }
+  &__tile { flex: 1; }
+  &__tile a { display: block; color: inherit; text-decoration: none; }
+  &__tile a:hover .value { text-decoration: underline; }
+  &__arrow { color: $text-helper; font-size: 1.25rem; align-self: center; }
+  .pct { font-size: 0.875rem; color: $text-secondary; }
+}
+
+.share {
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-03;
+  inline-size: 100%;
+  margin-block-start: $spacing-02;
+
+  &__bar { flex: 1; min-inline-size: 4rem; block-size: 0.5rem; background: $layer-accent-01; }
+  &__bar > span { display: block; block-size: 100%; background: $support-success; }
+  &__text { font-size: 0.75rem; color: $text-secondary; min-inline-size: 3.5rem; white-space: nowrap; }
+  &.defined &__bar > span { background: $support-info; }
+  &.built &__bar > span { background: $support-info; }
+}
+
+table.overview {
+  inline-size: 100%;
+  border-collapse: collapse;
+  margin-block-end: $spacing-05;
+
+  th, td { text-align: start; padding: $spacing-03 $spacing-04; border-block-end: 1px solid $border-subtle; }
+  thead th { @include type-style("label-01"); color: $text-secondary; text-transform: uppercase; }
+  tbody th { font-weight: 400; }
+  td a { display: block; color: inherit; text-decoration: none; }
+  td a:hover .share__text { text-decoration: underline; }
+  tbody tr:hover { background: $layer-hover-01; }
+}
+
+ul.attention {
+  list-style: none;
+  padding: 0;
+
+  li { border-block-end: 1px solid $border-subtle; }
+  a { display: block; padding: $spacing-03 $spacing-04; color: inherit; text-decoration: none; }
+  a:hover { background: $layer-hover-01; }
+}
+
+// A requirement's way: defined, built, tested, live.
+.lifecycle {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
+  gap: $spacing-02;
+  margin-block: $spacing-04;
+
+  .step {
+    flex: 1 1 8rem;
+    padding: $spacing-03 $spacing-04;
+    background: $layer-01;
+    border-block-start: 3px solid $border-strong-01;
+    font-size: 0.75rem;
+
+    &__title { color: $text-secondary; text-transform: uppercase; letter-spacing: 0.32px; }
+    &__state { font-weight: 600; font-size: 0.875rem; margin-block: $spacing-02; }
+    &__what { color: $text-secondary; overflow-wrap: anywhere; }
+    &.done { border-block-start-color: $support-success; }
+    &.warn { border-block-start-color: $support-caution-major; }
+    &.bad { border-block-start-color: $support-error; }
+    &.bad .step__state { color: $support-error; }
+  }
+  // The order says the way; the arrows are only for a screen reader to skip.
+  .step__arrow { display: none; }
+}
+
+// Tree, Board, Tests: small and left, over the filters.
+#main-content .cds--content-switcher.requirement-views {
+  margin-block-end: $spacing-05;
+  inline-size: 18.5rem;
+  .cds--content-switcher-btn { flex: 1; inline-size: auto; }
+}

@@ -9,6 +9,8 @@ log=$(mktemp)
 if command -v node >/dev/null; then
   echo "== coverage.check.ts"
   node admin-frontend/checks/coverage.check.ts 2>&1 | grep -E '^FAILED| checks, ' || { echo "coverage.check.ts failed"; exit 1; }
+  echo "== lifecycle.check.ts"
+  node admin-frontend/checks/lifecycle.check.ts 2>&1 | grep -E '^FAILED| checks, ' || { echo "lifecycle.check.ts failed"; exit 1; }
 else
   echo "== coverage.check.ts skipped: node not found"
 fi

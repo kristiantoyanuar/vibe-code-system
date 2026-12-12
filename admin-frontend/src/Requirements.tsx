@@ -1,7 +1,9 @@
-import { Checkbox, ContentSwitcher, Search, Select, SelectItem, Switch, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Tag } from "@carbon/react";
+import { Checkbox, ContentSwitcher, Tag as ChipTag, Search, Select, SelectItem, Switch, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Tag } from "@carbon/react";
 import { useEffect, useState } from "react";
 import { API, type Item, type Link, type Release, useApi, type ProgressRow } from "./api";
+import type { Coverage } from "./coverage";
 import { Detail } from "./Detail";
+import { LENSES, lensCodes, lifecycle } from "./lifecycle";
 import { Progress } from "./Implementations";
 import { ModuleSelect, useModules } from "./modules";
 import { type Arrange, buildTree, byCode, countUnder, indexLinks, type Node, pathTo, planWarnings, PLANNED, PRIORITIES, prune } from "./tree";
@@ -11,6 +13,7 @@ export const STAGES = ["not started", "in progress", "complete", "outdated"];
 
 const LEVELS = ["Modules", "Business", "Functions", "Everything"];
 const FILTERS = ["module", "type", "status", "needsReview", "priority", "release", "text"];
+/** The server narrows by FILTERS; lens (see lifecycle.ts) needs the tests too, so it is applied here. */
 
 type Props = { selected?: string; params: URLSearchParams; refresh: number };
 
@@ -50,6 +53,8 @@ export function Requirements({ selected, params, refresh }: Props) {
   // Nodes that were opened or closed by hand, against what the level says.
   const [toggled, setToggled] = useState(new Set<string>());
   const built = useApi<ProgressRow[]>(`${API}/implementations`, refresh);
+  const lens = params.get("lens") && LENSES[params.get("lens")!] ? params.get("lens")! : "";
+  const coverage = useApi<Coverage>(lens ? `${API}/test-coverage` : null, refresh);
 
   const set = (changes: Record<string, string>) => {
     const next = new URLSearchParams(params);
@@ -84,16 +89,18 @@ export function Requirements({ selected, params, refresh }: Props) {
     return (descending ? -order : order) || byCode(a.code, b.code);
   };
 
+  const byLens = lens && everything.data && built.data && coverage.data ? lensCodes(lifecycle(everything.data, built.data, coverage.data), lens) : undefined;
   // Dropped items are left out unless they are asked for.
   const shown = new Map([...items].filter(([, item]) => (params.get("status") === "dropped") === (item.status === "dropped")));
-  const ready = everything.data && links.data && modules.data && releases.data && (!filter.size || matching.data);
+  const ready = everything.data && links.data && modules.data && releases.data && (!filter.size || matching.data) && (!lens || byLens);
   const full = ready ? buildTree(shown, index, modules.data!, releaseList, arrange, compare) : [];
-  const matched = new Set((matching.data ?? []).map((item) => item.code));
-  const tree = filter.size ? prune(full, matched) : full;
+  const matched = new Set((matching.data ?? []).map((item) => item.code).filter((code) => !byLens || byLens.has(code)));
+  const narrowed = filter.size > 0 || !!lens;
+  const tree = narrowed ? prune(full, filter.size ? matched : byLens ?? new Set()) : full;
 
   const defaultOpen = (node: Node) => node.level < level || (node.level === 0 && node.children.some((c) => c.level === 0));
   // A filtered tree shows everything that was kept.
-  const isOpen = (node: Node) => filter.size > 0 || defaultOpen(node) !== toggled.has(node.id);
+  const isOpen = (node: Node) => narrowed || defaultOpen(node) !== toggled.has(node.id);
   const toggle = (node: Node) => {
     const next = new Set(toggled);
     if (!next.delete(node.id)) next.add(node.id);
@@ -208,7 +215,7 @@ export function Requirements({ selected, params, refresh }: Props) {
       {options.map(([optionValue, text]) => <SelectItem key={optionValue} value={optionValue} text={text} />)}
     </Select>
   );
-  const error = everything.error ?? links.error ?? modules.error ?? releases.error ?? matching.error;
+  const error = everything.error ?? links.error ?? modules.error ?? releases.error ?? matching.error ?? coverage.error;
 
   return (
     <>
@@ -222,7 +229,12 @@ export function Requirements({ selected, params, refresh }: Props) {
           onChange={(_, { checked }) => set({ needsReview: checked ? "true" : "" })} />
         <Search size="sm" labelText="Search" placeholder="Search" value={params.get("text") ?? ""}
           onChange={(e) => set({ text: e.target.value })} />
-        {filter.size > 0 && matching.data && <span className="muted">{matching.data.length} match</span>}
+        {lens && (
+          <ChipTag type="blue" size="md" filter onClose={() => set({ lens: "" })} title="Narrowed from the overview">
+            {LENSES[lens].label}
+          </ChipTag>
+        )}
+        {narrowed && (filter.size ? matching.data : byLens) && <span className="muted">{filter.size ? matched.size : byLens!.size} match</span>}
       </div>
       <div className="filters">
         <Select id="arrange" size="sm" inline labelText="Inside each module, arrange by" value={arrange}
@@ -235,7 +247,7 @@ export function Requirements({ selected, params, refresh }: Props) {
         <span>Open to:</span>
         <ContentSwitcher size="sm" aria-label="Open to" selectedIndex={level}
           onChange={({ name }) => { setToggled(new Set()); set({ level: String(name) }); }}>
-          {LEVELS.map((label, n) => <Switch key={label} name={n} text={label} disabled={filter.size > 0} />)}
+          {LEVELS.map((label, n) => <Switch key={label} name={n} text={label} disabled={narrowed} />)}
         </ContentSwitcher>
       </div>
 

@@ -1,6 +1,7 @@
 import { API, type Item, type ItemDetail, useApi } from "./api";
 import { ChangeList } from "./ChangeList";
 import { ImplementedBy } from "./Implementations";
+import { LifecycleStrip } from "./LifecycleStrip";
 import type { Module } from "./modules";
 import { Message, Status, TYPES, Warning } from "./ui";
 
@@ -85,6 +86,7 @@ export function Detail({ code, refresh, href, items, modules }: Props) {
         {item.priority && <> · {item.priority}</>}
         {item.release && <> · release {item.release}</>}
       </p>
+      <LifecycleStrip item={item} refresh={refresh} />
       {item.needs_review && <Warning title="Needs review:" text={item.review_reason} />}
       {item.warnings.map((warning) => <Warning key={warning} title={warning} />)}
       <p className="text">{item.description || <span className="muted">No description.</span>}</p>

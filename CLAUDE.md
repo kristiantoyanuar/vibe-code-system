@@ -24,6 +24,11 @@ platform user on all databases, adds `app_builder`: fixes a likely failure of th
 not yet run there).
 Admin app Quality tab (`docs/test-coverage-design.md`, built 2026-12-12; `/api/test-coverage`, rules in `admin-frontend/src/coverage.ts`):
 acceptance criteria and requirements by test status, and a by-suite view with steps and run history; read only.
+Admin app navigation (branch `admin-navigation`, 2026-12-12, awaits review): menu in sections (Product, Build, Activity, Settings);
+Overview is the landing page (Defined, Built, Tested, Live per module or release, and a needs-attention list; rules in
+`admin-frontend/src/lifecycle.ts`, checked by `admin-frontend/checks/lifecycle.check.ts`); Tree, Board (was Tracker) and Tests (was Quality)
+are views of Requirements that keep their filters; `lens=` in the address narrows Requirements; a built requirement's page opens
+with its four-step strip. Routes `#tracker` and `#quality` are unchanged.
 Ahead of step 2: `docs/requirements-organisation-design.md` (change record, `depends_on`, priority and
 release and the admin tree with a Changes tab done 2026-11-27). The user has another agent working on GL content
 and the data model, so check recent changes before restarting the box.
