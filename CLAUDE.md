@@ -37,7 +37,12 @@ and the data model, so check recent changes before restarting the box.
   `docs/db-migration-design.md`). Never run that SQL on the application's own or the superuser connection.
 - Application Java code is in **services**, written through the `service_*` MCP tools, stored in the database and
   swapped without restart (`docs/services.md`). Not in `backend/`. Service code has all rights: review before deploy.
-  `service_logs`, `service_deploy` with `dry_run` and `service_test` (rolled back test runs, `V15`; 2026-12-11, the last awaits review). Plan for testing, evidence, screens and
+  `service_logs`, `service_deploy` with `dry_run` and `service_test` (rolled back test runs, `V15`; 2026-12-11).
+  Deploy gate (2026-12-12, `V16`, branch `deploy-test-gate`, awaits review): `service_deploy` first runs all of the
+  draft's tests (`*Test.java` and stored scenarios `tests/<name>.json`) and a failure, error, skip or time out refuses it;
+  `skip_tests` with `skip_tests_reason` is recorded; no tests deploys with a warning; runs have a `source`
+  (`deploy`/`manual`) and count as live by `files_hash`; the Quality tab shows "Not run" for stored scenarios
+  (`docs/test-automation-design.md`; nightly runs, alerts and `test_status` not built). Plan for testing, evidence, screens and
   safety tools: `docs/development-tooling-design.md` (step 1c is a sandbox for tests that need a commit, after a spike).
 - What is published is also copied to Git, read only: `git clone http://127.0.0.1:8400/git/app.git`
   (`docs/git-copy-design.md`).

@@ -1,6 +1,6 @@
 # Test coverage page for the admin app: design
 
-11 December 2026. Status: **built** (12 December 2026, steps 1 to 5; awaiting review). "Not run" and evidence in `implementation_complete` are not built. It rests on step 1b of `development-tooling-design.md`
+11 December 2026. Status: **built** (12 December 2026, steps 1 to 5; awaiting review). "Not run" for stored scenarios and matching by `files_hash` are built (12 December 2026, branch `deploy-test-gate`); evidence in `implementation_complete` is not. It rests on step 1b of `development-tooling-design.md`
 (`adm_test_run`, `adm_test_result`; built on branch `service-test`, awaiting review).
 
 ## Why
@@ -25,12 +25,13 @@ the readiness of a release. This page answers that on one screen.
 ## Gaps that shape the design
 
 1. **No test catalog.** A test is known only after it has run, so "never run" cannot be shown. Stored scenarios
-   (`tests/*.json`, step 1d) would be the catalog. They are not built.
+   (`tests/*.json`, step 1d) are the catalog (built 12 December 2026). Java tests are not in it: they are known only
+   once they have run.
 2. **Tests do not yet name criteria.** The docs speak of functional requirements only. Convention to add: a test names
    the acceptance criteria it proves; the requirement is reached through `verifies`. A test may also name a requirement
    directly (direct coverage).
-3. **Results go stale.** A pass on service version 3 says little about version 5. `adm_test_run.version` compared with
-   the service's live version shows this.
+3. **Results go stale.** A pass on service version 3 says little about version 5. Built first by comparing
+   `adm_test_run.version` with the service's live version; since 12 December 2026 by the files' fingerprint (below).
 
 ## The page: a "Quality" tab after Tracker
 
@@ -138,10 +139,14 @@ and roll-up rules in `coverage.ts`.
 
 The user confirmed all four recommendations.
 
-1. **Catalog later.** The page is built on run history, with no new tables. "Not run" arrives with stored scenarios (1d).
+1. **Catalog later.** The page is built on run history, with no new tables. "Not run" arrives with stored scenarios (1d;
+   built 12 December 2026).
 2. **Coverage unit.** The criterion, rolled up to the requirement. Business rules and non-functional requirements stay
    out of v1 (they are allowed in `proves`).
 3. **Staleness for v1.** The last run was on an older live version of the service. `files_hash` is not used.
+   **Changed 12 December 2026 (user decision, option "by files hash"):** a run is on the live version when its
+   `files_hash` equals the fingerprint of the live version's files, because the gate run of a deploy happens before the
+   switch and so has no `version`. See "Deploy gate" below.
 4. **Placement.** A top-level "Quality" tab after Tracker, not a sub-view of Requirements.
 
 ## As built
@@ -168,13 +173,35 @@ The user confirmed all four recommendations.
 - Access: `GET /api/test-coverage` is checked on the admin port in `TestCoverageCheck`: 401 without a sign-in, 403 for a
   signed-in user without `ADMIN`, 200 for an `ADMIN`.
 
+## Deploy gate: files hash, source and "Not run" (12 December 2026)
+
+Built on branch `deploy-test-gate`; design of the gate: `test-automation-design.md`.
+
+- **Live by files hash.** `on_live_version` is no longer `run_version = live_version`. `TestCoverageController` computes,
+  for each running service, the fingerprint of the live version's stored files (`ServiceTester.hash`, the one the runner
+  stores in `files_hash`; it can be recomputed because it depends only on the stored paths and contents) and a run is
+  on the live version when its `files_hash` equals it. So the gate run of a deploy (no `version`) counts, a manual run
+  of a draft that equals what runs counts, and a draft that differs is still stale. Rolling back to old files makes the
+  runs of those files live again, by design. `run_version` is still returned, as information. `files_hash` is not
+  returned. This applies to `evidence`, `unattributed`, `suites` and each entry of `history`.
+- **Source.** Each run, and each history entry, has `run_source`: `deploy` (the gate of a deploy) or `manual`
+  (`service_test`). The detail shows it ("run #18 (deploy gate)"); a gate run shows the version that runs now.
+- **Not run.** `catalog` lists, for each running service, the stored scenarios of its live version (name, kind
+  `scenario`, file, the codes in `proves`, `live_version`). `coverage.ts` turns a catalogued scenario that has **no result
+  at all** into a suite and into evidence with outcome `notrun` for each code it names (`notRunSuites`, `notRunEvidence`,
+  `allSuites`); `resultStatus` reads `notrun` as Not run. A scenario that has run on any version has a result, which is
+  passed, failed or stale as before. Not run ranks below stale and above not covered, as in the order of badness. A stored
+  file that cannot be read is left out of the catalog (the gate refuses it). Java tests are not catalogued. The by-suite
+  view lists never-run scenarios, and their detail says it has no result yet.
+
 ## Build steps (each reviewed before the next)
 
 1. Endpoint and its check.
 2. `coverage.ts` rules and roll-ups, with a check.
 3. `Quality.tsx`, by requirement, with tiles, filters and detail.
 4. The by-suite view.
-5. Docs and `CLAUDE.md` line. Later: "not run" from stored scenarios (1d), evidence in `implementation_complete` (step 2).
+5. Docs and `CLAUDE.md` line. Later: evidence in `implementation_complete` (step 2). "Not run" from stored scenarios:
+   built 12 December 2026 (above).
 
 ## What stays out
 
