@@ -134,15 +134,15 @@ A `*Check.java` in `box/check.sh` for the endpoint (latest result wins, stale ag
 result does not prove, dropped criteria left out, a test naming a requirement directly). A small check of the status
 and roll-up rules in `coverage.ts`.
 
-## Open decisions (user)
+## Decisions (user, 12 December 2026)
 
-1. **Catalog now or later.** Recommendation: build on run history first, with no new tables, and add "not run" when
-   stored scenarios arrive (1d). The alternative is to do 1d first, which delays the page.
-2. **Coverage unit.** Recommendation: the criterion, rolled up to the requirement. Business rules and non-functional
-   requirements stay out of v1 (they are allowed in `proves`).
-3. **Staleness.** Recommendation for v1: the last run was on an older live version. Also flagging "code changed since
-   the last run" (`files_hash`) is possible.
-4. **Placement.** Recommendation: a top-level "Quality" tab after Tracker, not a sub-view of Requirements.
+The user confirmed all four recommendations.
+
+1. **Catalog later.** The page is built on run history, with no new tables. "Not run" arrives with stored scenarios (1d).
+2. **Coverage unit.** The criterion, rolled up to the requirement. Business rules and non-functional requirements stay
+   out of v1 (they are allowed in `proves`).
+3. **Staleness for v1.** The last run was on an older live version of the service. `files_hash` is not used.
+4. **Placement.** A top-level "Quality" tab after Tracker, not a sub-view of Requirements.
 
 ## As built
 
@@ -150,10 +150,23 @@ and roll-up rules in `coverage.ts`.
   (message, `proves`, scenario `steps` from `adm_test_result.detail`, duration) and `history`, the last 10 results,
   newest first. Java tests have no steps. Log lines of a run are not stored, so they are not shown.
 - `coverage.ts` has the rules (`groupSuites`, `filterSuites`, `historyLine`, `failingSteps`, `suiteOf`); a test's
-  status is the same rule as a code's. A failed result is stored without its codes, so in the by-suite view it names
-  none and is hidden by a module, release or priority filter.
+  status is the same rule as a code's. (Earlier a failed result was stored without its codes; the runner now stores
+  them whatever the outcome.)
 - Quality has a "By requirement | By suite" switch (`view=suite` after `?`; the open test is `test=`). The by-requirement
   detail shows the failing step and the run history of each test.
+- Deviations from the design above:
+  - A failure on an older version is also stale (the code has changed since), not only a pass.
+  - The by-suite view stops at service, then test. Java test cases are not split from their class.
+  - There is no "open run" link and no log lines: neither is stored.
+  - A skipped test counts as not run.
+  - Criteria that verify nothing active appear under "Not attached to a requirement".
+  - The runner now stores the codes a test names whatever its outcome (see `services.md`), so a failed test shows the
+    codes it names.
+  - The "Requirements without criteria" tile and the roll-up count every requirement with no active criteria, as in
+    the design (14 / 21), whether or not a test names it directly. Only the status mark "no criteria" is kept for a
+    requirement with neither criteria nor a direct test; with a direct test it shows that test's status.
+- Access: `GET /api/test-coverage` is checked on the admin port in `TestCoverageCheck`: 401 without a sign-in, 403 for a
+  signed-in user without `ADMIN`, 200 for an `ADMIN`.
 
 ## Build steps (each reviewed before the next)
 
