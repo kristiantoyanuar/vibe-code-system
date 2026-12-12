@@ -22,6 +22,8 @@ the admin app's Box tab) and 4 (import: stage, then apply, live swap by renaming
 await review; step 5 (the move) is not. `native-install.sh` rewrites its `pg_hba.conf` block on every run (trusts the
 platform user on all databases, adds `app_builder`: fixes a likely failure of the migration tools on Debian/Ubuntu,
 not yet run there).
+Admin app Quality tab (`docs/test-coverage-design.md`, built 2026-12-12; `/api/test-coverage`, rules in `admin-frontend/src/coverage.ts`):
+acceptance criteria and requirements by test status, and a by-suite view with steps and run history; read only.
 Ahead of step 2: `docs/requirements-organisation-design.md` (change record, `depends_on`, priority and
 release and the admin tree with a Changes tab done 2026-11-27). The user has another agent working on GL content
 and the data model, so check recent changes before restarting the box.

@@ -46,7 +46,8 @@ start-up code free of side effects. A dry run does not check requirement codes. 
 database transaction that is **always rolled back**; each test or scenario has its own savepoint, so one cannot leave
 anything for the next. Append-only tables do not matter: a rollback is not a delete. The process engine's data source
 is transaction aware, so process runs roll back too. One run at a time, with a time limit (default 60 s, at most 300).
-The results are saved afterwards in `adm_test_run` and `adm_test_result` (`V15`); both only grow.
+The results are saved afterwards in `adm_test_run` and `adm_test_result` (`V15`); both only grow. The admin app's Quality tab reads them (`docs/test-coverage-design.md`): which requirement codes are
+proved, the steps of a scenario run (`detail`) and the last ten results of each test. Log lines are not stored.
 
 **What it cannot test.** What happens only at commit (such as deferred constraint triggers). Sequence numbers are used
 up. Code that commits on its own connection (`REQUIRES_NEW`) writes real data. Tests run on the real tables with the

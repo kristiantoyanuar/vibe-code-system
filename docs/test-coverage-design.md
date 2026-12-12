@@ -1,0 +1,168 @@
+# Test coverage page for the admin app: design
+
+11 December 2026. Status: **built** (12 December 2026, steps 1 to 5; awaiting review). "Not run" and evidence in `implementation_complete` are not built. It rests on step 1b of `development-tooling-design.md`
+(`adm_test_run`, `adm_test_result`; built on branch `service-test`, awaiting review).
+
+## Why
+
+The admin app shows how far requirements are built (Tracker) but not how well they are tested. An admin cannot see which
+acceptance criteria are covered by a test, which tests pass or fail, and so cannot judge the quality of the product or
+the readiness of a release. This page answers that on one screen.
+
+## What exists (checked 11 December 2026)
+
+- An **acceptance criterion** is a requirement item of type `acceptance_criterion`. It links to a functional
+  requirement with `verifies` (`V1__initial.sql`). 14 of 21 active functional requirements have no criteria
+  (`requirements-organisation-design.md`). Criteria have no module; the tree places them through their links.
+- **Test runs** (`V15`): `adm_test_run` (service, mode, `files_hash`, deployed `version`, outcome, counts) and
+  `adm_test_result` (name, kind `java` or `scenario`, outcome, message, `proves text[]`, detail). Rows are only added.
+  Only a passing test proves anything.
+- `proves` accepts any requirement code that is not a role, dropped or unknown (`Implementations.targets`). A criterion
+  code such as `AC-12` is already valid.
+- The Tracker tab (`Tracker.tsx`) and the roll-up on the Requirements tree (`Requirements.tsx`) give the layout and the
+  filter style to follow.
+
+## Gaps that shape the design
+
+1. **No test catalog.** A test is known only after it has run, so "never run" cannot be shown. Stored scenarios
+   (`tests/*.json`, step 1d) would be the catalog. They are not built.
+2. **Tests do not yet name criteria.** The docs speak of functional requirements only. Convention to add: a test names
+   the acceptance criteria it proves; the requirement is reached through `verifies`. A test may also name a requirement
+   directly (direct coverage).
+3. **Results go stale.** A pass on service version 3 says little about version 5. `adm_test_run.version` compared with
+   the service's live version shows this.
+
+## The page: a "Quality" tab after Tracker
+
+Read only, like the Tracker. Nothing is edited or marked here.
+
+### Status of a node
+
+| Status | Rule |
+| --- | --- |
+| Passed | The latest result of a test that names it is a pass, on the live version of the service |
+| Failed | The latest result is a failure or error on the live version |
+| Stale | The latest pass was on an older version than the one running (or the service is not running) |
+| Not run | A catalog case names it but has no result (only once stored scenarios exist) |
+| Not covered | No test names it |
+| No criteria | A functional requirement with no active criteria. A different problem from "not tested" |
+
+- A criterion with several tests: failed if any latest result failed; else stale if any is stale; else passed.
+- A requirement's status is its worst child. Parents show counts: "8/12 criteria passed, 2 failed, 2 not covered".
+- Dropped criteria and dropped requirements are left out.
+- A test naming a requirement directly counts as direct coverage of it, shown apart from its criteria.
+
+Order of badness for the worst-of rule: failed, stale, not run, not covered, passed.
+
+### Layout
+
+```
+┌─ Veridia HQ ───────────────────────────────────────────────────────────── Kris  ⟳  ⎋ ┐
+├──────────┬───────────────────────────────────────────────────────────────────────────┤
+│ ☰ Reqs   │  Quality                                                                  │
+│ ▣ Tracker│                                                                           │
+│ ▶Quality │  ┌────────────┐┌────────────┐┌────────────┐┌────────────┐┌────────────┐   │
+│ ...      │  │ AC covered ││ Pass rate  ││ Failed     ││ Stale      ││ FR w/o AC  │   │
+│          │  │   64 %     ││   88 %     ││     3      ││     5      ││   14 / 21  │   │
+│          │  │ 32 / 50    ││ 28 / 32    ││            ││            ││            │   │
+│          │  └────────────┘└────────────┘└────────────┘└────────────┘└────────────┘   │
+│          │  Coverage [██████████████░░░░░░░░░░] passed 28 · failed 3 · stale 1       │
+│          │            not covered 18                                                  │
+│          │  [Module ▾] [Release ▾] [Priority ▾] [Status ▾] [🔍 search]               │
+│          │  View: (● By requirement) (○ By suite)                                    │
+│          │ ┌──────────────────────────────────────┬────────────────────────────────┤
+│          │ │ ▾ General Ledger          ✗ 7/12 pass│ FR-23 Journal approval         │
+│          │ │   ▾ Journals              ✗ 5/8      │ Status: ✗ FAILED               │
+│          │ │     ▾ FR-23 Journal approval ✗ 2/4   │ Criteria: 4 · passed 2 ·       │
+│          │ │         ✓ AC-40 Maker ≠ checker      │   failed 1 · not covered 1     │
+│          │ │         ✗ AC-41 Above limit needs 2nd│                                │
+│          │ │         ░ AC-43 Audit entry written  │ AC-41 ✗ failed                 │
+│          │ │   ▸ Periods                  ░ 0/3   │  ✗ second approver is needed   │
+│          │ │ ▾ Accounts Payable                   │    suite: journal · scenario   │
+│          │ │     ○ FR-60 Pay supplier  no criteria│    run #18 · v5 (live) · 41 ms │
+│          │ │                                      │    step 3 expected 200, got 403│
+│          │ │                                      │    [open service] [open run]   │
+│          │ └──────────────────────────────────────┴────────────────────────────────┘
+└──────────┴───────────────────────────────────────────────────────────────────────────┘
+```
+
+Marks: `✓` passed, `✗` failed, `▒` stale, `░` not covered, `○` requirement with no criteria.
+
+### Views
+
+- **By requirement (default).** Module, requirement, criterion, then the test cases that prove it.
+- **By suite.** Service, then test class or scenario, then cases, each with the codes it proves. The detail shows the
+  steps of the last run, its log lines and the history of recent runs (`#18 ✗ #17 ✓ #15 ✓`).
+
+### Top of the page
+
+Tiles: criteria covered (%), pass rate, failed, stale, functional requirements without criteria. A stacked bar shows
+passed, failed, stale and not covered. Filters follow the Tracker: module, release, priority, status, search, and the
+address keeps the view after `?`.
+
+### What success looks like
+
+Every criterion of a release is covered, passing and current: 100 % covered, 0 failed, 0 stale, 0 requirements without
+criteria. The admin can then:
+
+- judge **release readiness** (R1, 69 requirements) at a glance;
+- find **which failure matters**: the row names the requirement, the test and the step that broke;
+- trust **"complete"**: `implementation_complete` can cite green criteria as evidence (step 2 of the tooling design);
+- see **gaps**: `░` and `○` rows show what nobody has tested or specified.
+
+## Backend
+
+One read-only endpoint, for example `GET /api/test-coverage` (reached as `/admin-api/test-coverage`; same controller
+pattern as the others, so it is open only to a signed-in `ADMIN`). No new tables.
+
+It joins:
+
+- `req_item_current` and the agreed `verifies` links (criterion to requirement) and module, release, priority;
+- for each (service, test name, kind), the latest `adm_test_result` and its run, with the run's `version` compared with
+  the service's live version;
+- `proves` expanded to one row per code (`unnest`), only for results that name a code.
+
+It returns the tree inputs and the per-code evidence; the status rules and roll-ups are computed in
+`admin-frontend/src/` (a `coverage.ts`, as `tree.ts` does for the requirements tree), so the rules are testable
+without the server. The server may later also give the roll-ups (`Implementations` already does for progress).
+
+Frontend: `Quality.tsx`, a `quality` entry in `TABS` (`Shell.tsx`), a line in `main.tsx`, styles in `style.scss`.
+
+## Check
+
+A `*Check.java` in `box/check.sh` for the endpoint (latest result wins, stale against the live version, a failed
+result does not prove, dropped criteria left out, a test naming a requirement directly). A small check of the status
+and roll-up rules in `coverage.ts`.
+
+## Open decisions (user)
+
+1. **Catalog now or later.** Recommendation: build on run history first, with no new tables, and add "not run" when
+   stored scenarios arrive (1d). The alternative is to do 1d first, which delays the page.
+2. **Coverage unit.** Recommendation: the criterion, rolled up to the requirement. Business rules and non-functional
+   requirements stay out of v1 (they are allowed in `proves`).
+3. **Staleness.** Recommendation for v1: the last run was on an older live version. Also flagging "code changed since
+   the last run" (`files_hash`) is possible.
+4. **Placement.** Recommendation: a top-level "Quality" tab after Tracker, not a sub-view of Requirements.
+
+## As built
+
+- `GET /api/test-coverage` also returns `suites`: one entry per (service, test, kind) with its latest result in full
+  (message, `proves`, scenario `steps` from `adm_test_result.detail`, duration) and `history`, the last 10 results,
+  newest first. Java tests have no steps. Log lines of a run are not stored, so they are not shown.
+- `coverage.ts` has the rules (`groupSuites`, `filterSuites`, `historyLine`, `failingSteps`, `suiteOf`); a test's
+  status is the same rule as a code's. A failed result is stored without its codes, so in the by-suite view it names
+  none and is hidden by a module, release or priority filter.
+- Quality has a "By requirement | By suite" switch (`view=suite` after `?`; the open test is `test=`). The by-requirement
+  detail shows the failing step and the run history of each test.
+
+## Build steps (each reviewed before the next)
+
+1. Endpoint and its check.
+2. `coverage.ts` rules and roll-ups, with a check.
+3. `Quality.tsx`, by requirement, with tiles, filters and detail.
+4. The by-suite view.
+5. Docs and `CLAUDE.md` line. Later: "not run" from stored scenarios (1d), evidence in `implementation_complete` (step 2).
+
+## What stays out
+
+Running tests from this page, editing or marking anything, drag and drop, history charts, and coverage of code lines.
