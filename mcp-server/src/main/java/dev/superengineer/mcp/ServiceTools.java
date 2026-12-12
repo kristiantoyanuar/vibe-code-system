@@ -78,7 +78,10 @@ class ServiceTools {
                     readOnlyHint = false, destructiveHint = false, idempotentHint = true, openWorldHint = false))
     String saveFile(
             @McpToolParam(description = NAME) String name,
-            @McpToolParam(description = "File name, such as JournalApi.java or README.md") String path,
+            @McpToolParam(description = "File name, such as JournalApi.java or README.md; or tests/<name>.json "
+                    + "(lower case letters, digits, - and _) for a stored scenario: one JSON object {name, proves, "
+                    + "steps}, described at service_test, refused if malformed. Stored scenarios and *Test.java "
+                    + "tests are run by service_test and as the gate of service_deploy") String path,
             @McpToolParam(description = "The complete file, or empty to remove it") String content,
             @McpToolParam(description = REASON) String reason) {
         return api.post(Map.of("path", path, "content", content == null ? "" : content, "reason", reason),
@@ -104,7 +107,16 @@ class ServiceTools {
                     + "clashes, no needed action is dropped), and throws it away: nothing is saved and the live "
                     + "version keeps serving. Its start-up code does run, with the same rights as in a deploy, so "
                     + "keep start-up code free of side effects. Read what it logged with service_logs. A dry run "
-                    + "does not check the requirement codes.",
+                    + "does not check the requirement codes. It also reports how many tests a real deploy would run. "
+                    + "TEST GATE: a real deploy first runs ALL of the draft's tests (its *Test.java tests and every "
+                    + "stored scenario tests/<name>.json) in rollback mode, as service_test does, after the draft "
+                    + "has compiled and started and just before the switch. If any test fails, errors, is skipped or "
+                    + "times out, or the tests cannot start, the deploy is refused (409), nothing is switched, and "
+                    + "the answer lists each failing test with its message and failing step; fix the code or the "
+                    + "test and deploy again. A service with no tests deploys with a warning in the answer. The "
+                    + "gate run is saved (source 'deploy') and shown in the admin app's Quality tab. Only if the "
+                    + "user agrees, skip the gate with skip_tests=true and a skip_tests_reason: the reason is "
+                    + "recorded with the version. A deploy answer says in 'tests' what ran.",
             annotations = @McpTool.McpAnnotations(
                     readOnlyHint = false, destructiveHint = true, idempotentHint = false, openWorldHint = false))
     String deploy(
@@ -114,13 +126,19 @@ class ServiceTools {
                     + "give the full list every time, only for what the code really does; required unless dry_run",
                     required = false) List<String> requirements,
             @McpToolParam(description = "True to try the draft without deploying it", required = false)
-                    Boolean dry_run) {
+                    Boolean dry_run,
+            @McpToolParam(description = "True to deploy without running the tests first. Only when the user agrees; "
+                    + "needs skip_tests_reason", required = false) Boolean skip_tests,
+            @McpToolParam(description = "Why the tests are skipped, in words that will make sense later; required "
+                    + "with skip_tests and recorded with the version", required = false) String skip_tests_reason) {
         if (Boolean.TRUE.equals(dry_run)) {
             return api.post(Map.of(), uri -> uri.path("/api/services/{name}/dry-run").build(name));
         }
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("note", note);
         body.put("requirements", requirements == null ? List.of() : requirements);
+        body.put("skipTests", skip_tests);
+        body.put("skipTestsReason", skip_tests_reason);
         return api.post(body, uri -> uri.path("/api/services/{name}/deploy").build(name));
     }
 
@@ -156,9 +174,13 @@ class ServiceTools {
     }
 
     @McpTool(name = "service_test",
-            description = "Run tests of a service's DRAFT (not what is deployed) and save the run. Tests are the "
-                    + "service's own Java tests (files named *Test.java with public methods test...(TestContext t); "
-                    + "they are never part of a deployed version) and/or scenarios given here. Everything runs inside "
+            description = "Run tests of a service's DRAFT (not what is deployed) and save the run (source 'manual'). "
+                    + "Without scenarios in the call it runs ALL the draft's tests: its Java tests (files named "
+                    + "*Test.java with public methods test...(TestContext t); never part of a deployed version) and "
+                    + "every stored scenario (a file tests/<name>.json saved with service_file_save: one scenario "
+                    + "object, checked when saved, versioned with the service, kept by rollback and not part of "
+                    + "what is deployed). This is the set service_deploy runs as its gate. With scenarios given "
+                    + "here, it runs those (nothing is stored) and the Java tests only if java is true. Everything runs inside "
                     + "the box in ONE database transaction that is always rolled back (each test in its own "
                     + "savepoint), so nothing written stays, including in append-only tables. It runs against the "
                     + "real tables with the application's rights. It cannot test what only happens at commit "

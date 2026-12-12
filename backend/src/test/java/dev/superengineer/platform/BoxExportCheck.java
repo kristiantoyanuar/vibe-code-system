@@ -207,7 +207,7 @@ final class BoxExportCheck {
         check(manifest.path("platformMigration").asText().equals(jdbc.queryForObject("""
                 select version from platform_schema_history where success and version is not null
                 order by installed_rank desc limit 1""", String.class)), "platformMigration: " + manifest.path("platformMigration"));
-        check(manifest.path("platformMigration").asText().equals("15"), "the newest migration is 15");
+        check(manifest.path("platformMigration").asText().equals("16"), "the newest migration is 16");
         JsonNode counts = manifest.path("counts");
         Map<String, String> queries = new LinkedHashMap<>();
         queries.put("requirements", "select count(*) from req_item");

@@ -57,6 +57,19 @@ class ServiceTester {
 
     record Options(List<Map<String, Object>> scenarios, Boolean java, String only, Integer timeoutSeconds) {}
 
+    /** A stored scenario: one JSON object in the service's files, versioned with it, never compiled. */
+    static final Pattern STORED = Pattern.compile("tests/[a-z0-9][a-z0-9_-]{0,59}\\.json");
+
+    /** What a run without a time limit of its own gets. Not final so that a check can shorten it. */
+    volatile int defaultTimeoutSeconds = 60;
+
+    /** How many tests a run of all of a service's tests would start: Java test files and stored scenarios. */
+    record Count(int javaFiles, int scenarios) {
+        int total() {
+            return javaFiles + scenarios;
+        }
+    }
+
     private static final int MAX_STEPS = 50;
     private static final int MAX_SCENARIOS = 50;
     private static final int CUT = 1500;
@@ -122,11 +135,31 @@ class ServiceTester {
         volatile boolean stop;
     }
 
+    static boolean isStored(String path) {
+        return STORED.matcher(path).matches();
+    }
+
+    Count count(Map<String, String> files) {
+        return new Count((int) files.keySet().stream().filter(ServiceHost::isTest).count(),
+                (int) files.keySet().stream().filter(ServiceTester::isStored).count());
+    }
+
+    /** A manual run, as asked for with service_test. */
     Map<String, Object> run(String service, Map<String, String> files, Options options) {
+        return run(service, files, options, "manual");
+    }
+
+    /**
+     * Runs the tests and stores the run with its {@code source} ("manual", or "deploy" for the gate of a deploy).
+     * Without scenarios in the call it runs all of the draft's tests: its Java tests and its stored scenarios. With
+     * scenarios in the call it runs those (and the Java tests only if asked).
+     */
+    Map<String, Object> run(String service, Map<String, String> files, Options options, String source) {
         Options given = options == null ? new Options(null, null, null, null) : options;
-        List<Scenario> scenarios = scenarios(given.scenarios());
-        boolean withJava = given.java() == null ? scenarios.isEmpty() : given.java();
-        int timeout = given.timeoutSeconds() == null ? 60 : given.timeoutSeconds();
+        boolean inCall = given.scenarios() != null && !given.scenarios().isEmpty();
+        List<Scenario> scenarios = inCall ? scenarios(given.scenarios()) : stored(files);
+        boolean withJava = given.java() == null ? !inCall : given.java();
+        int timeout = given.timeoutSeconds() == null ? defaultTimeoutSeconds : given.timeoutSeconds();
         if (timeout < 1 || timeout > 300) {
             throw bad("timeoutSeconds must be from 1 to 300");
         }
@@ -137,7 +170,8 @@ class ServiceTester {
         }
         if (withJava && scenarios.isEmpty() && testFiles.isEmpty()) {
             throw bad("service '" + service + "' has no tests. Add a file such as " + upper(service) + "Test.java with "
-                    + "public methods test...(dev.superengineer.api.TestContext t), or give scenarios");
+                    + "public methods test...(dev.superengineer.api.TestContext t), a scenario file tests/<name>.json, "
+                    + "or give scenarios");
         }
         if (!busy.tryAcquire()) {
             throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
@@ -223,18 +257,19 @@ class ServiceTester {
         int failed = (int) all.stream().filter(result -> !result.ok()).count();
         int passed = (int) all.stream().filter(result -> result.outcome.equals("passed")).count();
         String outcome = !finished ? "timed out" : failed > 0 ? "failed" : "passed";
-        return answer(service, files, all, outcome, passed, failed, millis, started);
+        return answer(service, files, all, outcome, passed, failed, millis, started, source);
     }
 
     private Map<String, Object> answer(String service, Map<String, String> files, List<Result> all, String outcome,
-            int passed, int failed, long millis, Instant started) {
+            int passed, int failed, long millis, Instant started, String source) {
         String hash = hash(files);
         Integer version = matching(service, files);
-        long id = store(service, hash, version, all, outcome, passed, failed, millis);
+        long id = store(service, hash, version, all, outcome, passed, failed, millis, source);
         Map<String, Object> answer = new LinkedHashMap<>();
         answer.put("runId", id);
         answer.put("outcome", outcome);
         answer.put("mode", "rollback");
+        answer.put("source", source);
         answer.put("passed", passed);
         answer.put("failed", failed);
         answer.put("durationMs", millis);
@@ -276,12 +311,13 @@ class ServiceTester {
     // ---- storing
 
     private long store(String service, String hash, Integer version, List<Result> all, String outcome, int passed,
-            int failed, long millis) {
+            int failed, long millis, String source) {
         Long id = store.execute(status -> {
             long run = jdbc.queryForObject("""
-                    insert into adm_test_run (service, mode, files_hash, version, outcome, passed, failed, duration_ms)
-                    values (?, 'rollback', ?, ?, ?, ?, ?, ?) returning id""", Long.class, service, hash, version,
-                    outcome, passed, failed, (int) millis);
+                    insert into adm_test_run (service, mode, files_hash, version, outcome, passed, failed, duration_ms,
+                                              source)
+                    values (?, 'rollback', ?, ?, ?, ?, ?, ?, ?) returning id""", Long.class, service, hash, version,
+                    outcome, passed, failed, (int) millis, source);
             int seq = 1;
             for (Result result : all) {
                 jdbc.update("""
@@ -528,6 +564,79 @@ class ServiceTester {
     }
 
     // ---- scenarios
+
+    /**
+     * The stored scenarios of a set of files, read and checked as scenarios given in a call are. A mistake names the
+     * file. Used by a run, and by the save of a file.
+     */
+    private List<Scenario> stored(Map<String, String> files) {
+        List<Scenario> found = new ArrayList<>();
+        for (String path : files.keySet().stream().filter(ServiceTester::isStored).sorted().toList()) {
+            Scenario one = storedOne(path, files.get(path));
+            if (found.stream().anyMatch(other -> other.name().equals(one.name()))) {
+                throw bad(path + ": there is already a stored scenario called '" + one.name() + "'");
+            }
+            found.add(one);
+        }
+        return found;
+    }
+
+    private Scenario storedOne(String path, String content) {
+        JsonNode node;
+        try {
+            node = json.readTree(content);
+        } catch (JsonProcessingException e) {
+            throw bad(path + ": not valid JSON: " + e.getOriginalMessage());
+        }
+        if (node == null || !node.isObject()) {
+            throw bad(path + ": a stored scenario is one JSON object {name, proves, steps}");
+        }
+        try {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> map = json.convertValue(node, Map.class);
+            return scenarios(List.of(map)).get(0);
+        } catch (org.springframework.web.server.ResponseStatusException e) {
+            throw bad(path + ": " + e.getReason());
+        }
+    }
+
+    /** Refuses a stored scenario that is malformed, or has the name of another one in the draft. */
+    void checkStored(String path, String content, Map<String, String> others) {
+        Scenario one = storedOne(path, content);
+        for (Map.Entry<String, String> other : others.entrySet()) {
+            if (other.getKey().equals(path) || !isStored(other.getKey())) {
+                continue;
+            }
+            JsonNode node;
+            try {
+                node = json.readTree(other.getValue());
+            } catch (JsonProcessingException e) {
+                continue; // That file is its own problem; it is refused when a run reads it.
+            }
+            if (node != null && node.path("name").asText("").trim().equals(one.name())) {
+                throw bad(path + ": " + other.getKey() + " is already a scenario called '" + one.name() + "'");
+            }
+        }
+    }
+
+    /** The name and the codes of each stored scenario that can be read: the catalog the Quality tab lists. */
+    List<Map<String, Object>> catalog(Map<String, String> files) {
+        List<Map<String, Object>> catalog = new ArrayList<>();
+        for (String path : files.keySet().stream().filter(ServiceTester::isStored).sorted().toList()) {
+            try {
+                JsonNode node = json.readTree(files.get(path));
+                List<String> proves = new ArrayList<>();
+                node.path("proves").forEach(code -> proves.add(code.asText()));
+                String name = node.path("name").asText("").trim();
+                if (!name.isEmpty()) {
+                    catalog.add(Map.of("test", name, "kind", "scenario", "file", path, "proves", proves));
+                }
+            } catch (JsonProcessingException | RuntimeException e) {
+                // Unreadable: it cannot be run either, and the gate says so.
+            }
+        }
+        return catalog;
+    }
 
     /** Checks all scenarios before anything runs, so that a mistake costs no run. */
     private List<Scenario> scenarios(List<Map<String, Object>> given) {

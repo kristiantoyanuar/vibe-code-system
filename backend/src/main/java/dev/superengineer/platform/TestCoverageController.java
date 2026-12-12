@@ -35,7 +35,7 @@ class TestCoverageController {
             with latest as (
                 select distinct on (r.service, t.name, t.kind)
                        r.service, t.name, t.kind, t.outcome, t.message, t.proves, t.duration_ms, t.detail, t.run_id,
-                       r.created_at, r.version as run_version
+                       r.created_at, r.version as run_version, r.files_hash, r.source as run_source
                 from adm_test_result t join adm_test_run r on r.id = t.run_id
                 order by r.service, t.name, t.kind, t.run_id desc, t.seq desc)
             """;
@@ -44,10 +44,12 @@ class TestCoverageController {
     private static final int HISTORY = 10;
 
     private final JdbcTemplate jdbc;
+    private final ServiceTester tester;
     private final ObjectMapper json = new ObjectMapper();
 
-    TestCoverageController(JdbcTemplate jdbc) {
+    TestCoverageController(JdbcTemplate jdbc, ServiceTester tester) {
         this.jdbc = jdbc;
+        this.tester = tester;
     }
 
     @GetMapping
@@ -64,25 +66,24 @@ class TestCoverageController {
         answer.put("requirements", jdbc.queryForList(ITEMS.formatted(""), "functional_requirement"));
         // One row per code a latest result names. Only outcome 'passed' is proof; the others are returned so that a
         // failure can be shown against the code. A draft run that matches no deployed version has no version: stale.
-        answer.put("evidence", jdbc.queryForList(LATEST + """
+        answer.put("evidence", live(jdbc.queryForList(LATEST + """
                 select p.code, l.service, l.name as test, l.kind, l.outcome, l.outcome = 'passed' as proof, l.message,
-                       l.run_id, l.created_at::text as run_at, l.run_version, s.live_version,
-                       coalesce(l.run_version = s.live_version, false) as on_live_version
+                       l.run_id, l.created_at::text as run_at, l.run_version, l.run_source, l.files_hash, s.live_version
                 from latest l
                 cross join unnest(l.proves) as p(code)
                 join req_item_current i on i.code = p.code and i.status <> 'dropped'
                      and i.type in ('acceptance_criterion', 'functional_requirement')
                 left join adm_service s on s.name = l.service
-                order by p.code, l.service, l.name, l.kind"""));
+                order by p.code, l.service, l.name, l.kind""")));
         // Latest results that did not pass and name no code (a failed result is stored without its codes).
-        answer.put("unattributed", jdbc.queryForList(LATEST + """
+        answer.put("unattributed", live(jdbc.queryForList(LATEST + """
                 select l.service, l.name as test, l.kind, l.outcome, l.message, l.run_id, l.created_at::text as run_at,
-                       l.run_version, s.live_version,
-                       coalesce(l.run_version = s.live_version, false) as on_live_version
+                       l.run_version, l.run_source, l.files_hash, s.live_version
                 from latest l left join adm_service s on s.name = l.service
                 where l.outcome in ('failed', 'error') and cardinality(l.proves) = 0
-                order by l.service, l.name, l.kind"""));
+                order by l.service, l.name, l.kind""")));
         answer.put("suites", suites());
+        answer.put("catalog", catalog());
         answer.put("services", jdbc.queryForList("select name, live_version from adm_service order by name"));
         return answer;
     }
@@ -95,13 +96,12 @@ class TestCoverageController {
     private List<Map<String, Object>> suites() {
         List<Map<String, Object>> suites = new ArrayList<>();
         Map<String, Map<String, Object>> byKey = new LinkedHashMap<>();
-        for (Map<String, Object> row : jdbc.queryForList(LATEST + """
+        for (Map<String, Object> row : live(jdbc.queryForList(LATEST + """
                 select l.service, l.name as test, l.kind, l.outcome, l.message, l.duration_ms,
                        to_jsonb(l.proves)::text as proves, l.detail::text as detail, l.run_id,
-                       l.created_at::text as run_at, l.run_version, s.live_version,
-                       coalesce(l.run_version = s.live_version, false) as on_live_version
+                       l.created_at::text as run_at, l.run_version, l.run_source, l.files_hash, s.live_version
                 from latest l left join adm_service s on s.name = l.service
-                order by l.service, l.name, l.kind""")) {
+                order by l.service, l.name, l.kind"""))) {
             Map<String, Object> suite = new LinkedHashMap<>(row);
             suite.put("proves", parse((String) row.get("proves")));
             suite.put("steps", parse((String) row.remove("detail")));
@@ -111,15 +111,14 @@ class TestCoverageController {
             suites.add(suite);
         }
         // Newest first: by run, then by place in the run, as for the latest result.
-        for (Map<String, Object> row : jdbc.queryForList("""
+        for (Map<String, Object> row : live(jdbc.queryForList("""
                 select * from (
                     select r.service, t.name as test, t.kind, t.outcome, t.run_id, r.created_at::text as run_at,
-                           r.version as run_version, coalesce(r.version = s.live_version, false) as on_live_version,
+                           r.version as run_version, r.source as run_source, r.files_hash,
                            row_number() over (partition by r.service, t.name, t.kind order by t.run_id desc, t.seq desc) as n
-                    from adm_test_result t join adm_test_run r on r.id = t.run_id
-                    left join adm_service s on s.name = r.service) x
+                    from adm_test_result t join adm_test_run r on r.id = t.run_id) x
                 where n <= ?
-                order by service, test, kind, n""", HISTORY)) {
+                order by service, test, kind, n""", HISTORY))) {
             @SuppressWarnings("unchecked")
             List<Map<String, Object>> history = (List<Map<String, Object>>) byKey
                     .get(row.get("service") + "\u0000" + row.get("test") + "\u0000" + row.get("kind")).get("history");
@@ -128,6 +127,57 @@ class TestCoverageController {
             history.add(entry);
         }
         return suites;
+    }
+
+    /** The fingerprint (ServiceTester.hash) of the files of each service's live version. A service not running has none. */
+    private Map<String, String> liveHashes() {
+        Map<String, String> hashes = new LinkedHashMap<>();
+        jdbc.query("""
+                select s.name, v.files::text as files
+                from adm_service s join adm_service_version v on v.service = s.name and v.version = s.live_version""",
+                row -> {
+                    hashes.put(row.getString("name"), ServiceTester.hash(ServiceHost.files(row.getString("files"))));
+                });
+        return hashes;
+    }
+
+    /**
+     * Says whether each run was on the live version: its files are the live version's files. The hash is compared, not
+     * the version number, so the run of a deploy's gate (made before the version existed, so it has none) counts, and
+     * so does a manual run of a draft that equals what runs. The hash itself is not returned.
+     */
+    private List<Map<String, Object>> live(List<Map<String, Object>> rows) {
+        Map<String, String> hashes = liveHashes();
+        for (Map<String, Object> row : rows) {
+            Object hash = row.remove("files_hash");
+            row.put("on_live_version", hash != null && hash.equals(hashes.get((String) row.get("service"))));
+        }
+        return rows;
+    }
+
+    /**
+     * What the live version of each service has stored as scenarios (tests/*.json): the name and the codes it names.
+     * The page shows "not run" for a catalogued scenario that has no result at all. Java tests are not listed: they are
+     * known only when they run.
+     */
+    private List<Map<String, Object>> catalog() {
+        List<Map<String, Object>> catalog = new ArrayList<>();
+        jdbc.query("""
+                select s.name, s.live_version, v.files::text as files
+                from adm_service s join adm_service_version v on v.service = s.name and v.version = s.live_version
+                order by s.name""", row -> {
+            for (Map<String, Object> entry : tester.catalog(ServiceHost.files(row.getString("files")))) {
+                Map<String, Object> listed = new LinkedHashMap<>();
+                listed.put("service", row.getString("name"));
+                listed.put("test", entry.get("test"));
+                listed.put("kind", entry.get("kind"));
+                listed.put("file", entry.get("file"));
+                listed.put("proves", entry.get("proves"));
+                listed.put("live_version", row.getInt("live_version"));
+                catalog.add(listed);
+            }
+        });
+        return catalog;
     }
 
     private Object parse(String text) {

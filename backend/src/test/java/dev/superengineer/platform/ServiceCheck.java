@@ -115,6 +115,7 @@ final class ServiceCheck {
                 "three submissions logged by version 2: " + lines);
 
         tests();
+        gate();
         expect(post("/api/s/journal/journals/" + first + "/approve?fail=true", Map.of()), 500, "on purpose");
         check(journal(first).equals("waiting null"), "a failure undoes the posting: " + journal(first));
         String warned = get("/api/services/journal/logs?level=WARN").body();
@@ -171,7 +172,20 @@ final class ServiceCheck {
             }));
         }
         Thread.sleep(500);
-        expect(post("/api/services/journal/deploy", Map.of("note", "three", "requirements", List.of("FR-01"))), 201, "");
+        // The draft holds Java tests that fail on purpose, so the deploy gate would refuse: skipped, with a reason.
+        HttpResponse<String> refusedThree = post("/api/services/journal/deploy",
+                Map.of("note", "three", "requirements", List.of("FR-01")));
+        expect(refusedThree, 409, "did not pass");
+        check(refusedThree.body().contains("JournalTest.testFails") && refusedThree.body().contains("arithmetic")
+                && refusedThree.body().contains("JournalTest.testThrows") && versions("journal") == 2
+                &&count("adm_test_run where service = 'journal' and source = 'deploy' and outcome = 'failed'") == 1,
+                "the gate refuses the deploy of the journal service and lists the failures: " + refusedThree.body());
+        expect(post("/api/services/journal/deploy", Map.of("note", "three", "requirements", List.of("FR-01"),
+                "skipTests", true, "skipTestsReason", "the draft has failing check tests on purpose")), 201,
+                "\"skipped\":true");
+        check(jdbc.queryForObject("select tests_skipped_reason from adm_service_version where service = 'journal' "
+                + "and version = 3", String.class).equals("the draft has failing check tests on purpose"),
+                "the reason is kept with the version");
         expect(get("/api/s/journal/ping"), 200, "{\"version\":3}");
         ServiceHost host = app.getBean(ServiceHost.class);
         check(loads(host, "service.journal.JournalService"), "a deployed version has its classes");
@@ -195,7 +209,7 @@ final class ServiceCheck {
         kept("delete from adm_service_version");
         expect(get("/api/services/journal?version=1"), 200, "is not written yet");
         expect(get("/api/services/journal?version=2"), 200, "Approves journals");
-        expect(get("/api/health"), 200, "\"services\":{\"live\":{\"journal\":3},\"broken\":[]}");
+        expect(get("/api/health"), 200, "\"services\":{\"live\":{\"gated\":5,\"journal\":3},\"broken\":[]}");
         jdbc.update("update check_journal set status = 'kept' where id = ?", waiting);
     }
 
@@ -225,6 +239,334 @@ final class ServiceCheck {
         JsonNode one = json.readTree(get("/api/services/journal/logs?contains=started&limit=1").body());
         check(one.get("lines").size() == 1 && one.get("lines").get(0).get("version").asText().equals("dry run"),
                 "limit gives the newest: " + one);
+    }
+
+    private static final String GATED = "/api/services/gated";
+
+    private static final String PASSING_TEST = """
+            package service.gated;
+
+            import dev.superengineer.api.TestContext;
+
+            public class GatedTest {
+                public void testAlways(TestContext t) {
+                    t.proves("FR-01");
+                    t.check(true, "fine");
+                }
+            }
+            """;
+
+    private static final String PING_SCENARIO = """
+            {"name": "ping answers", "proves": ["FR-01"], "steps": [
+              {"as": {"user": "alice", "roles": ["ADMIN"]}, "request": "GET /api/s/gated/ping",
+               "expect": {"status": 200, "json": {"$.ok": 1}}}]}
+            """;
+
+    private static void gfile(String path, String content) throws Exception {
+        expect(post(GATED + "/files", Map.of("path", path, "content", content, "reason", "gate " + path)), 200, "");
+    }
+
+    private static HttpResponse<String> gdeploy(String note, Object... more) throws Exception {
+        Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("note", note);
+        body.put("requirements", List.of("FR-01"));
+        for (int i = 0; i < more.length; i += 2) {
+            body.put((String) more[i], more[i + 1]);
+        }
+        return post(GATED + "/deploy", body);
+    }
+
+    private static JsonNode coverageRows(String service) throws Exception {
+        JsonNode all = json.readTree(get("/api/test-coverage").body());
+        var rows = json.createArrayNode();
+        all.get("evidence").forEach(row -> {
+            if (row.get("service").asText().equals(service)) {
+                rows.add(row);
+            }
+        });
+        return rows;
+    }
+
+    private static boolean allLive(JsonNode rows) {
+        for (JsonNode row : rows) {
+            if (!row.get("on_live_version").asBoolean()) {
+                return false;
+            }
+        }
+        return rows.size() > 0;
+    }
+
+    private static int versions(String service) {
+        return count("adm_service_version where service = '" + service + "'");
+    }
+
+    /**
+     * The deploy gate and stored scenarios, on a service of their own: the whole test set runs before a deploy and
+     * any failure refuses it; skip_tests with a reason is the way out; the gate run counts as on the live version by
+     * the fingerprint of its files.
+     */
+    private static void gate() throws Exception {
+        expect(post("/api/services", Map.of("name", "gated", "reason", "gate check")), 201, "README.md");
+        gfile("GatedPing.java", """
+                package service.gated;
+
+                import java.util.Map;
+                import org.springframework.web.bind.annotation.GetMapping;
+                import org.springframework.web.bind.annotation.RestController;
+
+                @RestController
+                public class GatedPing {
+                    @GetMapping("/ping")
+                    Map<String, Integer> ping() {
+                        return Map.of("ok", 1);
+                    }
+                }
+                """);
+
+        // No tests at all: it deploys, with a warning, and no run is stored.
+        HttpResponse<String> none = gdeploy("no tests yet");
+        expect(none, 201, "has no tests");
+        JsonNode noneBody = json.readTree(none.body());
+        check(noneBody.get("warnings").size() == 1 && !noneBody.get("tests").get("ran").asBoolean(),
+                "zero tests: a warning and nothing run: " + none.body());
+        check(count("adm_test_run where service = 'gated'") == 0, "no run is stored when there is nothing to run");
+        check(jdbc.queryForObject("select gate_run_id is null and tests_skipped_reason is null from adm_service_version "
+                + "where service = 'gated' and version = 1", Boolean.class), "a version with no tests records neither");
+
+        // A dry run says how many tests a deploy would run, and runs none.
+        gfile("GatedTest.java", PASSING_TEST);
+        gfile("tests/ok.json", PING_SCENARIO);
+        JsonNode dry = json.readTree(post(GATED + "/dry-run", Map.of()).body());
+        check(dry.get("ok").asBoolean() && dry.get("tests").get("javaTestFiles").asInt() == 1
+                && dry.get("tests").get("storedScenarios").asInt() == 1, "a dry run counts the tests: " + dry);
+        check(count("adm_test_run where service = 'gated'") == 0, "a dry run runs no tests");
+
+        // All pass: it switches, and the gate run is stored as a deploy run, matched to the live version by its files.
+        HttpResponse<String> two = gdeploy("all green");
+        expect(two, 201, "\"ran\":true");
+        JsonNode twoBody = json.readTree(two.body());
+        check(twoBody.get("tests").get("passed").asInt() == 2 && twoBody.get("version").asInt() == 2
+                && !twoBody.has("warnings"), "the whole test set ran: " + two.body());
+        expect(get("/api/s/gated/ping"), 200, "\"ok\":1");
+        var run = jdbc.queryForMap("select id, source, outcome, version, files_hash from adm_test_run "
+                + "where service = 'gated'");
+        String live = ServiceTester.hash(ServiceHost.files(jdbc.queryForObject(
+                "select files::text from adm_service_version where service = 'gated' and version = 2", String.class)));
+        check(run.get("source").equals("deploy") && run.get("outcome").equals("passed") && run.get("version") == null
+                && run.get("files_hash").equals(live), "the gate run: deploy, passed, no version, the live files: " + run);
+        check(((Number) run.get("id")).longValue() == jdbc.queryForObject(
+                "select gate_run_id from adm_service_version where service = 'gated' and version = 2", Long.class),
+                "the version names the run that let it through");
+        JsonNode rows = coverageRows("gated");
+        check(allLive(rows) && rows.size() == 2 && rows.get(0).get("run_source").asText().equals("deploy")
+                && rows.get(0).get("run_version").isNull(), "the gate run counts as on the live version: " + rows);
+        JsonNode catalog = json.readTree(get("/api/test-coverage").body()).get("catalog");
+        check(catalog.size() == 1 && catalog.get(0).get("test").asText().equals("ping answers")
+                && catalog.get(0).get("proves").toString().equals("[\"FR-01\"]")
+                && catalog.get(0).get("service").asText().equals("gated"), "the catalog lists the stored scenario: " + catalog);
+        kept("update adm_test_run set source = 'manual'");
+
+        // service_test without scenarios runs all of the draft's tests, stored ones too; a manual run is 'manual'.
+        gfile("GatedTest.java", PASSING_TEST.replace("public class GatedTest {", "public class GatedTest {\n"
+                + "    public void testExtra(TestContext t) { t.check(true, \"fine\"); }"));
+        HttpResponse<String> manual = post(GATED + "/test", Map.of());
+        expect(manual, 200, "\"outcome\":\"passed\"");
+        JsonNode manualBody = json.readTree(manual.body());
+        check(manualBody.get("results").size() == 3 && manualBody.get("source").asText().equals("manual")
+                && manualBody.get("sameAsVersion").isNull(), "java tests and the stored scenario ran: " + manual.body());
+        check(manual.body().contains("ping answers") && manual.body().contains("GatedTest.testExtra"), "by name");
+        // A draft that differs from the live version is stale, even though it passed.
+        check(!allLive(coverageRows("gated")) && coverageRows("gated").get(0).get("run_source").asText().equals("manual"),
+                "a changed draft is not on the live version: " + coverageRows("gated"));
+        check(json.readTree(post(GATED + "/test", Map.of("only", "ping")).body()).get("results").size() == 1,
+                "only still filters");
+        JsonNode given = json.readTree(post(GATED + "/test", Map.of("scenarios", List.of(
+                scenario("given", List.of(), Map.of("request", "GET /api/s/gated/ping"))))).body());
+        check(given.get("results").size() == 1 && given.get("results").get(0).get("name").asText().equals("given"),
+                "scenarios in the call run alone, not the stored ones: " + given);
+        // Back to the live files: a manual run of them is on the live version too.
+        gfile("GatedTest.java", PASSING_TEST);
+        JsonNode same = json.readTree(post(GATED + "/test", Map.of()).body());
+        check(same.get("sameAsVersion").asInt() == 2 && same.get("results").size() == 2
+                && allLive(coverageRows("gated")), "a manual run of the live files counts as live: " + same);
+
+        // A failing Java test refuses the deploy; nothing is switched; the gate run is stored.
+        int runs = count("adm_test_run where service = 'gated' and source = 'deploy'");
+        gfile("FailingTest.java", """
+                package service.gated;
+
+                import dev.superengineer.api.TestContext;
+
+                public class FailingTest {
+                    public void testNo(TestContext t) {
+                        t.proves("FR-01");
+                        t.check(false, "nope, not this time");
+                    }
+                }
+                """);
+        HttpResponse<String> refused = gdeploy("with a failing java test");
+        expect(refused, 409, "nothing was changed");
+        check(refused.body().contains("did not pass") && refused.body().contains("FailingTest.testNo")
+                && refused.body().contains("nope, not this time") && !refused.body().contains("GatedTest.testAlways"),
+                "the answer lists the failing test and its message: " + refused.body());
+        check(versions("gated") == 2 && json.readTree(get(GATED).body()).get("liveVersion").asInt() == 2,
+                "nothing was switched");
+        check(count("adm_test_run where service = 'gated' and source = 'deploy'") == runs + 1
+                && jdbc.queryForObject("select outcome from adm_test_run where service = 'gated' order by id desc limit 1",
+                String.class).equals("failed"), "the refused gate run is stored");
+        gfile("FailingTest.java", "");
+
+        // A failing stored scenario refuses it too, and the answer names the failing step.
+        gfile("tests/bad.json", """
+                {"name": "bad flow", "proves": ["FR-01"], "steps": [
+                  {"request": "GET /api/s/gated/ping", "expect": {"status": 200}},
+                  {"request": "GET /api/s/gated/nothing", "expect": {"status": 200}}]}
+                """);
+        HttpResponse<String> badScenario = gdeploy("with a failing scenario");
+        expect(badScenario, 409, "bad flow");
+        check(badScenario.body().contains("failing step 2") && badScenario.body().contains("GET /api/s/gated/nothing")
+                && badScenario.body().contains("expected 200, got 404"), "the failing step: " + badScenario.body());
+        check(versions("gated") == 2, "nothing was switched by a failing scenario");
+        gfile("tests/bad.json", "");
+
+        // A test file that does not compile means the tests could not run: refused.
+        gfile("BrokenTest.java", "package service.gated;\npublic class BrokenTest { int x = \"no\"; }\n");
+        expect(gdeploy("with a broken test file"), 409, "could not be started");
+        check(versions("gated") == 2, "nothing was switched by a test file that does not compile");
+        gfile("BrokenTest.java", "");
+
+        // A run that does not finish in time refuses it as well.
+        gfile("AaSlowTest.java", """
+                package service.gated;
+
+                import dev.superengineer.api.TestContext;
+
+                public class AaSlowTest {
+                    public void testSleep(TestContext t) throws Exception {
+                        Thread.sleep(20000);
+                    }
+                }
+                """);
+        ServiceTester tester = app.getBean(ServiceTester.class);
+        tester.defaultTimeoutSeconds = 1;
+        HttpResponse<String> slow = gdeploy("with a slow test");
+        tester.defaultTimeoutSeconds = 60;
+        expect(slow, 409, "timed out");
+        check(slow.body().contains("AaSlowTest.testSleep") && slow.body().contains("did not finish within 1 seconds"),
+                "a time out refuses and says which test: " + slow.body());
+        check(versions("gated") == 2, "nothing was switched by a time out");
+        gfile("AaSlowTest.java", "");
+        waitForTestRun();
+
+        // skip_tests needs a reason; with one it deploys, records it and runs nothing.
+        gfile("FailingTest.java", """
+                package service.gated;
+
+                import dev.superengineer.api.TestContext;
+
+                public class FailingTest {
+                    public void testNo(TestContext t) {
+                        t.check(false, "still failing");
+                    }
+                }
+                """);
+        int allRuns = count("adm_test_run");
+        expect(gdeploy("skip", "skipTests", true), 400, "skip_tests_reason");
+        expect(gdeploy("skip", "skipTests", true, "skipTestsReason", "   "), 400, "skip_tests_reason");
+        check(versions("gated") == 2 && count("adm_test_run") == allRuns, "a refused skip changes and runs nothing");
+        HttpResponse<String> skipped = gdeploy("skipped the gate", "skipTests", true, "skipTestsReason",
+                "known failing, being fixed");
+        expect(skipped, 201, "\"skipped\":true");
+        check(skipped.body().contains("known failing, being fixed") && json.readTree(skipped.body()).get("warnings").size() == 1,
+                "the answer repeats the reason as a warning: " + skipped.body());
+        check(jdbc.queryForObject("select tests_skipped_reason from adm_service_version where service = 'gated' "
+                + "and version = 3", String.class).equals("known failing, being fixed")
+                && jdbc.queryForObject("select gate_run_id is null from adm_service_version where service = 'gated' "
+                + "and version = 3", Boolean.class) && count("adm_test_run") == allRuns, "the reason is recorded; no run");
+        kept("update adm_service_version set tests_skipped_reason = null where service = 'gated'");
+        gfile("FailingTest.java", "");
+
+        // Stored scenarios are versioned with the service and survive a rollback; they are not part of what is deployed.
+        JsonNode second = json.readTree(get(GATED + "?version=2").body()).get("files");
+        check(second.has("tests/ok.json") && second.has("GatedTest.java"), "version 2 keeps its stored scenario");
+        gfile("tests/ok.json", "");
+        expect(gdeploy("without the scenario"), 201, "\"passed\":1");
+        check(!json.readTree(get(GATED + "?version=4").body()).get("files").has("tests/ok.json"), "version 4 has none");
+        // The way back: the files of version 2 go into the draft and are deployed again.
+        for (var each = second.fields(); each.hasNext(); ) {
+            var file = each.next();
+            gfile(file.getKey(), file.getValue().asText());
+        }
+        HttpResponse<String> back = gdeploy("back to version 2");
+        expect(back, 201, "\"passed\":2");
+        JsonNode fifth = json.readTree(get(GATED + "?version=5").body()).get("files");
+        check(fifth.equals(second), "the rolled back version has the files of version 2, stored scenario included");
+        // Neither Java tests nor scenarios are in the classes of what runs.
+        ServiceHost host = app.getBean(ServiceHost.class);
+        ServiceHost.Running running = host.running("gated");
+        boolean testClass = true;
+        try {
+            host.loadClass(running, "service.gated.GatedTest");
+        } catch (ClassNotFoundException e) {
+            testClass = false;
+        }
+        var classes = ServiceHost.Running.class.getDeclaredField("classes");
+        classes.setAccessible(true);
+        try (var walk = java.nio.file.Files.walk((java.nio.file.Path) classes.get(running))) {
+            check(!testClass && walk.noneMatch(file -> file.toString().endsWith(".json")
+                    || file.toString().contains("GatedTest")), "tests and scenarios are not deployed");
+        }
+        // The files of version 5 equal those of version 2, so the gate run of either counts as live.
+        // (The failing tests of the refused deploys were never run again, so their latest results stay stale.)
+        var passing = json.createArrayNode();
+        coverageRows("gated").forEach(row -> {
+            if (row.get("proof").asBoolean()) {
+                passing.add(row);
+            }
+        });
+        check(passing.size() == 2 && allLive(passing), "after the rollback the passing results are on the live files: "
+                + coverageRows("gated"));
+        check(coverageRows("gated").size() == 4 && !allLive(coverageRows("gated")),
+                "results of an older run of a failed test are stale: " + coverageRows("gated"));
+        // Malformed stored scenarios are refused when saved, with the reason, and nothing is stored.
+        String fileCount = "adm_service_file where service = 'gated'";
+        int stored = count(fileCount);
+        for (String[] wrong : new String[][] {
+                {"tests/x.json", "not json {", "not valid JSON"},
+                {"tests/x.json", "[1, 2]", "one JSON object"},
+                {"tests/x.json", "{\"name\": \"x\", \"steps\": []}", "steps must be"},
+                {"tests/x.json", "{\"name\": \"x\", \"proves\": [\"FR-99\"], \"steps\": [{\"request\": \"GET /api/s/gated/ping\"}]}", "FR-99"},
+                {"tests/x.json", "{\"name\": \"x\", \"steps\": [{\"as\": {\"user\": \"a\", \"roles\": [\"NOPE\"]}, \"request\": \"GET /api/s/gated/ping\"}]}", "no agreed role 'NOPE'"},
+                {"tests/x.json", "{\"name\": \"ping answers\", \"steps\": [{\"request\": \"GET /api/s/gated/ping\"}]}", "already a scenario called 'ping answers'"},
+                {"tests/Bad.json", PING_SCENARIO, "path is"},
+                {"tests/a/b.json", PING_SCENARIO, "path is"},
+                {"tests/x.txt", PING_SCENARIO, "path is"}}) {
+            HttpResponse<String> answer = post(GATED + "/files",
+                    Map.of("path", wrong[0], "content", wrong[1], "reason", "wrong"));
+            check(answer.statusCode() == 400 && answer.body().contains(wrong[2])
+                    && (!wrong[0].equals("tests/x.json") || answer.body().contains("tests/x.json")),
+                    wrong[0] + " " + wrong[2] + ": " + answer.statusCode() + " " + answer.body());
+        }
+        check(count(fileCount) == stored, "a refused scenario is not stored");
+        gfile("tests/ok.json", PING_SCENARIO);
+        check(count(fileCount) == stored, "a scenario can be saved again under its own name");
+
+        check(jdbc.queryForObject("select count(distinct source) from adm_test_run where service = 'gated'", Integer.class) == 2
+                && count("adm_test_run where source not in ('deploy', 'manual')") == 0, "runs are deploy or manual");
+        check(count("adm_test_run where service = 'journal'") > 0
+                && count("adm_test_run where service = 'journal' and source <> 'manual'") == 0,
+                "service_test runs are manual");
+    }
+
+    /** A run that timed out may still hold the lock for a moment. */
+    private static void waitForTestRun() throws Exception {
+        for (int i = 0; i < 50; i++) {
+            if (post(GATED + "/test", Map.of("only", "testalways")).statusCode() == 200) {
+                return;
+            }
+            Thread.sleep(200);
+        }
+        check(false, "a new test run can start after a time out");
     }
 
     private static boolean loads(ServiceHost host, String className) {
@@ -563,7 +905,8 @@ final class ServiceCheck {
         expect(post("/api/services/journal/remove", Map.of("reason", "unplug")), 200, "kept");
         expect(get("/api/s/journal/ping"), 404, "is deployed");
         expect(post("/api/services/journal/remove", Map.of("reason", "unplug")), 409, "not running");
-        expect(post("/api/services/journal/deploy", Map.of("note", "again", "requirements", List.of("FR-01"))), 201, "\"version\":4");
+        expect(post("/api/services/journal/deploy", Map.of("note", "again", "requirements", List.of("FR-01"),
+                "skipTests", true, "skipTestsReason", "the check tests fail on purpose")), 201, "\"version\":4");
         expect(get("/api/s/journal/ping"), 200, "{\"version\":3}");
     }
 
