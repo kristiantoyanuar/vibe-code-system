@@ -1,5 +1,6 @@
 import { ContentSwitcher, Switch, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@carbon/react";
 import type { Named, Schema, Table as DbTable } from "./api";
+import { closeDetail, Drawer } from "./Drawer";
 import { count, sentence } from "./Erd";
 import { TableData } from "./TableData";
 
@@ -20,10 +21,10 @@ export function Tables({ schema, params, refresh }: { schema: Schema; params: UR
   const selected = params.get("name");
   const showRows = params.get("show") === "rows";
   const other = schema.others.find((o) => `${o.kind}:${o.name}` === selected);
-  const table = other ? undefined : (schema.tables.find((t) => t.name === selected) ?? schema.tables[0]);
+  const table = other ? undefined : schema.tables.find((t) => t.name === selected);
 
   return (
-    <div className="split documents">
+    <div className="split documents single">
       <div className="pane">
         <h3>Tables ({schema.tables.length})</h3>
         <ul className="objects">
@@ -50,7 +51,7 @@ export function Tables({ schema, params, refresh }: { schema: Schema; params: UR
           ) : null;
         })}
       </div>
-      <div className="pane detail">
+      <Drawer open={!!(table || other)} onClose={() => closeDetail(["name", "show", "sort", "desc", "offset", "search"], true)} label="Table">
         {table && (
           <>
             <h2>{table.name} <span className="muted">{count(table.rows, "row")}</span></h2>
@@ -72,7 +73,7 @@ export function Tables({ schema, params, refresh }: { schema: Schema; params: UR
             <pre>{other.definition || "Nothing more to show."}</pre>
           </>
         )}
-      </div>
+      </Drawer>
     </div>
   );
 }

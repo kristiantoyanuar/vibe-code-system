@@ -1,4 +1,4 @@
-import { Archive, Branch, Code, Dashboard, Checkmark, DataBase, Flow, ListChecked, Locked, Logout, RecentlyViewed, Renew, UserMultiple } from "@carbon/icons-react";
+import { Archive, Branch, Code, Dashboard, Checkmark, Home, DataBase, Flow, ListChecked, Locked, Logout, RecentlyViewed, Renew, UserMultiple } from "@carbon/icons-react";
 import {
   Content,
   Header,
@@ -16,9 +16,10 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { Me } from "./api";
 
 export const TABS = {
+  overview: { title: "Overview", icon: Home },
   requirements: { title: "Requirements", icon: ListChecked },
-  tracker: { title: "Tracker", icon: Dashboard },
-  quality: { title: "Quality", icon: Checkmark },
+  tracker: { title: "Requirements: board", icon: Dashboard },
+  quality: { title: "Requirements: tests", icon: Checkmark },
   permissions: { title: "Permissions", icon: Locked },
   users: { title: "Users", icon: UserMultiple },
   datamodel: { title: "Data model", icon: DataBase },
@@ -30,6 +31,22 @@ export const TABS = {
 };
 
 export type Tab = keyof typeof TABS;
+
+/** One page of requirements seen three ways: the tree, the board of how far they are built, and their tests. */
+export const VIEWS: { tab: Tab; label: string }[] = [
+  { tab: "requirements", label: "Tree" },
+  { tab: "tracker", label: "Board" },
+  { tab: "quality", label: "Tests" },
+];
+const inViews = (tab: Tab) => VIEWS.some((v) => v.tab === tab);
+
+/** The menu's sections, in the order a product owner asks: what is wanted, how it is built, what happened, who and where. */
+export const GROUPS: { title: string; tabs: Tab[] }[] = [
+  { title: "Product", tabs: ["overview", "requirements"] },
+  { title: "Build", tabs: ["datamodel", "processes", "services"] },
+  { title: "Activity", tabs: ["changes", "git"] },
+  { title: "Settings", tabs: ["permissions", "users", "box"] },
+];
 
 type Props = { current: Tab; user: Me; onRefresh: () => void; onSignOut: () => void; children: ReactNode };
 
@@ -75,7 +92,7 @@ export function Shell({ current, user, onRefresh, onSignOut, children }: Props) 
             isActive={expanded}
             aria-expanded={wide ? !collapsed : open}
           />
-          <HeaderName href="#" prefix="Veridia">HQ</HeaderName>
+          <HeaderName href="#overview" prefix="Veridia">HQ</HeaderName>
           <HeaderGlobalBar>
             <HeaderGlobalAction aria-label="Refresh" tooltipAlignment="end" onClick={onRefresh}>
               <Renew size={20} />
@@ -90,17 +107,24 @@ export function Shell({ current, user, onRefresh, onSignOut, children }: Props) 
       {/* Collapsed, the menu is Carbon's rail: pointing at it or tabbing into it shows the names. */}
       <SideNav aria-label="Menu" isRail={rail} expanded={expanded} onSideNavBlur={close} onOverlayClick={close} href="#main-content">
         <SideNavItems>
-          {Object.entries(TABS).map(([key, { title, icon }]) => (
-            <SideNavLink
-              key={key}
-              renderIcon={icon}
-              href={`#${key}`}
-              isActive={key === current}
-              // On a narrow screen the menu lies over the tab that was just chosen.
-              onClick={close}
-            >
-              {title}
-            </SideNavLink>
+          {GROUPS.map(({ title, tabs }) => (
+            <li key={title} className="menu-group" role="presentation">
+              <div className="menu-group__title" aria-hidden="true">{title}</div>
+              <ul role="group" aria-label={title}>
+                {tabs.map((key) => (
+                  <SideNavLink
+                    key={key}
+                    renderIcon={TABS[key].icon}
+                    href={`#${key}`}
+                    isActive={key === current || (key === "requirements" && inViews(current))}
+                    // On a narrow screen the menu lies over the tab that was just chosen.
+                    onClick={close}
+                  >
+                    {TABS[key].title}
+                  </SideNavLink>
+                ))}
+              </ul>
+            </li>
           ))}
         </SideNavItems>
       </SideNav>

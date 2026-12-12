@@ -10,8 +10,8 @@ type SelectProps = { modules: Module[]; value: string; onChange: (code: string) 
 
 export function ModuleSelect({ modules, value, onChange, shared = true }: SelectProps) {
   return (
-    <Select id={useId()} size="sm" labelText="Module" hideLabel value={value} onChange={(e) => onChange(e.target.value)}>
-      <SelectItem value="" text="All modules" />
+    <Select id={useId()} className="select--module" size="sm" labelText="Module" hideLabel value={value} onChange={(e) => onChange(e.target.value)}>
+      <SelectItem value="" text="Modules" />
       {modules.map((module) => (
         <SelectItem key={module.code} value={module.code} text={`${module.parent ? "   " : ""}${module.name}`} />
       ))}

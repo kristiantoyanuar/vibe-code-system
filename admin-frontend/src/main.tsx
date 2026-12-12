@@ -8,11 +8,13 @@ import { Documents } from "./Documents";
 import { DataModel } from "./DataModel";
 import { GitTab } from "./GitTab";
 import { PasswordForm } from "./PasswordForm";
+import { Overview } from "./Overview";
 import { Permissions } from "./Permissions";
 import { Quality } from "./Quality";
 import { Requirements } from "./Requirements";
+import { RequirementViews } from "./RequirementViews";
 import { Services } from "./Services";
-import { Shell, TABS, type Tab } from "./Shell";
+import { Shell, TABS, VIEWS, type Tab } from "./Shell";
 import { SignIn } from "./SignIn";
 import { Tracker } from "./Tracker";
 import { Users } from "./Users";
@@ -36,7 +38,9 @@ function Tabs({ user, problem, onSignOut }: { user: Me; problem: string; onSignO
     return () => removeEventListener("hashchange", changed);
   }, []);
 
-  const current = tab in TABS ? (tab as Tab) : "requirements";
+  const current = tab in TABS ? (tab as Tab) : "overview";
+  const viewed = VIEWS.some((v) => v.tab === current);
+  const lead = viewed ? <RequirementViews current={current} selected={selected} params={params} /> : null;
 
   useEffect(() => {
     document.title = `${TABS[current].title} - Veridia HQ`;
@@ -45,10 +49,11 @@ function Tabs({ user, problem, onSignOut }: { user: Me; problem: string; onSignO
   return (
     <Shell current={current} user={user} onRefresh={() => setRefresh((n) => n + 1)} onSignOut={onSignOut}>
       {problem && <InlineNotification kind="error" lowContrast hideCloseButton title={problem} />}
-      <h1 className="page-title">{TABS[current].title}</h1>
-      {current === "requirements" && <Requirements selected={selected} params={params} refresh={refresh} />}
-      {current === "tracker" && <Tracker selected={selected} params={params} refresh={refresh} />}
-      {current === "quality" && <Quality selected={selected} params={params} refresh={refresh} />}
+      <h1 className="page-title">{viewed ? "Requirements" : TABS[current].title}</h1>
+            {current === "overview" && <Overview params={params} refresh={refresh} />}
+      {current === "requirements" && <Requirements selected={selected} params={params} refresh={refresh} lead={lead} />}
+      {current === "tracker" && <Tracker selected={selected} params={params} refresh={refresh} lead={lead} />}
+      {current === "quality" && <Quality selected={selected} params={params} refresh={refresh} lead={lead} />}
       {current === "permissions" && <Permissions selected={selected} params={params} refresh={refresh} />}
       {current === "users" && <Users refresh={refresh} />}
       {current === "datamodel" && <DataModel selected={selected} params={params} refresh={refresh} />}

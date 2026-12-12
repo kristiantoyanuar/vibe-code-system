@@ -1,6 +1,7 @@
 import { CodeSnippet, Search, Select, SelectItem, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Tag } from "@carbon/react";
 import { useState } from "react";
 import { API, type GitCommit, type GitContent, useApi } from "./api";
+import { closeDetail, Drawer } from "./Drawer";
 import { DiffLines } from "./FileDiff";
 import { Message } from "./ui";
 
@@ -27,7 +28,7 @@ export function GitTab({ selected, params, refresh }: Props) {
     (c) => (!what || c.subject === what) &&
       (!text || (code ? c.codes.some((found) => found.toLowerCase() === text) : `${c.title} ${c.note}`.toLowerCase().includes(text))),
   );
-  const commit = shown.find((c) => c.id === selected) ?? shown[0];
+  const commit = shown.find((c) => c.id === selected);
 
   const href = (id: string, query = params) => `#git/${id}${query.size ? `?${query}` : ""}`;
   const set = (key: string, value: string) => {
@@ -58,10 +59,10 @@ export function GitTab({ selected, params, refresh }: Props) {
         <span className="muted">{shown.length} of {data.length} commits</span>
       </div>
 
-      {!commit ? (
+      {shown.length === 0 ? (
         <p className="muted">No commit matches.</p>
       ) : (
-        <div className="split git">
+        <div className="split git single">
           <div className="pane">
             <Table size="sm">
               <TableHead>
@@ -69,17 +70,17 @@ export function GitTab({ selected, params, refresh }: Props) {
               </TableHead>
               <TableBody>
                 {shown.map((c) => (
-                  <TableRow key={c.id} className="clickable" isSelected={c === commit} onClick={() => (location.hash = href(c.id))}>
+                  <TableRow key={c.id} className="clickable" isSelected={c.id === commit?.id} onClick={() => (location.hash = href(c.id))}>
                     <TableCell className="date">{time(c.at)}</TableCell>
-                    <TableCell><a href={href(c.id)} aria-current={c === commit}>{c.title}</a></TableCell>
+                    <TableCell><a href={href(c.id)} aria-current={c.id === commit?.id}>{c.title}</a></TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
           </div>
-          <div className="pane detail">
-            <Commit key={commit.id} commit={commit} refresh={refresh} />
-          </div>
+          <Drawer open={!!commit} onClose={() => closeDetail()} label="Commit">
+            {commit && <Commit key={commit.id} commit={commit} refresh={refresh} />}
+          </Drawer>
         </div>
       )}
     </>

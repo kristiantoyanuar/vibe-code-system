@@ -4,15 +4,17 @@ import { Detail } from "./Detail";
 import { ModuleSelect, useModules } from "./modules";
 import { BUILT, STAGES } from "./Requirements";
 import { byCode, PRIORITIES } from "./tree";
+import { closeDetail, Drawer } from "./Drawer";
+import { Chip, Info, Menu, Toolbar } from "./Toolbar";
 import { Message, TYPES } from "./ui";
 
 const FILTERS = ["module", "type", "priority", "release", "text"];
 const BUILT_TYPES = Object.entries(TYPES).filter(([type]) => BUILT.includes(type));
 
-type Props = { selected?: string; params: URLSearchParams; refresh: number };
+type Props = { selected?: string; params: URLSearchParams; refresh: number; lead?: React.ReactNode };
 
 /** Built requirements on a board by how far they are. The view is kept in the address, after "?". */
-export function Tracker({ selected, params, refresh }: Props) {
+export function Tracker({ selected, params, refresh, lead }: Props) {
   const modules = useModules(refresh);
   const releases = useApi<Release[]>(`${API}/releases`, refresh);
   const everything = useApi<Item[]>(`${API}/requirements`, refresh);
@@ -63,8 +65,8 @@ export function Tracker({ selected, params, refresh }: Props) {
     </div>
   );
 
-  const select = (key: string, label: string, all: string, options: [string, string][]) => (
-    <Select id={`tracker-${key}`} size="sm" labelText={label} hideLabel value={params.get(key) ?? ""}
+  const select = (key: string, label: string, all: string, options: [string, string][], inPanel = false) => (
+    <Select id={`tracker-${key}`} size="sm" labelText={label} hideLabel={!inPanel} value={params.get(key) ?? ""}
       onChange={(e) => set({ [key]: e.target.value })}>
       <SelectItem value="" text={all} />
       {options.map(([optionValue, text]) => <SelectItem key={optionValue} value={optionValue} text={text} />)}
@@ -74,23 +76,31 @@ export function Tracker({ selected, params, refresh }: Props) {
 
   return (
     <>
-      <div className="filters">
-        <ModuleSelect modules={moduleList} value={params.get("module") ?? ""} onChange={(code) => set({ module: code })} />
-        {select("type", "Type", "All types", BUILT_TYPES)}
-        {select("priority", "Priority", "All priorities", [...PRIORITIES.map((p): [string, string] => [p, p]), ["none", "no priority"]])}
-        {select("release", "Release", "All releases", [...releaseList.map((r): [string, string] => [r.code, `${r.code} ${r.name}`]), ["none", "no release"]])}
+      <Toolbar>
+        {lead}
         <Search size="sm" labelText="Search" placeholder="Search" value={params.get("text") ?? ""}
           onChange={(e) => set({ text: e.target.value })} />
-        <span>Group by module:</span>
-        <ContentSwitcher size="sm" aria-label="Group by module" selectedIndex={grouped ? 0 : 1}
-          onChange={({ name }) => set({ lanes: name === "off" ? "off" : "" })}>
-          <Switch name="on" text="On" />
-          <Switch name="off" text="Off" />
-        </ContentSwitcher>
-      </div>
-      <p className="muted">Nothing is moved by hand: a requirement is complete only when that is decided and recorded with implementation_complete.</p>
+        <ModuleSelect modules={moduleList} value={params.get("module") ?? ""} onChange={(code) => set({ module: code })} />
+        {select("release", "Release", "Releases", [...releaseList.map((r): [string, string] => [r.code, `${r.code} ${r.name}`]), ["none", "no release"]])}
+        {select("priority", "Priority", "Priorities", [...PRIORITIES.map((p): [string, string] => [p, p]), ["none", "no priority"]])}
+        <Menu label="More filters" kind="filters" count={params.get("type") ? 1 : 0}>
+          {select("type", "Type", "All types", BUILT_TYPES, true)}
+        </Menu>
+        <Menu label="View" kind="view">
+          <span className="panel-label">Group by module</span>
+          <ContentSwitcher size="sm" aria-label="Group by module" selectedIndex={grouped ? 0 : 1}
+            onChange={({ name }) => set({ lanes: name === "off" ? "off" : "" })}>
+            <Switch name="on" text="On" />
+            <Switch name="off" text="Off" />
+          </ContentSwitcher>
+        </Menu>
+        {params.get("type") && <Chip text={TYPES[params.get("type")!] ?? params.get("type")!} onClear={() => set({ type: "" })} />}
+        <span className="grow">
+          <Info label="About this board">Nothing is moved by hand: a requirement is complete only when that is decided and recorded with implementation_complete.</Info>
+        </span>
+      </Toolbar>
 
-      <div className="split tracker">
+      <div className="split tracker single">
         <div className="pane">
           {!ready ? (
             <Message error={error} />
@@ -117,13 +127,9 @@ export function Tracker({ selected, params, refresh }: Props) {
             </div>
           )}
         </div>
-        <div className="pane detail">
-          {selected ? (
-            <Detail key={selected} code={selected} refresh={refresh} href={href} items={items} modules={moduleList} />
-          ) : (
-            <p className="muted">Select a card.</p>
-          )}
-        </div>
+        <Drawer open={!!selected} onClose={() => closeDetail()} label="Requirement">
+          {selected && <Detail key={selected} code={selected} refresh={refresh} href={href} items={items} modules={moduleList} />}
+        </Drawer>
       </div>
     </>
   );
