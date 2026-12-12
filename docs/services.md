@@ -76,7 +76,11 @@ sign-in: `as` sets what `Users.current()` answers.
 
 **Proof.** A passing test or scenario proves the requirement codes it names (`proves`) for the draft's files at that
 time. The run stores a fingerprint of the files and the deployed version that has exactly these files, if any. A
-failing test proves nothing. Step 2 uses this as evidence for `implementation_complete`.
+failing test proves nothing. Step 2 uses this as evidence for `implementation_complete`. Since 11 December 2026 the stored
+`proves` of a result holds the codes the test **names**, whatever its outcome (a scenario's declared codes, or the codes a
+Java test reached before it failed), so the admin app can trace a failure to its requirements. Only `outcome = 'passed'`
+proves: anything that reads `adm_test_result` as evidence must filter on it. The answer of `service_test` still lists
+`proves` only for passing tests.
 
 **Log lines.** Lines logged during a run are returned with it, and `service_logs` shows them as version "test run".
 

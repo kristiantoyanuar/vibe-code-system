@@ -5,6 +5,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 log=$(mktemp)
+# The admin app's status rules need only Node (22.18 or later), no image. Skipped, and said so, where Node is missing.
+if command -v node >/dev/null; then
+  echo "== coverage.check.ts"
+  node admin-frontend/checks/coverage.check.ts 2>&1 | grep -E '^FAILED| checks, ' || { echo "coverage.check.ts failed"; exit 1; }
+else
+  echo "== coverage.check.ts skipped: node not found"
+fi
 docker build --progress=plain -f box/check.Dockerfile --build-arg STAMP="$(date +%s)$RANDOM" -t se-check backend >"$log" 2>&1 \
   || { grep -E 'ERROR' "$log" | head -30; echo "full log: $log"; exit 1; }
 for check in ConditionCheck ProcessCheck; do
@@ -20,7 +27,7 @@ net="se-check-$$"
 db="$net-db"
 trap 'docker rm -f -v "$db" >/dev/null 2>&1; docker network rm "$net" >/dev/null 2>&1 || true' EXIT
 docker network create "$net" >/dev/null
-for check in RegistryCheck DatabaseCheck ServiceCheck AuthCheck AdminSignInCheck BoxExportCheck BoxImportCheck MenuCheck GitCheck; do
+for check in RegistryCheck DatabaseCheck ServiceCheck AuthCheck AdminSignInCheck BoxExportCheck BoxImportCheck MenuCheck GitCheck TestCoverageCheck; do
   docker rm -f -v "$db" >/dev/null 2>&1 || true
   docker run -d --name "$db" --network "$net" -e POSTGRES_USER=platform -e POSTGRES_DB=platform \
     -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17 >/dev/null

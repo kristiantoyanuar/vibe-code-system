@@ -356,8 +356,12 @@ final class ServiceCheck {
                 "every result is stored");
         check(jdbc.queryForObject("select proves[1] from adm_test_result where run_id = ? "
                 + "and name = 'JournalTest.testSubmitAndApprove'", String.class, id).equals("FR-01"), "proof is stored");
-        check(jdbc.queryForObject("select cardinality(proves) from adm_test_result where run_id = ? "
-                + "and name = 'JournalTest.testFails'", Integer.class, id) == 0, "a failing test proves nothing");
+        // A failing test still names its codes, so a failure can be traced to a requirement; the outcome says it proved
+        // nothing, and the answer to the caller (proves) stays empty.
+        check(jdbc.queryForObject("select proves[1] || '/' || outcome from adm_test_result where run_id = ? "
+                + "and name = 'JournalTest.testFails'", String.class, id).equals("FR-01/failed"),
+                "a failing test is stored with the codes it names");
+        check(result(run, "JournalTest.testFails").get("proves").size() == 0, "a failing test proves nothing");
         kept("update adm_test_run set outcome = 'passed'");
         kept("delete from adm_test_result");
         kept("delete from adm_test_run");
@@ -402,6 +406,9 @@ final class ServiceCheck {
         check(result(bad, "wrong status").get("message").asText().contains("status: expected 200, got 404")
                 && result(bad, "wrong status").get("steps").get(1).get("outcome").asText().equals("skipped")
                 && result(bad, "wrong status").get("proves").size() == 0, "a failed step stops the scenario");
+        check(jdbc.queryForObject("select proves[1] || '/' || outcome from adm_test_result where run_id = ? "
+                + "and name = 'wrong status'", String.class, bad.get("runId").asLong()).equals("FR-01/failed"),
+                "a failed scenario is stored with the codes it declared");
         check(result(bad, "missing saved value").get("message").asText().contains("no saved value called 'nowhere'"),
                 "a missing saved value");
         check(result(bad, "wrong json").get("message").asText().contains("expected 9, got 2"), "a wrong value");

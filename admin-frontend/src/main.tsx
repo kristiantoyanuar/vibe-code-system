@@ -9,6 +9,7 @@ import { DataModel } from "./DataModel";
 import { GitTab } from "./GitTab";
 import { PasswordForm } from "./PasswordForm";
 import { Permissions } from "./Permissions";
+import { Quality } from "./Quality";
 import { Requirements } from "./Requirements";
 import { Services } from "./Services";
 import { Shell, TABS, type Tab } from "./Shell";
@@ -47,6 +48,7 @@ function Tabs({ user, problem, onSignOut }: { user: Me; problem: string; onSignO
       <h1 className="page-title">{TABS[current].title}</h1>
       {current === "requirements" && <Requirements selected={selected} params={params} refresh={refresh} />}
       {current === "tracker" && <Tracker selected={selected} params={params} refresh={refresh} />}
+      {current === "quality" && <Quality selected={selected} params={params} refresh={refresh} />}
       {current === "permissions" && <Permissions selected={selected} params={params} refresh={refresh} />}
       {current === "users" && <Users refresh={refresh} />}
       {current === "datamodel" && <DataModel selected={selected} params={params} refresh={refresh} />}

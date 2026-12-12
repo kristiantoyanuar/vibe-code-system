@@ -285,3 +285,28 @@ pre.diff .gap { color: $text-helper; }
 .board .card .cds--tag { margin: 0 $spacing-02 $spacing-02 0; }
 .board .card .meta { font-size: 0.75rem; color: $text-helper; }
 .board .empty { font-size: 0.75rem; color: $text-helper; }
+
+// Quality: how well the requirements are tested
+
+.stats { display: flex; flex-wrap: wrap; gap: $spacing-04; margin-block-end: $spacing-04; }
+.stat.cds--tile { flex: 1 1 9rem; padding: $spacing-04; }
+.stat .label { font-size: 0.75rem; color: $text-secondary; }
+.stat .value { font-size: 1.75rem; line-height: 1.2; }
+.stat .note { font-size: 0.75rem; color: $text-helper; }
+.stat.failed .value { color: $support-error; }
+.stat.stale .value { color: $support-caution-major; }
+
+.spread { display: flex; block-size: 0.5rem; margin-block-end: $spacing-05; background: $layer-accent-01; }
+.spread span { display: block; min-inline-size: 2px; }
+.spread .passed { background: $support-success; }
+.spread .failed { background: $support-error; }
+.spread .stale { background: $support-caution-major; }
+.spread .notrun { background: $border-strong-01; }
+.spread .uncovered { background: $layer-accent-02; }
+
+.mark { display: inline-block; inline-size: 1rem; text-align: center; font-weight: 600; }
+.mark.passed { color: $support-success; }
+.mark.failed { color: $support-error; }
+.mark.stale { color: $support-caution-major; }
+.mark.notrun, .mark.uncovered, .mark.nocriteria { color: $text-helper; }
+.tests .message { margin-block-start: $spacing-02; font-size: 0.75rem; color: $support-error; white-space: pre-wrap; overflow-wrap: anywhere; }
