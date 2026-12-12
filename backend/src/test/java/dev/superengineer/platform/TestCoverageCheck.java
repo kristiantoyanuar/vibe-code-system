@@ -2,12 +2,15 @@ package dev.superengineer.platform;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.springframework.boot.SpringApplication;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -24,16 +27,25 @@ final class TestCoverageCheck {
     private static int checked;
     private static int failed;
     private static String base;
+    private static String admin;
 
     public static void main(String[] args) {
         try {
+            int adminPort;
+            try (ServerSocket free = new ServerSocket(0, 0, InetAddress.getLoopbackAddress())) {
+                adminPort = free.getLocalPort();
+            }
             ConfigurableApplicationContext app = new SpringApplication(PlatformApplication.class)
-                    .run("--server.port=0", "--spring.datasource.url=" + args[1]);
+                    .run("--server.port=0", "--admin.port=" + adminPort, "--spring.datasource.url=" + args[1]);
             base = "http://127.0.0.1:" + app.getEnvironment().getProperty("local.server.port");
+            admin = "http://127.0.0.1:" + adminPort;
             if (args[0].equals("first")) {
                 build(app.getBean(RequirementService.class), app.getBean(JdbcTemplate.class));
             }
             verify();
+            if (args[0].equals("first")) {
+                access(app.getBean(RequirementService.class));
+            }
             app.close();
         } catch (Throwable e) {
             e.printStackTrace();
@@ -41,6 +53,63 @@ final class TestCoverageCheck {
         }
         System.out.println(checked + " checks, " + failed + " failed");
         System.exit(failed == 0 ? 0 : 1);
+    }
+
+    /**
+     * Who may read the endpoint on the admin port (what /admin-api/ reaches): nobody without a sign-in, no user
+     * without ADMIN, an ADMIN yes. Run in the first phase only: the users made here keep their temporary passwords.
+     */
+    private static void access(RequirementService requirements) throws Exception {
+        // A role is a draft first, then agreed, as a user can only be given an agreed role.
+        for (String status : new String[] {"draft", "agreed"}) {
+            requirements.save(new RequirementService.SaveRequest("role " + status, List.of(
+                    new RequirementService.ItemChange(null, "CLERK", "role", "Clerk", "Clerk", status, null, null, null,
+                            null)), null));
+        }
+        String boss = login("boss", "ADMIN");
+        String clerk = login("clerk", "CLERK");
+        String path = "/api/test-coverage";
+        check(status(admin + path, null) == 401, "admin port, no sign-in: expected 401, got " + status(admin + path, null));
+        check(status(admin + path, "made-up") == 401, "admin port, unknown token: expected 401");
+        check(status(admin + path, clerk) == 403, "admin port, signed-in clerk: expected 403, got " + status(admin + path, clerk));
+        HttpResponse<String> answer = get(admin + path, boss);
+        check(answer.statusCode() == 200 && answer.body().contains("\"criteria\""),
+                "admin port, ADMIN: expected 200 with the coverage, got " + answer.statusCode());
+    }
+
+    /** Makes a user on the main port and signs in on the admin port with the temporary password; returns the token. */
+    private static String login(String username, String role) throws Exception {
+        HttpResponse<String> made = send(base + "/api/users",
+                Map.of("username", username, "displayName", username, "roles", List.of(role)));
+        String temporary = json.readTree(made.body()).path("temporaryPassword").asText();
+        HttpResponse<String> in = send(admin + "/api/auth/login", Map.of("username", username, "password", temporary));
+        String token = json.readTree(in.body()).path("token").asText();
+        // A temporary password opens nothing else, so it is replaced first.
+        HttpResponse<String> changed = http.send(HttpRequest.newBuilder(URI.create(admin + "/api/auth/password"))
+                .header("Content-Type", "application/json").header("Authorization", "Bearer " + token)
+                .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(
+                        Map.of("currentPassword", temporary, "newPassword", "correct horse battery")))).build(),
+                HttpResponse.BodyHandlers.ofString());
+        check(changed.statusCode() == 200, "password change for " + username + ": " + changed.statusCode());
+        return token;
+    }
+
+    private static HttpResponse<String> send(String url, Map<String, ?> body) throws Exception {
+        return http.send(HttpRequest.newBuilder(URI.create(url)).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build(),
+                HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static HttpResponse<String> get(String url, String token) throws Exception {
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(url));
+        if (token != null) {
+            request.header("Authorization", "Bearer " + token);
+        }
+        return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static int status(String url, String token) throws Exception {
+        return get(url, token).statusCode();
     }
 
     private static RequirementService.ItemChange item(String type, String title) {

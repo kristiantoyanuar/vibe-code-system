@@ -83,12 +83,13 @@ same(node("FR-1").counts, { failed: 1, stale: 1, notrun: 0, uncovered: 1, passed
 same(node("FR-2").status, "nocriteria", "no criteria and no test");
 same(node("FR-2").withoutCriteria, 1, "a requirement with no criteria is counted");
 same(node("FR-3").status, "passed", "no criteria, but a test names it and passes");
-same(node("FR-3").withoutCriteria, 0, "a directly tested requirement is not a gap");
+same(node("FR-3").withoutCriteria, 1, "a directly tested requirement without criteria is still counted");
+same(node("FR-1").withoutCriteria, 0, "a requirement with criteria is not counted");
 same(node("FR-3").tests.length, 1, "the direct test is kept for the detail pane");
 same(node("Module A").status, "failed", "a module takes its worst");
 // Under A: AC-1..AC-4, then the sub-module's AC-5 and AC-6; FR-2 is bare.
 same(node("Module A").counts, { failed: 1, stale: 1, notrun: 0, uncovered: 1, passed: 3 }, "a module counts criteria under its sub-modules");
-same(node("Module A").withoutCriteria, 1, "a module counts the bare requirements under it");
+same(node("Module A").withoutCriteria, 2, "a module counts the requirements without criteria under it (FR-2 untested, FR-3 tested)");
 same(node("Sub").status, "passed", "a sub-module");
 same(node("No module").counts.passed, 1, "criteria of requirements without a module");
 // AC-6 verifies FR-5 and FR-4: it appears under both and the root counts it once.
@@ -106,7 +107,7 @@ same(total.uncovered, 3, "not covered: AC-3, AC-7, AC-8");
 same(total.covered, 5, "covered = named by a test, whatever the result");
 same(total.coveredPct, 63, "5 of 8 criteria covered");
 same(total.passRate, 60, "3 of 5 covered criteria passed");
-same(total.withoutCriteria, 1, "FR-2 only");
+same(total.withoutCriteria, 2, "FR-2 (no test) and FR-3 (direct test): both lack criteria");
 same(total.requirements, 5, "requirements");
 same(summarize({ ...data, criteria: [], requirements: [], evidence: [] }).coveredPct, null, "nothing to divide");
 

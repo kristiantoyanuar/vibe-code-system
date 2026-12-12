@@ -156,7 +156,7 @@ export type Node = {
   status: Status;
   /** Criteria under this node, each counted once, by their own status. */
   counts: Counts;
-  /** Requirements under this node that have no active criteria and no direct test. */
+  /** Requirements under this node that have no active criteria, whether or not a test names them directly. */
   withoutCriteria: number;
   /** The tests that name this node's own code. */
   tests: Evidence[];
@@ -232,9 +232,10 @@ export function buildCoverage(data: Coverage): Node[] {
     const criteria = (criteriaOf.get(requirement.code) ?? []).map((c) => criterionNode(c, id));
     const seen = seenBy(criteria);
     // With no criteria, only a test that names the requirement itself can say anything. Without one it is a gap of
-    // another kind: nobody has said what to test.
+    // another kind: nobody has said what to test, and its status is "no criteria". A requirement with no criteria
+    // is counted as lacking them either way (the design's "FR w/o AC"); only the status mark depends on a direct test.
     const own: Status | null = direct.length ? evidenceStatus(direct) : null;
-    if (!criteria.length && !direct.length) seen.bare.add(requirement.code);
+    if (!criteria.length) seen.bare.add(requirement.code);
     const status = criteria.length || own ? worst([...(own ? [own] : []), ...criteria.map((c) => c.node.status)]) : "nocriteria";
     return finish(
       { id, kind: "requirement", code: requirement.code, name: requirement.title, tests: direct, children: criteria.map((c) => c.node), status },
@@ -283,7 +284,7 @@ export type Summary = {
   /** Whole percent of criteria covered, and of covered criteria that passed. Null when there is nothing to divide. */
   coveredPct: number | null;
   passRate: number | null;
-  /** Requirements with no active criteria (and no direct test), out of all requirements. */
+  /** Requirements with no active criteria (a direct test does not change this), out of all requirements. */
   withoutCriteria: number;
   requirements: number;
 };
@@ -312,7 +313,8 @@ const collect = (node: Node): Seen => {
   const bare = new Set<string>();
   const walk = (n: Node) => {
     if (n.kind === "criterion" && n.code) criteria.set(n.code, n.status);
-    if (n.kind === "requirement" && n.code && n.status === "nocriteria") bare.add(n.code);
+    // A requirement node's own count is 1 exactly when it has no criteria under it.
+    if (n.kind === "requirement" && n.code && n.withoutCriteria > 0) bare.add(n.code);
     n.children.forEach(walk);
   };
   walk(node);
