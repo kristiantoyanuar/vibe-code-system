@@ -459,3 +459,6 @@ ul.attention {
 // In a panel the switcher shares the panel's width (the page-wide rule gives each button a fixed one).
 #main-content .toolbar__panel .cds--content-switcher { inline-size: 100%; }
 #main-content .toolbar__panel .cds--content-switcher-btn { inline-size: auto; flex: 1; }
+
+// In the toolbar the switcher has no margin of its own, so it centres with the selects and the search.
+#main-content .toolbar .cds--content-switcher.requirement-views { margin: 0; }
