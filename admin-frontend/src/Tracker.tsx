@@ -4,6 +4,7 @@ import { Detail } from "./Detail";
 import { ModuleSelect, useModules } from "./modules";
 import { BUILT, STAGES } from "./Requirements";
 import { byCode, PRIORITIES } from "./tree";
+import { closeDetail, Drawer } from "./Drawer";
 import { Chip, Info, Menu, Toolbar } from "./Toolbar";
 import { Message, TYPES } from "./ui";
 
@@ -99,7 +100,7 @@ export function Tracker({ selected, params, refresh, lead }: Props) {
         </span>
       </Toolbar>
 
-      <div className="split tracker">
+      <div className="split tracker single">
         <div className="pane">
           {!ready ? (
             <Message error={error} />
@@ -126,13 +127,9 @@ export function Tracker({ selected, params, refresh, lead }: Props) {
             </div>
           )}
         </div>
-        <div className="pane detail">
-          {selected ? (
-            <Detail key={selected} code={selected} refresh={refresh} href={href} items={items} modules={moduleList} />
-          ) : (
-            <p className="muted">Select a card.</p>
-          )}
-        </div>
+        <Drawer open={!!selected} onClose={() => closeDetail()} label="Requirement">
+          {selected && <Detail key={selected} code={selected} refresh={refresh} href={href} items={items} modules={moduleList} />}
+        </Drawer>
       </div>
     </>
   );

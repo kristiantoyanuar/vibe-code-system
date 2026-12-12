@@ -6,6 +6,7 @@ import { Detail } from "./Detail";
 import { LENSES, lensCodes, lifecycle } from "./lifecycle";
 import { Progress } from "./Implementations";
 import { ModuleSelect, useModules } from "./modules";
+import { closeDetail, Drawer } from "./Drawer";
 import { Chip, Menu, Toolbar } from "./Toolbar";
 import { type Arrange, buildTree, byCode, countUnder, indexLinks, type Node, pathTo, planWarnings, PLANNED, PRIORITIES, prune } from "./tree";
 import { Message, Status, TYPES } from "./ui";
@@ -256,7 +257,7 @@ export function Requirements({ selected, params, refresh, lead }: Props) {
         {narrowed && (filter.size ? matching.data : byLens) && <span className="muted">{filter.size ? matched.size : byLens!.size} match</span>}
       </Toolbar>
 
-      <div className="split">
+      <div className="split single">
         <div className="pane">
           {!ready || tree.length === 0 ? (
             <Message error={error} empty={ready ? "Nothing matches." : undefined} />
@@ -277,13 +278,9 @@ export function Requirements({ selected, params, refresh, lead }: Props) {
             </Table>
           )}
         </div>
-        <div className="pane detail">
-          {selected ? (
-            <Detail key={selected} code={selected} refresh={refresh} href={href} items={items} modules={modules.data ?? []} />
-          ) : (
-            <p className="muted">Select a requirement.</p>
-          )}
-        </div>
+        <Drawer open={!!selected} onClose={() => closeDetail()} label="Requirement">
+          {selected && <Detail key={selected} code={selected} refresh={refresh} href={href} items={items} modules={modules.data ?? []} />}
+        </Drawer>
       </div>
     </>
   );

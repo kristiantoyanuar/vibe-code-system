@@ -2,6 +2,7 @@ import { Select, SelectItem } from "@carbon/react";
 import { useState } from "react";
 import { API, type Document, type DocumentContent, type DocumentVersion, useApi } from "./api";
 import { FlowView } from "./FlowView";
+import { closeDetail, Drawer } from "./Drawer";
 import { Implements } from "./Implementations";
 import { Message, when } from "./ui";
 
@@ -14,10 +15,10 @@ export function Documents({ selected, refresh }: { selected?: string; refresh: n
   if (!documents.length) {
     return <Message empty="No processes saved yet." />;
   }
-  const name = documents.find((document) => document.name === selected)?.name ?? documents[0].name;
+  const name = documents.find((document) => document.name === selected)?.name;
 
   return (
-    <div className="split documents">
+    <div className="split documents single">
       <div className="pane">
         <ul className="objects">
           {documents.map((document) => (
@@ -30,9 +31,9 @@ export function Documents({ selected, refresh }: { selected?: string; refresh: n
           ))}
         </ul>
       </div>
-      <div className="pane detail">
-        <Content key={name} path={`${API}/definitions/bpmn/${encodeURIComponent(name)}`} name={name} refresh={refresh} />
-      </div>
+      <Drawer open={!!name} onClose={() => closeDetail()} label="Process">
+        {name && <Content key={name} path={`${API}/definitions/bpmn/${encodeURIComponent(name)}`} name={name} refresh={refresh} />}
+      </Drawer>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { InlineNotification, Select, SelectItem, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@carbon/react";
 import { API, type Service, type ServiceDetail, useApi } from "./api";
 import { Code } from "./Code";
+import { closeDetail, Drawer } from "./Drawer";
 import { Implements } from "./Implementations";
 import { Markdown } from "./Markdown";
 import { Message, when } from "./ui";
@@ -18,11 +19,11 @@ export function Services({ selected, params, refresh }: { selected?: string; par
   const { data, error } = useApi<Service[]>(`${API}/services`, refresh);
   if (!data) return <Message error={error} />;
   if (!data.length) return <Message empty="No services yet. They appear here once service_create has been used." />;
-  const service = data.find((s) => s.name === selected) ?? data[0];
+  const service = data.find((s) => s.name === selected);
   const file = params.get("file");
 
   return (
-    <div className={`split documents services${file ? " with-code" : ""}`}>
+    <div className="split documents services single">
       <div className="pane">
         <ul className="objects">
           {data.map((s) => (
@@ -34,7 +35,9 @@ export function Services({ selected, params, refresh }: { selected?: string; par
           ))}
         </ul>
       </div>
-      <Detail key={service.name} service={service} show={params.get("show")} file={file} refresh={refresh} />
+      <Drawer open={!!service} wide={!!file} onClose={() => closeDetail(["file", "show"])} label="Service">
+        {service && <Detail key={service.name} service={service} show={params.get("show")} file={file} refresh={refresh} />}
+      </Drawer>
     </div>
   );
 }
@@ -48,13 +51,13 @@ function Detail({ service, show, file, refresh }: DetailProps) {
   const shown = show ?? (liveVersion ? String(liveVersion) : "draft");
   const path = `${API}/services/${encodeURIComponent(name)}`;
   const { data, error } = useApi<ServiceDetail>(shown === "draft" ? path : `${path}?version=${Number(shown)}`, refresh);
-  if (!data) return <div className="pane detail"><Message error={error} /></div>;
+  if (!data) return <Message error={error} />;
 
   const { "README.md": readme, ...java } = data.files;
 
   return (
-    <>
-    <div className="pane detail">
+    <div className={file ? "drawer__cols" : undefined}>
+    <div>
       <h2>{name} <span className="muted">{liveVersion ? `version ${liveVersion} is running` : "not running"}</span></h2>
       {data.problem && <InlineNotification kind="error" lowContrast hideCloseButton title="Could not be started:" subtitle={data.problem} />}
       <div className="filters">
@@ -115,10 +118,10 @@ function Detail({ service, show, file, refresh }: DetailProps) {
       )}
     </div>
     {file && (
-      <div className="pane detail code-pane">
+      <div className="code-pane">
         <div className="filters">
           <h2>{file}</h2>
-          <a href={link(name, show, null)} className="close">Close</a>
+          <a href={link(name, show, null)} className="close">Close file</a>
         </div>
         {java[file] !== undefined ? (
           <Code key={`${shown}/${file}`} code={java[file]} />
@@ -127,6 +130,6 @@ function Detail({ service, show, file, refresh }: DetailProps) {
         )}
       </div>
     )}
-    </>
+    </div>
   );
 }

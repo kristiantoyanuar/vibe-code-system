@@ -8,6 +8,7 @@ import {
   type Coverage, type Evidence, type Node, type Status, type Suite,
 } from "./coverage";
 import { PRIORITIES } from "./tree";
+import { closeDetail, Drawer } from "./Drawer";
 import { Chip, Info, Menu, Toolbar } from "./Toolbar";
 import { Message, when } from "./ui";
 
@@ -304,7 +305,7 @@ export function Quality({ selected, params, refresh, lead }: Props) {
           {failures.map((f) => `${f.service}: ${f.test}`).join("; ")}.
         </p>
       )}
-      <div className="split tracker">
+      <div className="split tracker single">
         <div className="pane">
           {!ready ? <Message error={error} /> : bySuite ? (
             groups.length === 0 ? <Message empty={filtering ? "Nothing matches." : "No test has run yet."} /> : (
@@ -330,11 +331,12 @@ export function Quality({ selected, params, refresh, lead }: Props) {
             <Table size="sm" className="tree quality"><TableBody>{rows(tree, 0)}</TableBody></Table>
           )}
         </div>
-        <div className="pane detail">
-          {bySuite ? (
-            chosenTest ? <SuitePane key={openTest} suite={chosenTest.suite} status={chosenTest.status} /> : <p className="muted">Select a test.</p>
-          ) : chosen && narrowed ? <Pane key={chosen.id} node={chosen} data={narrowed} /> : <p className="muted">Select a requirement or criterion.</p>}
-        </div>
+        <Drawer open={bySuite ? !!chosenTest : !!(chosen && narrowed)} label={bySuite ? "Test" : "Requirement"}
+          onClose={() => (bySuite ? set({ test: "" }) : closeDetail())}>
+          {bySuite
+            ? chosenTest && <SuitePane key={openTest} suite={chosenTest.suite} status={chosenTest.status} />
+            : chosen && narrowed && <Pane key={chosen.id} node={chosen} data={narrowed} />}
+        </Drawer>
       </div>
     </>
   );

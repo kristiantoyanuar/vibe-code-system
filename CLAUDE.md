@@ -28,7 +28,7 @@ Admin app navigation (branch `admin-navigation`, 2026-12-12, awaits review): men
 Overview is the landing page (Defined, Built, Tested, Live per module or release, and a needs-attention list; rules in
 `admin-frontend/src/lifecycle.ts`, checked by `admin-frontend/checks/lifecycle.check.ts`); Tree, Board (was Tracker) and Tests (was Quality)
 are views of Requirements that keep their filters; `lens=` in the address narrows Requirements; a built requirement's page opens
-with its four-step strip. Routes `#tracker` and `#quality` are unchanged.
+with its four-step strip; the chosen row opens in a drawer from the right (`Drawer.tsx`, closes with Esc or ✕); one toolbar row per view (`Toolbar.tsx`). Routes `#tracker` and `#quality` are unchanged.
 Ahead of step 2: `docs/requirements-organisation-design.md` (change record, `depends_on`, priority and
 release and the admin tree with a Changes tab done 2026-11-27). The user has another agent working on GL content
 and the data model, so check recent changes before restarting the box.
