@@ -75,7 +75,7 @@ role codes or `ADMIN`; the user need not exist; kept until the next `as`), `expe
 Steps stop at the first failure; the rest are marked skipped. A scenario is checked before anything runs (steps, roles,
 requirement codes), and a mistake is a 400 that stores nothing. Requests go through the draft's own mappings, JSON and
 error handling by a small stand-in for the servlet request and response (`TestRequests`), without the application's
-sign-in: `as` sets what `Users.current()` answers.
+sign-in: `as` sets what `Users.current()` answers (and the user API's caller; its changes are rolled back too).
 
 **Proof.** A passing test or scenario proves the requirement codes it names (`proves`) for the draft's files at that
 time. The run stores a fingerprint of the files and the deployed version that has exactly these files, if any. A
@@ -139,7 +139,7 @@ request. `change_list` lists a file only by its number of lines.
 ## Rules
 
 - REST addresses are under `/api/s/<name>`. All need a signed-in user; the service checks the roles itself,
-  with `dev.superengineer.api.Users`. See `users-and-sign-in.md`.
+  with `dev.superengineer.api.Users`, which also manages and reads users. See `users-and-sign-in.md`.
 - Only the application's own libraries. No new ones without rebuilding the box.
 - Process actions are beans of type `dev.superengineer.api.Action`, named after the action. Runs are started and
   completed with `dev.superengineer.api.Processes`, inside a transaction.

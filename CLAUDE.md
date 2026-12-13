@@ -66,7 +66,8 @@ and the data model, so check recent changes before restarting the box.
   domain or IP; user decision 2026-12-10): `/mcp`, the admin app (install password, then ADMIN sign-in) and the main app
   (its own sign-in only, no install password); `/git/` stays private (tunnel). Sign-in: one try per 12 s per visitor
   (nginx), 5 wrong passwords lock a user 15 minutes, cookie `Secure` over HTTPS: `docs/public-mcp.md`. Install on a new machine with `install.sh`: `docs/installer.md`.
-  Roles are role requirement codes plus `ADMIN`. Services take the user from `dev.superengineer.api.Users`.
+  Roles are role requirement codes plus `ADMIN`. Services take the user from `dev.superengineer.api.Users`, which also creates, locks,
+  resets and reads users and their events (`sec_user_event`, `V17`; branch `user-service-api`, 2026-12-13, awaits review).
   See `docs/users-and-sign-in.md`. A box needs an ADMIN user before its admin app can be used (`user_save`).
 - Platform tables: Flyway files in `backend/src/main/resources/platform-migrations/`. Add new ones, never edit
   applied ones. The user's real requirements are in the database: back up before upgrading.

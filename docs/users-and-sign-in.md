@@ -181,10 +181,43 @@ Users.Caller who = users.current();      // username(), displayName(), roles()
 
 It works in requests and in process actions that a request runs, not in background threads.
 
+### Managing users from service code (13 December 2026, branch `user-service-api`)
+
+The same `Users` also writes and reads (full contract in `api/Users.java`):
+
+| | |
+| --- | --- |
+| Write | `createUser(username, displayName, tempPassword)`, `deactivate`, `reactivate`, `lock`, `unlock`, `resetPassword(user, tempPassword)`, `changeOwnPassword(current, new)`, `endSessions(user)`, `signOut()` |
+| Read | `listUsers()`, `getUser(user)` (state, created, last sign-in, wrong tries), `events(EventQuery)` |
+
+- A write needs the signed-in caller and is recorded in `sec_user_event` (`V17`) with the caller as actor and
+  `service:<name>` as source. Any service may call it; **the service checks its own caller's roles first**, as for any
+  other action. The platform does not know which roles approve, pay or administer.
+- A temporary password (null: the platform makes one) is 10 to 200 characters, is returned to the caller, and must be
+  changed at the first sign-in (`createUser`, `resetPassword`). A reset ends every session and unlocks.
+  `changeOwnPassword` checks the current password and ends the caller's other sessions.
+- `lock` holds until `unlock`; the five-wrong-tries lock ends by itself after 15 minutes. Both sign-in refusals
+  (wrong credentials, deactivated, locked) stay in `/api/auth/login`.
+- Never returned: hashes, tokens, passwords (only the temporary one, once). Events never hold them.
+- Refusals are `Users.Rejected` with a `Reason` (`UNKNOWN_USER`, `DUPLICATE`, `INVALID`, `WRONG_PASSWORD`,
+  `NO_SESSION`); nothing is changed. Without a caller: `IllegalStateException`. `service_test` works: `t.as("name")`
+  sets the caller, and the changes are rolled back.
+- No roles are set through it (still `user_save`); the application keeps its own grants.
+
+**Events** (`sec_user_event`, only added): created, updated, deactivated, reactivated, roles-changed, locked,
+unlocked, password-reset, password-changed, sessions-ended, sign-in, sign-in-failed, sign-out. Wrong passwords are
+recorded only for names that exist. **A reset or change by the admin tools (MCP) is recorded with source
+`admin-tool` and actor `platform-admin`**: a service that holds a rule such as a second person's approval of a reset
+(RULE-54) cannot be bypassed silently, but cannot stop it either; it reads the feed and flags them. Service code can
+still write the table with SQL, like any table (it shares the platform's database role); the API is the intended
+writer.
+
 ## Where it lives
 
 Tables `sec_user`, `sec_user_role`, `sec_session` (`V12`). `AuthController`, `UserController`, `Sessions`,
-`Passwords`, `ServiceSignIn`, `AdminSignIn`. Tests: `AuthCheck` and `AdminSignInCheck` in `box/check.sh`.
+`Passwords`, `ServiceSignIn`, `AdminSignIn`; `UserAdmin` (what the admin tools and sign-in do, and the record of events)
+and `UserApi` (what service code gets), table `sec_user_event` (`V17`). Tests: `AuthCheck`, `UserApiCheck` and
+`AdminSignInCheck` in `box/check.sh`.
 
 ## Menu
 

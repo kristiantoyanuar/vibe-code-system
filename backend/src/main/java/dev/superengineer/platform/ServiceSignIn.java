@@ -17,25 +17,33 @@ import org.springframework.context.annotation.Configuration;
 class ServiceSignIn {
 
     private static final ThreadLocal<Users.Caller> CALLER = new ThreadLocal<>();
+    /** Which service the request goes to, and the hash of the session it came with: what UserApi records and ends. */
+    private static final ThreadLocal<String> SERVICE = new ThreadLocal<>();
+    private static final ThreadLocal<String> TOKEN = new ThreadLocal<>();
 
     /** For a test run (ServiceTester): this thread's {@link Users#current()} answers with this caller. */
-    static void actAs(Users.Caller caller) {
+    static void actAs(Users.Caller caller, String service) {
         CALLER.set(caller);
+        SERVICE.set(service);
     }
 
     static void clearCaller() {
         CALLER.remove();
+        SERVICE.remove();
+        TOKEN.remove();
     }
 
-    @Bean
-    Users users() {
-        return () -> {
-            Users.Caller caller = CALLER.get();
-            if (caller == null) {
-                throw new IllegalStateException("no user: this is not a request under " + ServiceHost.ROOT);
-            }
-            return caller;
-        };
+    static Users.Caller caller() {
+        return CALLER.get();
+    }
+
+    static String service() {
+        return SERVICE.get();
+    }
+
+    /** The hash of this request's session, or null (a test, or an action with no request). */
+    static String token() {
+        return TOKEN.get();
     }
 
     @Bean
@@ -58,11 +66,26 @@ class ServiceSignIn {
             response.sendError(403, "change your temporary password first: POST /api/auth/password");
         } else {
             CALLER.set(new Users.Caller(session.username(), session.displayName(), session.roles()));
+            SERVICE.set(serviceOf(request));
+            TOKEN.set(session.tokenHash());
             try {
                 chain.doFilter(request, response);
             } finally {
-                CALLER.remove();
+                clearCaller();
             }
         }
+    }
+
+    /** The name in /api/s/<name>/..., or null. */
+    private static String serviceOf(HttpServletRequest request) {
+        String path = request.getRequestURI();
+        String prefix = ServiceHost.ROOT + "/";
+        if (!path.startsWith(prefix)) {
+            return null;
+        }
+        String rest = path.substring(prefix.length());
+        int slash = rest.indexOf('/');
+        String name = slash < 0 ? rest : rest.substring(0, slash);
+        return name.isEmpty() ? null : name;
     }
 }

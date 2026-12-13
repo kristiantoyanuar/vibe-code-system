@@ -41,9 +41,12 @@ class AuthController {
     private final JdbcTemplate jdbc;
     private final Sessions sessions;
 
-    AuthController(JdbcTemplate jdbc, Sessions sessions) {
+    private final UserAdmin admin;
+
+    AuthController(JdbcTemplate jdbc, Sessions sessions, UserAdmin admin) {
         this.jdbc = jdbc;
         this.sessions = sessions;
+        this.admin = admin;
     }
 
     /** Answers with the token, and sets it as a cookie for browsers. */
@@ -62,18 +65,26 @@ class AuthController {
                     locked_until = case when locked_until is null and failed_logins + 1 >= ?
                         then now() + make_interval(mins => ?) end
                 where username = ? and active and (locked_until is null or locked_until <= now())
-                returning id, password_hash""", MAX_FAILURES, LOCK_MINUTES, username);
+                returning id, password_hash, locked_until is not null as locked""", MAX_FAILURES, LOCK_MINUTES, username);
         if (found.isEmpty()) {
             Passwords.matches(password, NOBODY);
             throw wrong();
         }
+        long id = (Long) found.getFirst().get("id");
         if (!Passwords.matches(password, (String) found.getFirst().get("password_hash"))) {
+            // Only known users are recorded: a stranger's tries must not fill the table.
+            UserAdmin.Actor who = UserAdmin.Actor.user(username);
+            admin.record(username, "sign-in-failed", who, null);
+            if (Boolean.TRUE.equals(found.getFirst().get("locked"))) {
+                admin.record(username, "locked", who, MAX_FAILURES + " wrong tries, locked " + LOCK_MINUTES
+                        + " minutes");
+            }
             throw wrong();
         }
-        long id = (Long) found.getFirst().get("id");
         jdbc.update("update sec_user set failed_logins = 0, locked_until = null, last_login_at = now() "
                 + "where id = ?", id);
         String token = sessions.create(id);
+        admin.record(username, "sign-in", UserAdmin.Actor.user(username), null);
         cookie(request, response, token, Duration.ofHours(Sessions.HOURS));
 
         Map<String, Object> answer = new LinkedHashMap<>();
@@ -97,7 +108,10 @@ class AuthController {
     @PostMapping(path = "/logout", consumes = MediaType.APPLICATION_JSON_VALUE)
     Map<String, Object> logout(@RequestBody Empty ignored, HttpServletRequest request,
             HttpServletResponse response) {
-        sessions.find(request).ifPresent(session -> sessions.end(session.tokenHash()));
+        sessions.find(request).ifPresent(session -> {
+            sessions.end(session.tokenHash());
+            admin.record(session.username(), "sign-out", UserAdmin.Actor.user(session.username()), null);
+        });
         cookie(request, response, "", Duration.ZERO);
         return Map.of("result", "signed out");
     }
@@ -123,6 +137,7 @@ class AuthController {
                 Passwords.hash(next), session.userId());
         jdbc.update("delete from sec_session where user_id = ? and token_hash <> ?", session.userId(),
                 session.tokenHash());
+        admin.record(session.username(), "password-changed", UserAdmin.Actor.user(session.username()), null);
         return Map.of("result", "password changed");
     }
 
