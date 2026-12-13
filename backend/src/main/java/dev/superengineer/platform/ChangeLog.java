@@ -22,14 +22,14 @@ class ChangeLog {
             select c.id, c.reason, c.created_at::text as created_at,
                    e.entity, e.field,
                    -- A service's file can be long: only its size is listed. The whole of it is read by entry number.
-                   case when e.entity = 'service' and e.field like '%.%' then e.id end as entry,
-                   case when e.entity = 'service' and e.field like '%.%' and e.old_value is not null
+                   case when e.entity in ('service', 'screen') and e.field like '%.%' then e.id end as entry,
+                   case when e.entity in ('service', 'screen') and e.field like '%.%' and e.old_value is not null
                         then (length(rtrim(e.old_value, E'\\n')) - length(replace(rtrim(e.old_value, E'\\n'), E'\\n', ''))
                               + 1) || ' lines' else e.old_value end as old_value,
-                   case when e.entity = 'service' and e.field like '%.%' and e.new_value is not null
+                   case when e.entity in ('service', 'screen') and e.field like '%.%' and e.new_value is not null
                         then (length(rtrim(e.new_value, E'\\n')) - length(replace(rtrim(e.new_value, E'\\n'), E'\\n', ''))
                               + 1) || ' lines' else e.new_value end as new_value,
-                   coalesce(i.code, f.code || ' ' || l.relation || ' ' || t.code, m.code, r.code, e.service, e.menu) as code
+                   coalesce(i.code, f.code || ' ' || l.relation || ' ' || t.code, m.code, r.code, e.service, e.menu, e.screen) as code
             from req_change c
             join req_change_entry e on e.change_id = c.id
             left join req_item i on i.id = e.item_id
@@ -64,7 +64,7 @@ class ChangeLog {
     /** One entry with its whole old and new value. */
     Map<String, Object> entry(long id) {
         return jdbc.queryForList("""
-                select e.entity, coalesce(e.service, '') as service, e.field, e.old_value, e.new_value
+                select e.entity, coalesce(e.service, e.screen, '') as service, e.field, e.old_value, e.new_value
                 from req_change_entry e where e.id = ?""", id)
                 .stream().findFirst().orElseThrow(() -> notFound("no such entry"));
     }
@@ -81,9 +81,10 @@ class ChangeLog {
         if (kind != null && !kind.isBlank()) {
             where.append(switch (kind) {
                 case "services" -> " and e.entity = 'service'";
-                case "requirements" -> " and e.entity not in ('service', 'menu')";
+                case "requirements" -> " and e.entity not in ('service', 'menu', 'screen')";
                 case "menus" -> " and e.entity = 'menu'";
-                default -> throw bad("kind is requirements, services or menus");
+                case "screens" -> " and e.entity = 'screen'";
+                default -> throw bad("kind is requirements, services, menus or screens");
             });
         }
         if (code != null && !code.isBlank()) {

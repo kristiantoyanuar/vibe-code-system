@@ -17,6 +17,27 @@ services:
     stop_grace_period: 30s
     restart: "on-failure:3"
 
+  # The browser add-on (docs/screens-design.md): the box above plus Chromium and the screen runner, built on top of it.
+  # Start it INSTEAD of the box, with the same data: "docker compose stop box" then
+  # "docker compose --profile browser up -d --build --wait box-browser". Not started or built by a plain "up".
+  box-browser:
+    profiles: [browser]
+    build:
+      context: .
+      dockerfile: box/Dockerfile
+      target: box-browser
+    image: veridia-finance-box-browser:0.1.0
+    ports:
+      - "127.0.0.1:8400:80"
+    volumes:
+      - data:/var/lib/postgresql/data
+      - code:/var/lib/code
+    environment:
+      INSTALL_PASSWORD_HASH: ${INSTALL_PASSWORD_HASH:-}
+    mem_limit: 2560m
+    stop_grace_period: 30s
+    restart: "on-failure:3"
+
   # Only started with "--profile public" (install.sh does). Not needed on one's own machine.
   caddy:
     profiles: [public]

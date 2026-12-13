@@ -7,6 +7,8 @@ export type MenuEntry = {
   code: string;
   title: string;
   section: string | null;
+  /** The screen the entry opens; without one it opens a placeholder. */
+  screen: string | null;
   requirements: string[];
   path: { code: string; name: string }[];
 };
@@ -48,6 +50,33 @@ export const signOut = () => call("/api/auth/logout", {});
 
 export const changePassword = (currentPassword: string, newPassword: string) =>
   call("/api/auth/password", { currentPassword, newPassword });
+
+/** Any call a screen makes: the user's own, with the cookie, to an address under /api/s/. */
+export async function send(method: string, path: string, body?: object): Promise<unknown> {
+  const response = await fetch(path, {
+    method,
+    headers: body ? { "Content-Type": "application/json" } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  }).catch(() => {
+    throw new ApiError(0, "The server cannot be reached");
+  });
+  const text = await response.text();
+  let answer: unknown;
+  try {
+    answer = text ? JSON.parse(text) : undefined;
+  } catch {
+    answer = undefined; // not JSON: a plain answer has nothing to show
+  }
+  if (!response.ok) {
+    const message = (answer as { message?: string } | undefined)?.message;
+    throw new ApiError(response.status, message || `The server answered ${response.status}`);
+  }
+  return answer;
+}
+
+/** The live page of a screen, if the signed-in user may see it. The draft is for a test sign-in only. */
+export const screen = (name: string, draft = false) =>
+  call<{ name: string; version: number | null; definition: unknown }>(`/api/screens/${draft ? "draft" : "live"}/${encodeURIComponent(name)}`);
 
 export const menu = () => call<MenuEntry[]>("/api/menu");
 

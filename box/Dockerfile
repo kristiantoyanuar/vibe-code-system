@@ -32,7 +32,10 @@ WORKDIR /src
 COPY mcp-server/ ./
 RUN --mount=type=cache,target=/root/.m2 mvn -B -q package -DskipTests
 
-FROM postgres:17
+# The box itself. Two images are made from it (docs/screens-design.md, step 5b): "box", the normal one and the last
+# stage, so that a build with no target gives it; and "box-browser", the same plus the browser add-on. A build of "box"
+# does not run the stages of the add-on.
+FROM postgres:17 AS core
 RUN apt-get update && apt-get install -y --no-install-recommends nginx git && rm -rf /var/lib/apt/lists/*
 # The Git copy of what is built. A new volume here takes this owner.
 RUN mkdir /var/lib/code && chown nobody:nogroup /var/lib/code
@@ -53,3 +56,28 @@ STOPSIGNAL SIGTERM
 HEALTHCHECK --interval=5s --timeout=3s --retries=24 CMD bash -c 'exec 3<>/dev/tcp/127.0.0.1/80 && printf "GET /api/health HTTP/1.0\r\n\r\n" >&3 && grep -q "\"engine\":\"UP\"" <&3'
 ENTRYPOINT []
 CMD ["start-box"]
+
+# The runner's one library, without a browser: playwright-core drives the Chromium of the distribution.
+FROM node:24-slim AS runner
+WORKDIR /src
+COPY screen-runner/package.json screen-runner/package-lock.json screen-runner/.npmrc ./
+RUN npm ci --omit=dev --no-audit --no-fund
+
+# The browser add-on: Chromium and Node from Debian (the packages a native install uses), fonts so that text is not
+# boxes, and the runner. Started in place of the box: compose.yaml, profile "browser".
+FROM core AS box-browser
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends chromium nodejs fonts-liberation fonts-noto-core \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=runner /src/node_modules /opt/screen-runner/node_modules
+COPY screen-runner/package.json screen-runner/runner.mjs /opt/screen-runner/
+COPY box/start-browser.sh /usr/local/bin/start-box-browser
+# The main app finds the runner here; the runner opens the box through nginx, which listens on 80 inside.
+ENV BROWSER_URL=http://127.0.0.1:8090 \
+    RUNNER_SITE=http://127.0.0.1:80 \
+    CHROMIUM_PATH=/usr/bin/chromium \
+    HOME=/tmp
+CMD ["start-box-browser"]
+
+# Last, so that it is what a build with no target makes: the normal box, exactly as "core".
+FROM core AS box

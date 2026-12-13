@@ -207,7 +207,7 @@ final class BoxExportCheck {
         check(manifest.path("platformMigration").asText().equals(jdbc.queryForObject("""
                 select version from platform_schema_history where success and version is not null
                 order by installed_rank desc limit 1""", String.class)), "platformMigration: " + manifest.path("platformMigration"));
-        check(manifest.path("platformMigration").asText().equals("17"), "the newest migration is 17");
+        check(manifest.path("platformMigration").asText().equals("19"), "the newest migration is 19");
         JsonNode counts = manifest.path("counts");
         Map<String, String> queries = new LinkedHashMap<>();
         queries.put("requirements", "select count(*) from req_item");
@@ -218,6 +218,7 @@ final class BoxExportCheck {
                 + "where r.role = 'ADMIN' and u.active");
         queries.put("processVersions", "select count(*) from adm_definition where type = 'bpmn'");
         queries.put("serviceVersions", "select count(*) from adm_service_version");
+        queries.put("screenVersions", "select count(*) from adm_screen_version");
         queries.put("migrations", "select count(*) from adm_migration");
         for (Map.Entry<String, String> query : queries.entrySet()) {
             check(counts.has(query.getKey()) && counts.path(query.getKey()).asLong()

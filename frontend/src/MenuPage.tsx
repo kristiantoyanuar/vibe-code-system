@@ -1,7 +1,8 @@
 import { Tag, Tile } from "@carbon/react";
 import type { MenuEntry } from "./api";
+import { PageView } from "./PageView";
 
-/** The page of a menu entry. Screens are not built yet, so it only says what the entry is for. */
+/** The page of a menu entry: its screen if it has one, else a placeholder that says what the entry is for. */
 export function MenuPage({ entry }: { entry: MenuEntry | undefined }) {
   if (!entry) {
     return (
@@ -11,6 +12,7 @@ export function MenuPage({ entry }: { entry: MenuEntry | undefined }) {
       </>
     );
   }
+  if (entry.screen) return <PageView name={entry.screen} params={{}} />;
   return (
     <>
       <h1 className="page-title">{entry.title}</h1>

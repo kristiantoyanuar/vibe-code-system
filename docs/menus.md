@@ -3,7 +3,7 @@
 28 November 2026.
 
 A menu entry has a code (`journals`, used in the page address `#m/journals`), a title, a position, one or more
-requirement codes and optionally a section. Nothing else is stored.
+requirement codes and optionally a section and a screen. Nothing else is stored.
 
 | What | Follows from |
 | --- | --- |
@@ -19,6 +19,10 @@ requirement codes and optionally a section. Nothing else is stored.
   modules stop at two). Entries with the same text in a module share the heading. In `menu_save`, leaving `section`
   out keeps it and an empty one removes it.
 - An entry does not count as implementing a requirement.
+- **Screen** (`V18`, 13 December 2026): an entry with a `screen` (a screen name, `screens-design.md`) opens that screen; one
+  without opens the placeholder. `menu_save` refuses a name that is not a screen (draft or live). Left out keeps it, empty
+  removes it. An entry whose screen is not deployed shows "Not available". `menu_list` and `/api/menu` show the field.
+  The entry's roles also decide who may fetch the screen (`GET /api/screens/live/{name}`), and the screens it opens.
 - **Hiding an entry protects nothing.** Each service checks the roles itself.
 
 ## Tools and APIs
@@ -32,7 +36,7 @@ requirement codes and optionally a section. Nothing else is stored.
 
 ## Change record
 
-Triggers record creation, title, section, position, each requirement added or removed, and removal. The admin app's
+Triggers record creation, title, section, screen, position, each requirement added or removed, and removal. The admin app's
 **Changes** tab shows them (filter **Menus**, also found by item code and module), as does `change_list`.
 
 ## Where it lives
@@ -42,4 +46,5 @@ Tables `adm_menu`, `adm_menu_requirement` (`V13`), `MenuController.java`, `MenuT
 
 ## Not built
 
-Screens: an entry opens a placeholder. Pages described as data are the next step.
+Screens are built (`screens-design.md`, steps 1 to 4). Not yet: the browser add-on, `screen_preview`, `screen_test` and
+the test gate.

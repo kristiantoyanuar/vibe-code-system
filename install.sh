@@ -23,9 +23,11 @@ BRANCH="${BRANCH:-main}"
 DIR="${INSTALL_DIR:-$HOME/vibe-code-system}"
 BOX_URL="${BOX_URL:-http://127.0.0.1:8400}"
 MARK=/etc/super-engineer/installed
+WITH_BROWSER=no
 for arg in "$@"; do
   case "$arg" in
     --native) ;;   # the only way now; kept so that old command lines still work
+    --with-browser) WITH_BROWSER=yes ;;   # the browser add-on for screen previews (docs/installer.md; not run yet)
     *) echo "Unknown option: $arg" >&2; exit 1 ;;
   esac
 done
@@ -330,7 +332,7 @@ fi
 hash=""
 if [ "$KEEP" = no ]; then hash=$(openssl passwd -apr1 "$INSTALL_PASSWORD"); fi
 say "Installing (the first build takes several minutes)"
-SRC="$DIR" SITE_ADDRESS="${SITE_ADDRESS:-}" TLS_MODE="$TLS_MODE" INSTALL_PASSWORD_HASH="$hash" bash "$DIR/box/native-install.sh"
+SRC="$DIR" SITE_ADDRESS="${SITE_ADDRESS:-}" TLS_MODE="$TLS_MODE" INSTALL_PASSWORD_HASH="$hash" WITH_BROWSER="$WITH_BROWSER" bash "$DIR/box/native-install.sh"
 install -d -m 755 /etc/super-engineer && date -u +%FT%TZ > "$MARK"
 
 # ---------------------------------------------------------------- 5. the first user

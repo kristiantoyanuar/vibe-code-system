@@ -14,6 +14,7 @@ SRC="${SRC:?SRC is the repository directory}"
 SITE_ADDRESS="${SITE_ADDRESS:-}"
 TLS_MODE="${TLS_MODE:-domain}"
 INSTALL_PASSWORD_HASH="${INSTALL_PASSWORD_HASH:-}"
+WITH_BROWSER="${WITH_BROWSER:-no}"
 APP=/opt/platform
 CODE=/var/lib/code
 LOGS=/var/log/super-engineer
@@ -331,6 +332,89 @@ E
 fi
 svc_enable super-engineer-platform super-engineer-mcp
 svc_restart super-engineer-platform super-engineer-mcp
+
+# ---------------------------------------------------------------- 6b. the browser add-on, only with --with-browser
+# NOT RUN on any real machine yet (docs/installer.md). Chromium and the screen runner (docs/screens-design.md, step 5b):
+# the runner is one more service, on 127.0.0.1:8090, and the platform is told where it is. Without the flag a run does
+# not touch it, so an installed add-on stays.
+if [ "$WITH_BROWSER" = yes ]; then
+  say "Installing the browser add-on (Chromium, Node, the screen runner)"
+  . /etc/os-release
+  if [ "$FAMILY" = alpine ]; then
+    apk add -q chromium nodejs npm font-liberation
+    BROWSER_BIN=/usr/bin/chromium
+  elif [ "${ID:-}" = ubuntu ]; then
+    # The Ubuntu package "chromium" is a snap stub, which does not run as a service: use the browser Playwright
+    # downloads, with its libraries, into a folder the runner's user can read.
+    apt-get install -y -qq nodejs npm fonts-liberation >/dev/null
+    BROWSER_BIN=""
+  else
+    apt-get install -y -qq chromium nodejs npm fonts-liberation >/dev/null
+    BROWSER_BIN=/usr/bin/chromium
+  fi
+  rm -rf "$APP/screen-runner" && install -d -m 755 "$APP/screen-runner"
+  cp "$SRC/screen-runner/package.json" "$SRC/screen-runner/package-lock.json" "$SRC/screen-runner/.npmrc" \
+     "$SRC/screen-runner/runner.mjs" "$APP/screen-runner/"
+  ( cd "$APP/screen-runner" && npm ci --omit=dev --no-audit --no-fund >/dev/null )
+  if [ -z "$BROWSER_BIN" ]; then
+    ( cd "$APP/screen-runner" && PLAYWRIGHT_BROWSERS_PATH="$APP/screen-runner/browsers" \
+        node node_modules/playwright-core/cli.js install --with-deps chromium >/dev/null )
+  fi
+  chmod -R a+rX "$APP/screen-runner"
+  install -d -m 755 /etc/super-engineer
+  touch /etc/super-engineer/platform.env
+  grep -q '^BROWSER_URL=' /etc/super-engineer/platform.env \
+    || echo 'BROWSER_URL=http://127.0.0.1:8090' >> /etc/super-engineer/platform.env
+  NODE_BIN=$(command -v node)
+  if [ "$FAMILY" = debian ]; then
+    cat > /etc/systemd/system/super-engineer-browser.service <<E
+[Unit]
+Description=Super Engineer browser add-on (screen runner)
+After=super-engineer-platform.service nginx.service
+
+[Service]
+User=superengineer
+WorkingDirectory=$APP/screen-runner
+Environment=RUNNER_SITE=http://127.0.0.1:8400
+${BROWSER_BIN:+Environment=CHROMIUM_PATH=$BROWSER_BIN}
+Environment=PLAYWRIGHT_BROWSERS_PATH=$APP/screen-runner/browsers
+Environment=HOME=/tmp
+ExecStart=$NODE_BIN $APP/screen-runner/runner.mjs
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
+E
+    systemctl daemon-reload
+  else
+    cat > /etc/init.d/super-engineer-browser <<E
+#!/sbin/openrc-run
+description="Super Engineer browser add-on (screen runner)"
+export RUNNER_SITE="http://127.0.0.1:8400"
+export CHROMIUM_PATH="$BROWSER_BIN"
+export HOME=/tmp
+command="$NODE_BIN"
+command_args="$APP/screen-runner/runner.mjs"
+command_user="superengineer:superengineer"
+directory="$APP/screen-runner"
+supervisor="supervise-daemon"
+respawn_delay=5
+output_log="$LOGS/browser.log"
+error_log="$LOGS/browser.log"
+depend() { need net; use super-engineer-platform; }
+E
+    chmod 755 /etc/init.d/super-engineer-browser
+    # OpenRC's platform service does not read platform.env: give it the address through its conf.d file.
+    grep -q '^export BROWSER_URL' /etc/conf.d/super-engineer-platform \
+      || echo 'export BROWSER_URL="http://127.0.0.1:8090"' >> /etc/conf.d/super-engineer-platform
+  fi
+  svc_enable super-engineer-browser
+  svc_restart super-engineer-platform super-engineer-browser
+fi
 
 # ---------------------------------------------------------------- 7. Caddy, only when there is a public address
 # Settings are kept in /etc/super-engineer/caddy.env so that a later run, with no address given, keeps them.

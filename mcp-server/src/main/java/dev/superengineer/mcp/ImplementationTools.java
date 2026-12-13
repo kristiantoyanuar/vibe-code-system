@@ -11,9 +11,9 @@ import org.springframework.stereotype.Component;
 @Component
 class ImplementationTools {
 
-    private static final String KIND = "migration, process or service";
-    private static final String NAME = "Process or service name; may be left out for a migration";
-    private static final String VERSION = "Process or service version, or the migration's number";
+    private static final String KIND = "migration, process, service or screen";
+    private static final String NAME = "Process, service or screen name; may be left out for a migration";
+    private static final String VERSION = "Process, service or screen version, or the migration's number";
     private static final String REASON = "Why, in words that will make sense later; the change record keeps it";
 
     private final MainApi api;
@@ -48,7 +48,7 @@ class ImplementationTools {
 
     @McpTool(name = "implementation_link",
             description = "Link requirements to something already built, or with remove=true take away one wrong "
-                    + "link. New work is linked by migration_apply, process_save and service_deploy. Link only what "
+                    + "link. New work is linked by migration_apply, process_save, service_deploy and screen_deploy. Link only what "
                     + "the artifact really does: read it first.",
             annotations = @McpTool.McpAnnotations(
                     readOnlyHint = false, destructiveHint = false, idempotentHint = true, openWorldHint = false))

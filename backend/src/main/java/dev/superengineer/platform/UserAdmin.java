@@ -31,6 +31,8 @@ class UserAdmin {
     record UserChange(String username, String displayName, List<String> roles, Boolean active) {}
 
     static final String ADMIN = "ADMIN";
+    /** Test users (screen previews and tests) are named this way and made only by the platform (TestSessions). */
+    static final String TEST_PREFIX = "test.";
 
     private static final Pattern USERNAME = Pattern.compile("[a-z][a-z0-9._-]{1,49}");
 
@@ -67,6 +69,10 @@ class UserAdmin {
         }
         jdbc.execute("lock table sec_user in share row exclusive mode");
         Long id = find(username);
+        if (id == null && username.startsWith(TEST_PREFIX)) {
+            throw bad("the prefix '" + TEST_PREFIX + "' is kept for the platform's test users");
+        }
+        refuseTestUser(id);
         List<String> roles = change.roles() == null ? null : change.roles().stream().distinct().toList();
         List<String> held = id == null ? List.of()
                 : jdbc.queryForList("select role from sec_user_role where user_id = ?", String.class, id);
@@ -129,6 +135,7 @@ class UserAdmin {
         if (id == null) {
             throw notFound("no user called '" + username + "'");
         }
+        refuseTestUser(id);
         String password = Passwords.temporary();
         jdbc.update("update sec_user set password_hash = ?, must_change_password = true, failed_logins = 0, "
                 + "locked_until = null where id = ?", Passwords.hash(password), id);
@@ -141,6 +148,14 @@ class UserAdmin {
     void record(String username, String kind, Actor actor, String detail) {
         jdbc.update("insert into sec_user_event (kind, username, actor, source, detail) values (?, ?, ?, ?, ?)",
                 kind, username, actor.name(), actor.source(), detail);
+    }
+
+    /** A test user has no password and nobody changes it: it is made and used by the platform alone. */
+    private void refuseTestUser(Long id) {
+        if (id != null && Boolean.TRUE.equals(jdbc.queryForObject(
+                "select test_user from sec_user where id = ?", Boolean.class, id))) {
+            throw bad("this is a test user of the platform: it cannot be changed, and it has no password");
+        }
     }
 
     private Long find(String username) {

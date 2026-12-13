@@ -26,6 +26,11 @@ class MainApi {
                 .retrieve().body(String.class));
     }
 
+    String put(Object body, Function<UriBuilder, URI> uri) {
+        return call(() -> client.put().uri(uri).contentType(MediaType.APPLICATION_JSON).body(body)
+                .retrieve().body(String.class));
+    }
+
     private String call(java.util.function.Supplier<String> request) {
         try {
             return request.get();

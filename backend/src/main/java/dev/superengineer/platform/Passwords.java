@@ -25,8 +25,14 @@ final class Passwords {
         return ITERATIONS + ":" + encode(salt) + ":" + encode(derive(password, salt, ITERATIONS));
     }
 
+    /** A hash no password can match: what a test user has (V19). */
+    static final String NO_PASSWORD = "!";
+
     static boolean matches(String password, String stored) {
         String[] parts = stored.split(":");
+        if (parts.length != 3) {
+            return false;
+        }
         byte[] salt = Base64.getDecoder().decode(parts[1]);
         return MessageDigest.isEqual(Base64.getDecoder().decode(parts[2]),
                 derive(password, salt, Integer.parseInt(parts[0])));

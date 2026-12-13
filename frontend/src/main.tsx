@@ -5,7 +5,8 @@ import { me, menu, signOut, type Me, type MenuEntry } from "./api";
 import { Centered } from "./Centered";
 import { Home } from "./Home";
 import { MenuPage } from "./MenuPage";
-import { menuCodeAt, pageAt, pages } from "./pages";
+import { menuCodeAt, pageAt, pages, screenAt } from "./pages";
+import { PageView } from "./PageView";
 import { PasswordForm } from "./PasswordForm";
 import { Shell } from "./Shell";
 import { SignIn } from "./SignIn";
@@ -50,8 +51,9 @@ function App() {
 
   const code = menuCodeAt(hash);
   const entry = entries?.find((found) => found.code === code);
+  const opened = screenAt(hash);
   const page = pageAt(hash);
-  const title = code === undefined ? page.title : (entry?.title ?? "Not available");
+  const title = opened ? "Screen" : code === undefined ? page.title : (entry?.title ?? "Not available");
 
   useEffect(() => {
     document.title = `${user ? title : "Sign in"} - Super Engineer`;
@@ -98,9 +100,11 @@ function App() {
   }
 
   return (
-    <Shell user={user} hash={code === undefined ? page.hash : hash} menu={entries ?? []} onSignOut={leave}>
+    <Shell user={user} hash={code === undefined && !opened ? page.hash : hash} menu={entries ?? []} onSignOut={leave}>
       {alert}
-      {code !== undefined ? (
+      {opened ? (
+        <PageView key={hash} name={opened.name} params={opened.params} draft={opened.draft} />
+      ) : code !== undefined ? (
         entries ? (
           <MenuPage entry={entry} />
         ) : (

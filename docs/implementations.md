@@ -2,14 +2,14 @@
 
 27 November 2026. Requirement plan step 3.
 
-A **link** says that one version of an artifact (a migration, a process or a service) implements a requirement as it
+A **link** says that one version of an artifact (a migration, a process, a service or a screen) implements a requirement as it
 read at that time. It records what the builder says; **it does not prove the code works.**
 
 ## Linking
 
 | How | When |
 | --- | --- |
-| `migration_apply`, `process_save`, `service_deploy` take `requirements` | Always required, at least one. A service gives the full list at every deploy |
+| `migration_apply`, `process_save`, `service_deploy`, `screen_deploy` take `requirements` | Always required, at least one. A service gives the full list at every deploy |
 | `implementation_link` | For things built before, or to remove a wrong link |
 
 Unknown, dropped and role codes are refused and nothing is published. The codes are checked first. Since 12 December
@@ -27,7 +27,7 @@ Linking itself is unchanged: a link still records what the builder says, and a p
 | complete | The user agreed it is finished (`implementation_complete`) |
 | outdated | The requirement's title or description changed after it was linked or completed |
 
-"In use" means: any migration, the newest process version, the running service version. Complete needs at least one
+"In use" means: any migration, the newest process version, the running service version, the live screen version. Complete needs at least one
 link in use to the requirement as it reads now.
 
 ## Where
@@ -42,5 +42,8 @@ recorded with `implementation_complete`.
 
 ## Not built
 
+Screens (`V18`, kind `screen`, 13 December 2026): `screen_deploy` names the codes like `service_deploy`, and
+`implementation_link` takes the kind `screen` with the screen's name and version. There is no test gate for screens yet.
+
 Tests as evidence for `implementation_complete` (step 2 of `development-tooling-design.md`; the Quality tab shows test
-results by requirement, but completion does not read them), and links for pages, which do not exist yet.
+results by requirement, but completion does not read them).

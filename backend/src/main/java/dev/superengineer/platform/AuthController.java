@@ -64,7 +64,7 @@ class AuthController {
                     failed_logins = case when locked_until is null then failed_logins + 1 else 1 end,
                     locked_until = case when locked_until is null and failed_logins + 1 >= ?
                         then now() + make_interval(mins => ?) end
-                where username = ? and active and (locked_until is null or locked_until <= now())
+                where username = ? and active and not test_user and (locked_until is null or locked_until <= now())
                 returning id, password_hash, locked_until is not null as locked""", MAX_FAILURES, LOCK_MINUTES, username);
         if (found.isEmpty()) {
             Passwords.matches(password, NOBODY);

@@ -29,6 +29,9 @@ Overview is the landing page (Defined, Built, Tested, Live per module or release
 `admin-frontend/src/lifecycle.ts`, checked by `admin-frontend/checks/lifecycle.check.ts`); Tree, Board (was Tracker) and Tests (was Quality)
 are views of Requirements that keep their filters; `lens=` in the address narrows Requirements; a built requirement's page opens
 with its four-step strip; the chosen row opens in a drawer from the right (`Drawer.tsx`, closes with Esc or ✕); one toolbar row per view (`Toolbar.tsx`). Routes `#tracker` and `#quality` are unchanged.
+Screens (`docs/screens-design.md`, steps 1 to 4 built 2026-12-13, branch `screens`, awaits review): pages as JSON data shown by one renderer (`frontend/src/PageView.tsx`; kinds table, form, detail);
+`screen_list`, `screen_get`, `screen_save`, `screen_check`, `screen_deploy`, `screen_remove`; `menu_save` has a `screen`; versions, requirement codes and Git copy as for services; `V18`; NO test gate, preview or admin tab yet (steps 5 to 7).
+Browser add-on (`docs/screens-design.md` step 5, branch `screens-browser`, 2026-12-13, awaits review; optional, off by default): `screen-runner/` (Node, playwright-core, distro Chromium), Docker `--profile browser` service `box-browser`, `install.sh --with-browser` NOT RUN; `screen_preview`, test users `test.<role>` (`V19`, no password, 10 minute sessions), `/api/health` `browser`; read only (D1); `screen_test` and the gate are not built.
 Ahead of step 2: `docs/requirements-organisation-design.md` (change record, `depends_on`, priority and
 release and the admin tree with a Changes tab done 2026-11-27). The user has another agent working on GL content
 and the data model, so check recent changes before restarting the box.

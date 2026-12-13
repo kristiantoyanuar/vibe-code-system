@@ -23,12 +23,24 @@ class Sessions {
     static final String ADMIN_COOKIE_PATH = "/admin-api";
 
     record Session(String tokenHash, long userId, String username, String displayName, Set<String> roles,
-            boolean mustChangePassword, boolean fromCookie) {}
+            boolean mustChangePassword, boolean fromCookie, boolean testUser) {}
 
     private final JdbcTemplate jdbc;
 
     Sessions(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
+    }
+
+    /** A test session lasts this long (docs/screens-design.md): longer than a job (60 seconds), short enough to forget. */
+    static final int TEST_MINUTES = 10;
+
+    /** A session of a test user, which ends by itself. Returns the token, which only the runner keeps. */
+    String createTest(long userId) {
+        jdbc.update("delete from sec_session where expires_at < now()");
+        String token = Passwords.token();
+        jdbc.update("insert into sec_session (token_hash, user_id, expires_at) "
+                + "values (?, ?, now() + make_interval(mins => ?))", Passwords.tokenHash(token), userId, TEST_MINUTES);
+        return token;
     }
 
     /** Returns the token, which only its owner keeps. */
@@ -49,12 +61,12 @@ class Sessions {
         }
         String hash = Passwords.tokenHash(token);
         return jdbc.query("""
-                select u.id, u.username, u.display_name, u.must_change_password from sec_session s
+                select u.id, u.username, u.display_name, u.must_change_password, u.test_user from sec_session s
                 join sec_user u on u.id = s.user_id
                 where s.token_hash = ? and s.expires_at > now() and u.active""",
                 (row, i) -> new Session(hash, row.getLong("id"), row.getString("username"),
                         row.getString("display_name"), roles(row.getLong("id")),
-                        row.getBoolean("must_change_password"), !bearer),
+                        row.getBoolean("must_change_password"), !bearer, row.getBoolean("test_user")),
                 hash).stream().findFirst();
     }
 

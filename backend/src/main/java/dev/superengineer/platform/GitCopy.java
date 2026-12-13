@@ -24,7 +24,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * A Git copy of what is built: deployed service files, saved processes and applied migrations, one commit per publish.
+ * A Git copy of what is built: deployed service files and screens, saved processes and applied migrations, one commit per publish.
  * The database is the master and nothing is ever read back from the repository, except which publishes are already in
  * it. Commits are only added. See docs/git-copy-design.md.
  */
@@ -215,11 +215,12 @@ class GitCopy {
         String subject = "";
         List<String> codes = List.of();
         if (!lines.isEmpty() && lines.get(lines.size() - 1).startsWith(SOURCE)) {
-            // "service journal 3", "removal journal 12", "process x 1" or "migration 3".
+            // "service journal 3", "removal journal 12", "screen-removal journal 12", "process x 1" or "migration 3".
             String[] source = lines.remove(lines.size() - 1).substring(SOURCE.length()).split(" ");
             subject = switch (source[0]) {
                 case "migration" -> "migrations";
                 case "removal" -> "service " + source[1];
+                case "screen-removal" -> "screen " + source[1];
                 default -> source[0] + " " + source[1];
             };
         }
@@ -272,6 +273,32 @@ class GitCopy {
             publishes.add(new Publish("removal " + name + " " + row.getLong("id"),
                     row.getTimestamp("created_at").toInstant(), "service " + name + " removed", row.getString("reason"),
                     List.of(), "services/" + name, Map.of()));
+        });
+        // Screens: the page and the stored scenarios of each deployed version, in a folder of the screen's name.
+        jdbc.query("""
+                select screen, version, definition, scenarios::text as scenarios, note, created_at
+                from adm_screen_version order by screen, version""", row -> {
+            String name = row.getString("screen");
+            int version = row.getInt("version");
+            Map<String, String> files = new LinkedHashMap<>();
+            files.put("screens/" + name + "/page.json", row.getString("definition"));
+            read(row.getString("scenarios")).forEach((scenario, content) ->
+                    files.put("screens/" + name + "/tests/" + scenario + ".json", content));
+            publishes.add(new Publish("screen " + name + " " + version, row.getTimestamp("created_at").toInstant(),
+                    "screen " + name + " v" + version, row.getString("note"), codes("screen", name, version),
+                    "screens/" + name, files));
+        });
+        // A deployed screen that was taken off: its folder goes.
+        jdbc.query("""
+                select e.id, e.screen, c.reason, c.created_at
+                from req_change_entry e join req_change c on c.id = e.change_id
+                where e.entity = 'screen' and e.field = 'running version'
+                  and e.old_value is not null and e.new_value is null
+                order by e.id""", row -> {
+            String name = row.getString("screen");
+            publishes.add(new Publish("screen-removal " + name + " " + row.getLong("id"),
+                    row.getTimestamp("created_at").toInstant(), "screen " + name + " removed", row.getString("reason"),
+                    List.of(), "screens/" + name, Map.of()));
         });
         return publishes;
     }

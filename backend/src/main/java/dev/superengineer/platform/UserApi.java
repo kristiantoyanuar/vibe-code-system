@@ -33,7 +33,7 @@ class UserApi implements Users {
                    coalesce(u.locked_until > now(), false) as locked, u.last_login_at, u.created_at,
                    (select string_agg(r.role, ',' order by r.role) from sec_user_role r where r.user_id = u.id)
                        as roles
-            from sec_user u""";
+            from sec_user u where not u.test_user""";
 
     private final JdbcTemplate jdbc;
     private final UserAdmin admin;
@@ -65,6 +65,10 @@ class UserApi implements Users {
         String name = displayName == null ? "" : displayName.trim();
         if (name.isEmpty() || name.length() > 100) {
             throw rejected(Reason.INVALID, "displayName is 1 to 100 characters");
+        }
+        if (username.startsWith(UserAdmin.TEST_PREFIX)) {
+            throw rejected(Reason.INVALID, "the prefix '" + UserAdmin.TEST_PREFIX
+                    + "' is kept for the platform's test users");
         }
         String password = tempPassword == null ? Passwords.temporary() : checked(tempPassword, "tempPassword");
         jdbc.execute("lock table sec_user in share row exclusive mode");
@@ -184,14 +188,15 @@ class UserApi implements Users {
 
     @Override
     public Optional<UserInfo> getUser(String username) {
-        return jdbc.query(SELECT + " where u.username = ?", UserApi::info, username).stream().findFirst();
+        return jdbc.query(SELECT + " and u.username = ?", UserApi::info, username).stream().findFirst();
     }
 
     @Override
     public List<Event> events(EventQuery query) {
         EventQuery q = query == null ? new EventQuery(null, null, null, null, null, null) : query;
         StringBuilder sql = new StringBuilder(
-                "select id, at, kind, username, actor, source, detail from sec_user_event where true");
+                "select id, at, kind, username, actor, source, detail from sec_user_event "
+                        + "where username not in (select username from sec_user where test_user)");
         List<Object> args = new ArrayList<>();
         if (q.username() != null) {
             sql.append(" and username = ?");
@@ -241,8 +246,9 @@ class UserApi implements Users {
         return new UserAdmin.Actor(current().username(), service == null ? "service" : "service:" + service);
     }
 
+    /** A test user is not a person: services cannot see it or change it, and a new user cannot take its name. */
     private long id(String username) {
-        return jdbc.queryForList("select id from sec_user where username = ?", Long.class, username).stream()
+        return jdbc.queryForList("select id from sec_user where username = ? and not test_user", Long.class, username).stream()
                 .findFirst().orElseThrow(() -> rejected(Reason.UNKNOWN_USER, "no user called '" + username + "'"));
     }
 

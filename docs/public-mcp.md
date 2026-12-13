@@ -13,7 +13,7 @@ Caddy (configured by `caddy/Caddyfile`, installed by `box/native-install.sh` as 
 | --- | --- |
 | `/mcp` | The install password (nginx); a request with an `Origin` header is refused. |
 | `/admin/`, `/admin-api/` | **Two gates:** the install password (nginx), then the sign-in of an application user with the role `ADMIN`. |
-| `/` (the main app's pages) and `/api/...` | **The application's own sign-in only.** nginx has `auth_basic off` there on purpose: there is no install password on the main app. Services under `/api/s/` need a signed-in user; `/api/auth/`, `/api/menu`, `/api/roles` and `/api/health` are open. |
+| `/` (the main app's pages) and `/api/...` | **The application's own sign-in only.** nginx has `auth_basic off` there on purpose: there is no install password on the main app. Services under `/api/s/` need a signed-in user; `/api/auth/`, `/api/menu`, `/api/roles`, `/api/screens/live/` (a screen's page, needs a signed-in user) and `/api/health` are open. |
 
 Not public: **`/git/`** (the Git copy). Caddy answers it with 404, and nginx refuses anything that came through Caddy
 (so `/x/../git/app.git/`, which Caddy does not match, is also 404). Clone it through the tunnel. The rest of the

@@ -36,8 +36,8 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api")
 class MenuController {
 
-    record MenuChange(String code, String title, String section, List<String> requirements, Integer position,
-            String reason) {}
+    record MenuChange(String code, String title, String section, String screen, List<String> requirements,
+            Integer position, String reason) {}
 
     record Removal(String reason) {}
 
@@ -57,7 +57,7 @@ class MenuController {
     @GetMapping("/menus")
     List<Map<String, Object>> list() {
         List<Map<String, Object>> entries = new ArrayList<>();
-        for (Map<String, Object> row : jdbc.queryForList("select code, title, section, position from adm_menu")) {
+        for (Map<String, Object> row : jdbc.queryForList("select code, title, section, screen, position from adm_menu")) {
             String code = (String) row.get("code");
             Map<String, Object> entry = new LinkedHashMap<>(row);
             entry.put("requirements", jdbc.queryForList("""
@@ -109,10 +109,18 @@ class MenuController {
         if (change.section() != null && change.section().trim().length() > 40) {
             throw bad("section is up to 40 characters");
         }
+        String screenName = change.screen() == null ? null : change.screen().trim();
+        if (screenName != null && !screenName.isEmpty() && !Screens.NAME.matcher(screenName).matches()) {
+            throw bad("screen is a screen name: 2 to 50 lower case letters, digits and hyphens");
+        }
+        if (screenName != null && !screenName.isEmpty()
+                && jdbc.queryForList("select 1 from adm_screen where name = ?", screenName).isEmpty()) {
+            throw bad("there is no screen '" + screenName + "' (draft or live)");
+        }
         changes.reason(change.reason());
         jdbc.execute("lock table adm_menu in exclusive mode");
         Map<String, Object> current = jdbc
-                .queryForList("select title, section, position from adm_menu where code = ?", code)
+                .queryForList("select title, section, screen, position from adm_menu where code = ?", code)
                 .stream().findFirst().orElse(null);
         if (current == null && (title == null || change.requirements() == null)) {
             throw bad("a new entry needs a title and requirements");
@@ -125,12 +133,16 @@ class MenuController {
         // Left out keeps the section, empty takes the entry out of it.
         String section = change.section() == null ? current == null ? null : (String) current.get("section")
                 : change.section().isBlank() ? null : change.section().trim();
+        // The same for the screen: left out keeps it, empty makes the entry open the placeholder again.
+        String screen = screenName == null ? current == null ? null : (String) current.get("screen")
+                : screenName.isEmpty() ? null : screenName;
         if (current == null) {
-            jdbc.update("insert into adm_menu (code, title, section, position) values (?, ?, ?, ?)", code, title,
-                    section, position);
+            jdbc.update("insert into adm_menu (code, title, section, screen, position) values (?, ?, ?, ?, ?)", code,
+                    title, section, screen, position);
         } else {
-            jdbc.update("update adm_menu set title = ?, section = ?, position = ? where code = ?",
-                    Objects.requireNonNullElse(title, (String) current.get("title")), section, position, code);
+            jdbc.update("update adm_menu set title = ?, section = ?, screen = ?, position = ? where code = ?",
+                    Objects.requireNonNullElse(title, (String) current.get("title")), section, screen, position,
+                    code);
         }
         if (items != null) {
             List<Long> had = jdbc.queryForList("select item_id from adm_menu_requirement where menu = ?", Long.class,
@@ -188,7 +200,7 @@ class MenuController {
     }
 
     /** Roles with an agreed 'can' link to one of the entry's requirements. */
-    private List<String> roles(String menu) {
+    List<String> roles(String menu) {
         return jdbc.queryForList("""
                 select distinct f.code from adm_menu_requirement m
                 join req_item_current t on t.id = m.item_id and t.status <> 'dropped'

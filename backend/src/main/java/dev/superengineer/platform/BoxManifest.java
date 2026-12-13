@@ -98,12 +98,13 @@ class BoxManifest {
         counts.put("requirements", count(jdbc, "select count(*) from req_item"));
         counts.put("links", count(jdbc, "select count(*) from req_link"));
         counts.put("modules", count(jdbc, "select count(*) from module"));
-        counts.put("users", count(jdbc, "select count(*) from sec_user"));
+        counts.put("users", count(jdbc, "select count(*) from sec_user where not test_user"));
         counts.put("activeAdmins", count(jdbc, """
-                select count(*) from sec_user u where u.active
+                select count(*) from sec_user u where u.active and not u.test_user
                 and exists (select from sec_user_role r where r.user_id = u.id and r.role = 'ADMIN')"""));
         counts.put("processVersions", count(jdbc, "select count(*) from adm_definition where type = 'bpmn'"));
         counts.put("serviceVersions", count(jdbc, "select count(*) from adm_service_version"));
+        counts.put("screenVersions", count(jdbc, "select count(*) from adm_screen_version"));
         counts.put("migrations", count(jdbc, "select count(*) from adm_migration"));
         Map<String, Object> appTables = new LinkedHashMap<>();
         for (String table : jdbc.queryForList(

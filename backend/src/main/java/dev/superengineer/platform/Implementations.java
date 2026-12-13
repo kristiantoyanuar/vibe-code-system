@@ -94,7 +94,10 @@ class Implementations {
             case "service" -> jdbc.queryForList(
                     "select service from adm_service_version where service = ? and version = ?",
                     String.class, name, version);
-            default -> throw bad("kind is migration, process or service");
+            case "screen" -> jdbc.queryForList(
+                    "select screen from adm_screen_version where screen = ? and version = ?",
+                    String.class, name, version);
+            default -> throw bad("kind is migration, process, service or screen");
         };
         if (found.isEmpty() || (name != null && !name.isBlank() && !name.equals(found.getFirst()))) {
             throw notFound("there is no such " + kind + " version");

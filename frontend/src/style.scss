@@ -93,3 +93,53 @@
     margin-inline-start: 16rem;
   }
 }
+
+// Screens: pages built from data (PageView and the views of the three kinds).
+.screen-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: $spacing-05;
+  margin-bottom: $spacing-05;
+}
+
+.screen-toolbar .cds--form-item {
+  flex: 0 1 16rem;
+}
+
+.screen-empty {
+  margin: $spacing-05 0;
+  color: $text-secondary;
+}
+
+.screen-form {
+  display: grid;
+  gap: $spacing-05;
+  max-width: 30rem;
+}
+
+.screen-detail {
+  display: grid;
+  gap: $spacing-05;
+  max-width: 40rem;
+  margin-bottom: $spacing-06;
+
+  dt {
+    @include type-style("label-01");
+    color: $text-secondary;
+  }
+
+  dd {
+    @include type-style("body-compact-02");
+    margin: 0;
+  }
+}
+
+.screen-actions {
+  display: flex;
+  gap: $spacing-03;
+}
+
+.cds--data-table tr.clickable {
+  cursor: pointer;
+}

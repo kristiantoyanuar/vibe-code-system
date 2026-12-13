@@ -1,0 +1,14 @@
+{
+  "name": "screen-runner",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The browser add-on: opens a screen of the box in Chromium as a test user and returns a picture (docs/screens-design.md).",
+  "type": "module",
+  "scripts": {
+    "start": "node runner.mjs",
+    "check": "node check.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "1.66.0"
+  }
+}

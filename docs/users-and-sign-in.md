@@ -15,7 +15,7 @@ Three kinds of address (user decisions 2026-11-27 and 2026-12-10):
 Since 10 December 2026 this is also what a visitor from the internet reaches (Caddy passes the main app and the
 admin app on the public address): see "Public reach" below.
 
-Through nginx a browser reaches only `/api/s/`, `/api/auth/`, `/api/menu`, `/api/roles`, `/api/health` and
+Through nginx a browser reaches only `/api/s/`, `/api/auth/`, `/api/menu`, `/api/roles`, `/api/health`, `/api/screens/live/` and
 `/admin-api/`; every other `/api/...` answers `404`. The platform API (user management, migrations, deploys) is
 reached by the programs on the box on `127.0.0.1:8080`, which only they can reach: the MCP server, and `install.sh`
 for the first user. They send no sign-in. Without more, anyone who can run a program on the box, or reach `/mcp`,
@@ -217,7 +217,20 @@ writer.
 Tables `sec_user`, `sec_user_role`, `sec_session` (`V12`). `AuthController`, `UserController`, `Sessions`,
 `Passwords`, `ServiceSignIn`, `AdminSignIn`; `UserAdmin` (what the admin tools and sign-in do, and the record of events)
 and `UserApi` (what service code gets), table `sec_user_event` (`V17`). Tests: `AuthCheck`, `UserApiCheck` and
-`AdminSignInCheck` in `box/check.sh`.
+`AdminSignInCheck` in `box/check.sh`; `TestSessions` and `TestSessionCheck` for test users.
+
+## Test users (13 December 2026, branch `screens-browser`)
+
+For screen previews (`docs/screens-design.md`): one user per role, `test.<role>` (for example `test.clerk`,
+`test.admin`), made by the platform on the first preview, never by a person (`V19`, `sec_user.test_user`).
+
+| Rule | How |
+| --- | --- |
+| No password | The hash is `!`; a constraint keeps it so, and no password matches it. `/api/auth/login` refuses these users and does not count the try |
+| Session | Minted by the main app for the runner only: 10 minutes, ended when the job ends, expired ones deleted at the next job and at start-up. Loopback platform API only (not in nginx, refused on the admin port) and only when the browser add-on is installed |
+| Record | `sec_user_event`: `created`, `sign-in`, `sign-out`, with the detail "screen test" |
+| Seen | Not listed (`/api/users`, the admin Users view, the service API `Users`), not counted (`BoxManifest`), not found by services. They cannot be changed or reset, and the name prefix `test.` cannot be used for a real user |
+| Draft | `GET /api/screens/draft/{name}` answers a test session only; an ADMIN's own session gets 403 |
 
 ## Menu
 

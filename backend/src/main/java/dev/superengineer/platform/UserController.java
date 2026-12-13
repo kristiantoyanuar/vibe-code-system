@@ -51,7 +51,7 @@ class UserController {
                        u.last_login_at::text as last_login_at, u.created_at::text as created_at,
                        (select string_agg(r.role, ',' order by r.role) from sec_user_role r where r.user_id = u.id)
                            as roles
-                from sec_user u order by u.username""", (row, i) -> {
+                from sec_user u where not u.test_user order by u.username""", (row, i) -> {
             Map<String, Object> user = new LinkedHashMap<>();
             user.put("username", row.getString("username"));
             user.put("displayName", row.getString("display_name"));
