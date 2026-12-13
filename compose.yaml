@@ -1,10 +1,10 @@
-name: super-engineer
+name: veridia-finance
 services:
   box:
     build:
       context: .
       dockerfile: box/Dockerfile
-    image: super-engineer-box:0.1.0
+    image: veridia-finance-box:0.1.0
     ports:
       - "127.0.0.1:8400:80"
     volumes:

@@ -36,7 +36,8 @@ public interface TestContext {
 
     /**
      * Who {@link Users#current()} answers from now on: a username (it need not exist) and role codes, which must be
-     * agreed roles or ADMIN. Until this is called there is no user, as outside a request.
+     * agreed roles or ADMIN. Until this is called there is no user, as outside a request. The user API's writes are
+     * recorded as this user, and rolled back with the test.
      */
     void as(String username, String... roles);
 

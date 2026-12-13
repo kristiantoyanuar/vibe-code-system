@@ -187,6 +187,23 @@ final class AuthCheck {
         token = token(login(temporary));
         expect(post("/api/auth/password", Map.of("currentPassword", temporary, "newPassword", PASSWORD), token), 200, "");
         expect(post("/api/users/bob/reset-password", Map.of(), null), 404, "no user");
+
+        // The record of what happened to users: who, from where, and never a secret.
+        check(events("ana", "created", "platform-admin", "admin-tool") == 1, "the creation is recorded");
+        check(events("ana", "roles-changed", "platform-admin", "admin-tool") >= 2, "role changes are recorded");
+        check(events("ana", "password-reset", "platform-admin", "admin-tool") == 1,
+                "a reset by the admin tools is recorded as such");
+        check(events("ana", "sign-in-failed", "ana", "sign-in") >= 5, "wrong passwords are recorded");
+        check(events("ana", "locked", "ana", "sign-in") == 1, "the lock is recorded once");
+        check(events("ana", "sign-in", "ana", "sign-in") >= 2, "sign-ins are recorded");
+        check(events("ana", "password-changed", "ana", "sign-in") >= 2, "own password changes are recorded");
+        check(events("bob", "sign-in-failed", "bob", "sign-in") == 0, "a stranger's tries are not recorded");
+        check(jdbc.queryForObject("select count(*) from sec_user_event where detail ilike '%' || ? || '%' "
+                + "or detail ilike '%' || ? || '%'", Integer.class, temporary, PASSWORD) == 0,
+                "no event holds a password");
+        refused("update sec_user_event set actor = 'x'");
+        refused("delete from sec_user_event");
+        refused("truncate sec_user_event");
         // Kept for after the restart.
         jdbc.execute("create table check_token (token text)");
         jdbc.update("insert into check_token values (?)", token);
@@ -197,6 +214,11 @@ final class AuthCheck {
         expect(get("/api/s/who/me", token), 200, "\"roles\":[\"ADMIN\",\"CLERK\"]");
         expect(login(PASSWORD), 200, "\"mustChangePassword\":false");
         refused("delete from sec_user");
+    }
+
+    private static int events(String user, String kind, String actor, String source) {
+        return jdbc.queryForObject("select count(*) from sec_user_event where username = ? and kind = ? "
+                + "and actor = ? and source = ?", Integer.class, user, kind, actor, source);
     }
 
     private static HttpResponse<String> login(String password) throws Exception {

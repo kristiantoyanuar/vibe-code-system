@@ -528,7 +528,7 @@ class ServiceTester {
                 }
             }
             user = username;
-            ServiceSignIn.actAs(new Users.Caller(username, username, Set.of(roles)));
+            ServiceSignIn.actAs(new Users.Caller(username, username, Set.of(roles)), running.name);
         }
 
         @Override
