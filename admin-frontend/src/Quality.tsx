@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { API, type Release, useApi } from "./api";
 import { ModuleSelect, useModules } from "./modules";
 import {
-  allSuites, buildCoverage, failingSteps, filterByStatus, filterCoverage, filterSuites, groupSuites, historyLine, LABELS, ORDER,
+  allSuites, buildCoverage, subjectKey, subjectKind, failingSteps, filterByStatus, filterCoverage, filterSuites, groupSuites, historyLine, LABELS, ORDER,
   resultStatus, suiteOf, summarize,
   type Coverage, type Evidence, type Node, type Status, type Suite,
 } from "./coverage";
@@ -77,12 +77,15 @@ function Steps({ suite }: { suite: Suite }) {
     <ol className="steps">
       {steps.map((step) => (
         <li key={step.step} className={step.outcome}>
-          <Mark status={step.outcome === "passed" ? "passed" : step.outcome === "skipped" ? "notrun" : "failed"} /> step {step.step}
+          <Mark status={step.outcome === "passed" ? "passed" : step.outcome === "skipped" || step.outcome === "blocked" ? "notrun" : "failed"} /> step {step.step}
+          {step.what && <> {step.what}</>}
+          {step.outcome === "blocked" && <span className="muted"> blocked (read only)</span>}
           {step.request && <> {step.request}{step.status !== undefined && ` -> ${step.status}`}</>}
           {step.query && <> query {step.query}</>}
           {step.as && <span className="muted"> as {step.as}</span>}
           {step.durationMs !== undefined && <span className="muted"> {step.durationMs} ms</span>}
           {step.failures?.map((f, i) => <div key={i} className="message">{f}</div>)}
+          {step.message && step.outcome !== "passed" && <div className="message">{step.message}</div>}
         </li>
       ))}
     </ol>
@@ -94,17 +97,22 @@ function History({ suite }: { suite: Suite }) {
   return <p className="history" title="Recent runs of this test, newest first">{historyLine(suite.history) || "no earlier runs"}</p>;
 }
 
+/** The service's page; a screen has none until step 7 of the screens plan, so its name is shown as text with "screen". */
+function Subject({ row }: { row: Pick<Evidence, "service" | "subject_kind"> }) {
+  return subjectKind(row) === "screen" ? <>screen {row.service}</> : <a href={`#services/${row.service}`}>{row.service}</a>;
+}
+
 /** Where a test ran and with what version. */
 function Where({ row }: { row: Omit<Evidence, "code" | "proof"> }) {
   if (row.run_id === null || row.run_at === null) {
-    return <><a href={`#services/${row.service}`}>{row.service}</a> · {row.kind} · stored, never run</>;
+    return <><Subject row={row} /> · {row.kind} · stored, never run</>;
   }
   // The gate of a deploy runs before the version exists, so it has no version of its own: if its files are what runs,
   // it is the running version's.
   const version = row.run_version ?? (row.on_live_version ? row.live_version : null);
   return (
     <>
-      <a href={`#services/${row.service}`}>{row.service}</a> · {row.kind} · run #{row.run_id}
+      <Subject row={row} /> · {row.kind} · run #{row.run_id}
       {row.run_source && ` (${row.run_source === "deploy" ? "deploy gate" : row.run_source})`} ·{" "}
       {version === null ? "a draft" : `v${version}`}{row.on_live_version ? " (running)" : row.live_version ? `, now v${row.live_version}` : ", not running"} · {when(row.run_at)}
     </>
@@ -123,7 +131,7 @@ function TestRow({ row, suites }: { row: Evidence; suites: Suite[] }) {
         <div className="muted"><Where row={row} /></div>
         {row.message && <div className="message">{row.message}</div>}
         {broken.map((step) => (
-          <div key={step.step} className="message">step {step.step}{step.request && ` ${step.request}`}{step.status !== undefined && ` -> ${step.status}`}: {step.failures?.join("; ") ?? step.outcome}</div>
+          <div key={step.step} className="message">step {step.step}{step.what && ` ${step.what}`}{step.request && ` ${step.request}`}{step.status !== undefined && ` -> ${step.status}`}: {step.failures?.join("; ") ?? step.message ?? step.outcome}</div>
         ))}
         {suite && suite.history.length > 1 && <History suite={suite} />}
       </TableCell>
@@ -145,7 +153,7 @@ function Pane({ node, data }: { node: Node; data: Coverage }) {
       {node.kind === "requirement" && <p><Counts node={node} /></p>}
       <h3>{node.kind === "requirement" ? "Tests that name this requirement" : "Tests"}</h3>
       {node.tests.length ? (
-        <Table size="sm" className="tests"><TableBody>{node.tests.map((t) => <TestRow key={`${t.service}/${t.kind}/${t.test}`} row={t} suites={data.suites} />)}</TableBody></Table>
+        <Table size="sm" className="tests"><TableBody>{node.tests.map((t) => <TestRow key={`${subjectKey(t)}/${t.kind}/${t.test}`} row={t} suites={data.suites} />)}</TableBody></Table>
       ) : (
         <p className="muted">
           {node.kind === "requirement" && node.children.length ? "None by name; see its criteria." : "No test names it."}
@@ -155,7 +163,7 @@ function Pane({ node, data }: { node: Node; data: Coverage }) {
   );
 }
 
-const testKey = (s: Pick<Suite, "service" | "test" | "kind">) => `${s.service}|${s.kind}|${s.test}`;
+const testKey = (s: Pick<Suite, "service" | "subject_kind" | "test" | "kind">) => `${subjectKey(s)}|${s.kind}|${s.test}`;
 
 /** The detail of one test: its latest result, steps and recent runs. */
 function SuitePane({ suite, status }: { suite: Suite; status: Status }) {
@@ -171,7 +179,7 @@ function SuitePane({ suite, status }: { suite: Suite; status: Status }) {
         <p className="muted">{suite.outcome === "passed" ? "It names no requirement." : "A test that did not pass is stored without the codes it names."}</p>
       )}
       {suite.run_id === null ? (
-        <p className="muted">This stored scenario has no result yet. It runs with service_test and as the gate of a deploy.</p>
+        <p className="muted">This stored scenario has no result yet. It runs with {subjectKind(suite) === "screen" ? "screen_test" : "service_test"} and as the gate of a deploy.</p>
       ) : (
         <>
           <h3>Steps of the last run</h3>
@@ -302,7 +310,7 @@ export function Quality({ selected, params, refresh, lead }: Props) {
       {failures.length > 0 && (
         <p className="muted">
           {failures.length} failing {failures.length === 1 ? "test names" : "tests name"} no requirement:{" "}
-          {failures.map((f) => `${f.service}: ${f.test}`).join("; ")}.
+          {failures.map((f) => `${subjectKind(f) === "screen" ? "screen " : ""}${f.service}: ${f.test}`).join("; ")}.
         </p>
       )}
       <div className="split tracker single">
@@ -311,8 +319,8 @@ export function Quality({ selected, params, refresh, lead }: Props) {
             groups.length === 0 ? <Message empty={filtering ? "Nothing matches." : "No test has run yet."} /> : (
               <Table size="sm" className="tree quality"><TableBody>
                 {groups.flatMap((group) => [
-                  <TableRow key={group.service} className="folder">
-                    <TableCell><Mark status={group.status} /> {group.service} <span className="rollup">{group.live_version ? `v${group.live_version} running` : "not running"}</span></TableCell>
+                  <TableRow key={subjectKey(group)} className="folder">
+                    <TableCell><Mark status={group.status} /> {group.subject_kind === "screen" ? `screen ${group.service}` : group.service} <span className="rollup">{group.live_version ? `v${group.live_version} running` : "not running"}</span></TableCell>
                   </TableRow>,
                   ...group.tests.map(({ suite, status: st }) => (
                     <TableRow key={testKey(suite)} className="clickable" isSelected={testKey(suite) === openTest} onClick={() => set({ test: testKey(suite) })}>

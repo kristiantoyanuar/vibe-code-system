@@ -62,11 +62,13 @@ class ScreenController {
     private final MenuController menus;
     private final GitCopy git;
     private final Browser browser;
+    private final ScreenTester tester;
 
     ScreenController(JdbcTemplate jdbc, PlatformTransactionManager transactions, ChangeLog changes,
             Implementations implementations, ServiceHost services, Sessions sessions, MenuController menus,
-            GitCopy git, Browser browser) {
+            GitCopy git, Browser browser, ScreenTester tester) {
         this.browser = browser;
+        this.tester = tester;
         this.jdbc = jdbc;
         this.transaction = new TransactionTemplate(transactions);
         this.changes = changes;
@@ -80,7 +82,8 @@ class ScreenController {
     @GetMapping
     List<Map<String, Object>> list() {
         List<Map<String, Object>> screens = new ArrayList<>();
-        for (Map<String, Object> row : jdbc.queryForList("select name, definition, live_version from adm_screen order by name")) {
+        for (Map<String, Object> row : jdbc.queryForList("select name, definition, scenarios::text as scenarios, live_version "
+                + "from adm_screen order by name")) {
             String name = (String) row.get("name");
             Integer live = (Integer) row.get("live_version");
             Map<String, Object> answer = new LinkedHashMap<>();
@@ -89,7 +92,9 @@ class ScreenController {
             answer.put("kind", page.kind());
             answer.put("title", page.title());
             answer.put("liveVersion", live);
-            answer.put("draftDiffers", live == null || !row.get("definition").equals(version(name, live).get("definition")));
+            answer.put("scenarios", tester.stored((String) row.get("scenarios")).size());
+            answer.put("draftDiffers", live == null || !row.get("definition").equals(version(name, live).get("definition"))
+                    || !row.get("scenarios").equals(version(name, live).get("scenarios")));
             answer.put("requirements", live == null ? List.of() : codes(name, live));
             answer.put("apis", page.apis().stream().map(Screens.Api::text).distinct().sorted().toList());
             answer.put("menuEntries", jdbc.queryForList("select code from adm_menu where screen = ? order by code",
@@ -117,6 +122,10 @@ class ScreenController {
         answer.put("definitionOf", version == null ? "draft" : "version " + version);
         answer.put("definition", Screens.map(version == null ? (String) screen.get("definition")
                 : (String) version(name, version).get("definition")));
+        Map<String, Object> scenarios = new LinkedHashMap<>();
+        tester.stored(version == null ? (String) screen.get("scenarios") : (String) version(name, version).get("scenarios"))
+                .forEach((test, text) -> scenarios.put(test, Screens.map(text)));
+        answer.put("scenarios", scenarios);
         return answer;
     }
 
@@ -171,8 +180,10 @@ class ScreenController {
     }
 
     /**
-     * Saves the draft as the next version and shows it at once. Names requirement codes. There is no test gate yet
-     * (steps 5 and 6 of the design): the answer says so, and a reason given with skip_tests is recorded.
+     * Saves the draft as the next version and shows it at once. Names requirement codes. Unless skipped (skip_tests with
+     * a reason), a real deploy first runs all of the draft's scenarios in the browser add-on, and any failure, error,
+     * blocked step, skip or time out refuses it with nothing changed (ScreenTester.gate, the same rule as services).
+     * A dry run counts the scenarios and runs none.
      */
     @PostMapping(path = "/{name}/deploy", consumes = MediaType.APPLICATION_JSON_VALUE)
     synchronized ResponseEntity<Map<String, Object>> deploy(@PathVariable String name, @RequestBody Deployment request) {
@@ -183,6 +194,7 @@ class ScreenController {
             throw bad("skip_tests needs skip_tests_reason: say why the tests are not run. It is kept with the version");
         }
         String definition = (String) screen.get("definition");
+        String scenarios = (String) screen.get("scenarios");
         int version = jdbc.queryForObject(
                 "select coalesce(max(version), 0) + 1 from adm_screen_version where screen = ?", Integer.class, name);
         Screens.Page page = Screens.read(definition);
@@ -190,20 +202,26 @@ class ScreenController {
         if (page.errors().isEmpty()) {
             problems.addAll(missing(page));
         }
-        List<String> warnings = new ArrayList<>();
-        warnings.add("screens have no test gate yet (steps 5 and 6 of docs/screens-design.md): nothing but the format, "
-                + "the APIs and the opened screens was checked before this version was shown");
-        if (skip) {
-            warnings.add("skip_tests accepted and recorded with the version: " + request.skipTestsReason().strip());
-        }
         Map<String, Object> answer = new LinkedHashMap<>();
         if (dryRun) {
+            int count = tester.read(scenarios).size();
+            List<String> warnings = new ArrayList<>();
+            if (skip) {
+                warnings.add("skip_tests would be recorded with the version: " + request.skipTestsReason().strip());
+            } else if (count == 0) {
+                warnings.add("screen '" + name + "' has no scenarios, so nothing would check this version in a browser");
+            } else if (!browser.on()) {
+                warnings.add(count + " scenario" + (count == 1 ? "" : "s") + " would have to run and " + Browser.OFF
+                        + ": a real deploy would be refused unless skip_tests with skip_tests_reason is given");
+            }
             answer.put("dryRun", true);
             answer.put("ok", problems.isEmpty());
             answer.put("problems", problems);
             answer.put("nextVersion", version);
             answer.put("apis", page.apis().stream().map(Screens.Api::text).distinct().sorted().toList());
             answer.put("opens", page.opens());
+            answer.put("tests", Map.of("wouldRun", skip ? 0 : count, "scenarios", count, "browser", browser.status(),
+                    "ran", false));
             answer.put("warnings", warnings);
             return ResponseEntity.ok(answer);
         }
@@ -221,16 +239,20 @@ class ScreenController {
         if (!problems.isEmpty()) {
             throw bad("nothing was changed: " + String.join("; ", problems));
         }
+        String hash = hash(definition, scenarios);
+        // The last thing before the switch: all of the draft's scenarios, in the browser add-on. A failure refuses.
+        Map<String, Object> tests = tester.gate(name, scenarios, hash, skip,
+                request.skipTestsReason() == null ? null : request.skipTestsReason());
+        Long gateRun = (Long) tests.get("runId");
         String skipped = skip ? request.skipTestsReason().strip() : null;
         String codes = Screens.compact(targets.stream().map(Implementations.Target::code).toList());
         transaction.executeWithoutResult(status -> {
             changes.reason(request.note());
             jdbc.update("""
                     insert into adm_screen_version (screen, version, definition, scenarios, note, requirements,
-                                                    tests_skipped_reason, files_hash)
-                    values (?, ?, ?, ?::jsonb, ?, ?::jsonb, ?, ?)""",
-                    name, version, definition, screen.get("scenarios").toString(), request.note(), codes, skipped,
-                    hash(definition, screen.get("scenarios").toString()));
+                                                    gate_run_id, tests_skipped_reason, files_hash)
+                    values (?, ?, ?, ?::jsonb, ?, ?::jsonb, ?, ?, ?)""",
+                    name, version, definition, scenarios, request.note(), codes, gateRun, skipped, hash);
             jdbc.update("update adm_screen set live_version = ? where name = ?", version, name);
             implementations.record(targets, "screen", name, version, request.note());
         });
@@ -239,7 +261,10 @@ class ScreenController {
         answer.put("version", version);
         answer.put("apis", page.apis().stream().map(Screens.Api::text).distinct().sorted().toList());
         answer.put("opens", page.opens());
-        answer.put("warnings", warnings);
+        answer.put("tests", tests);
+        if (tests.get("warning") != null) {
+            answer.put("warnings", List.of(tests.get("warning")));
+        }
         return ResponseEntity.status(HttpStatus.CREATED).body(answer);
     }
 
@@ -460,14 +485,15 @@ class ScreenController {
         return definition.isTextual() ? Screens.read(definition.asText()) : Screens.read(definition);
     }
 
-    private Map<String, Object> screen(String name) {
+    Map<String, Object> screen(String name) {
         return jdbc.queryForList("select name, definition, scenarios::text as scenarios, live_version "
                 + "from adm_screen where name = ?", name).stream().findFirst()
                 .orElseThrow(() -> notFound("no screen called '" + name + "'"));
     }
 
     private Map<String, Object> version(String name, int version) {
-        return jdbc.queryForList("select definition from adm_screen_version where screen = ? and version = ?",
+        return jdbc.queryForList("select definition, scenarios::text as scenarios from adm_screen_version "
+                + "where screen = ? and version = ?",
                 name, version).stream().findFirst().orElseThrow(() -> notFound("no such version"));
     }
 

@@ -27,10 +27,16 @@ export type Tagged = {
 export type Criterion = Tagged & { verifies: string[] };
 export type Requirement = Tagged;
 
+/** What a test belongs to: a service (Java tests, stored scenarios) or a screen (browser scenarios, step 6 of screens). */
+export type SubjectKind = "service" | "screen";
+
 /** The latest result of one test that names a code. */
 export type Evidence = {
   code: string;
+  /** The name of the service or screen the test belongs to. */
   service: string;
+  /** Which of the two it is. Absent means a service (an answer from before screens had tests). */
+  subject_kind?: SubjectKind;
   test: string;
   kind: string;
   outcome: string;
@@ -41,7 +47,7 @@ export type Evidence = {
   run_at: string | null;
   /** The deployed version whose files the run used; null for a draft that matched none, or the gate of a deploy. */
   run_version: number | null;
-  /** "deploy" for the gate of a deploy, "manual" for service_test; null if never run. */
+  /** "deploy" for the gate of a deploy, "manual" for service_test or screen_test; null if never run. */
   run_source: string | null;
   live_version: number | null;
   /** The run used exactly the live version's files (compared by fingerprint, not by version number). */
@@ -55,13 +61,24 @@ export type Past = {
   outcome: string; run_id: number; run_at: string; run_version: number | null; run_source: string; on_live_version: boolean;
 };
 
-/** A stored scenario (tests/*.json) of a running service: its name and the codes it names. */
-export type CatalogEntry = { service: string; test: string; kind: string; file: string; proves: string[]; live_version: number };
+/** A stored scenario (tests/*.json) of a running service or screen: its name and the codes it names. */
+export type CatalogEntry = { service: string; subject_kind?: SubjectKind; test: string; kind: string; file: string; proves: string[]; live_version: number };
 
-/** One step of a scenario run, as ServiceTester stores it in adm_test_result.detail. */
+/** The kind of a test's subject; a service when the server does not say. */
+export const subjectKind = (x: { subject_kind?: SubjectKind }): SubjectKind => x.subject_kind ?? "service";
+
+/** One name for a service or a screen, which may share a name. */
+export const subjectKey = (x: { service: string; subject_kind?: SubjectKind }): string => `${subjectKind(x)}:${x.service}`;
+
+/**
+ * One step of a scenario run, as ServiceTester (service scenarios: request, query, status) or ScreenTester (browser
+ * scenarios: what, message; the outcome may be "blocked") stores it in adm_test_result.detail.
+ */
 export type Step = {
   step: number;
   outcome: string;
+  what?: string;
+  message?: string | null;
   as?: string;
   request?: string;
   status?: number;
@@ -85,9 +102,10 @@ export type Coverage = {
   evidence: Evidence[];
   unattributed: Unattributed[];
   suites: Suite[];
-  /** The stored scenarios of the services that run. Java tests are known only once they have run. */
+  /** The stored scenarios of the services and screens that run. Java tests are known only once they have run. */
   catalog?: CatalogEntry[];
   services: { name: string; live_version: number | null }[];
+  screens?: { name: string; live_version: number | null }[];
 };
 
 /**
@@ -96,9 +114,9 @@ export type Coverage = {
  */
 export function notRunSuites(data: Pick<Coverage, "suites" | "catalog">): Suite[] {
   return (data.catalog ?? [])
-    .filter((c) => !data.suites.some((s) => s.service === c.service && s.test === c.test && s.kind === c.kind))
+    .filter((c) => !data.suites.some((s) => subjectKey(s) === subjectKey(c) && s.test === c.test && s.kind === c.kind))
     .map((c) => ({
-      service: c.service, test: c.test, kind: c.kind, outcome: "notrun", message: null, run_id: null, run_at: null,
+      service: c.service, subject_kind: subjectKind(c), test: c.test, kind: c.kind, outcome: "notrun", message: null, run_id: null, run_at: null,
       run_version: null, run_source: null, live_version: c.live_version, on_live_version: false, duration_ms: 0,
       proves: c.proves, steps: null, history: [],
     }));
@@ -128,31 +146,43 @@ export function resultStatus(row: Pick<Evidence, "outcome" | "on_live_version">)
   return row.outcome === "passed" ? "passed" : "failed";
 }
 
-/** The suite behind a piece of evidence: the same test of the same service. */
-export const suiteOf = (suites: Suite[], row: Pick<Evidence, "service" | "test" | "kind">): Suite | undefined =>
-  suites.find((s) => s.service === row.service && s.test === row.test && s.kind === row.kind);
+/** The suite behind a piece of evidence: the same test of the same service or screen. */
+export const suiteOf = (suites: Suite[], row: Pick<Evidence, "service" | "subject_kind" | "test" | "kind">): Suite | undefined =>
+  suites.find((s) => subjectKey(s) === subjectKey(row) && s.test === row.test && s.kind === row.kind);
 
 const PAST_MARKS: Record<string, string> = { passed: "✓", failed: "✗", error: "✗", skipped: "·" };
 
 /** "#18 ✗ #17 ✓ #15 ✓": the recent runs of a test, as given (newest first). */
 export const historyLine = (history: Past[]): string => history.map((h) => `#${h.run_id} ${PAST_MARKS[h.outcome] ?? "?"}`).join(" ");
 
-/** The steps that did not pass, with what they said. A skipped step comes after a failure and is not one. */
-export const failingSteps = (steps: Step[] | null): Step[] => (steps ?? []).filter((s) => s.outcome === "failed" || s.outcome === "error");
+/**
+ * The steps that did not pass, with what they said. A skipped step comes after a failure and is not one. A blocked step
+ * (a browser run is read only, so a step that would write is not run) did not pass: it proves nothing.
+ */
+export const failingSteps = (steps: Step[] | null): Step[] =>
+  (steps ?? []).filter((s) => s.outcome === "failed" || s.outcome === "error" || s.outcome === "blocked");
 
-/** A test seen by service: its status by the same rule as a code's. */
-export type SuiteGroup = { service: string; live_version: number | null; status: Status; tests: { suite: Suite; status: Status }[] };
+/** A test seen by service or screen: its status by the same rule as a code's. */
+export type SuiteGroup = {
+  service: string;
+  subject_kind: SubjectKind;
+  live_version: number | null;
+  status: Status;
+  tests: { suite: Suite; status: Status }[];
+};
 
-/** Services, then tests (name, then kind), each with its status; a service shows the worst of its tests. */
+/** Services and screens (services first), then tests (name, then kind), each with its status; a group shows the worst of its tests. */
 export function groupSuites(suites: Suite[]): SuiteGroup[] {
   const groups = new Map<string, SuiteGroup>();
-  const sorted = [...suites].sort((a, b) => a.service.localeCompare(b.service) || a.test.localeCompare(b.test) || a.kind.localeCompare(b.kind));
+  const sorted = [...suites].sort(
+    (a, b) => subjectKind(a).localeCompare(subjectKind(b)) * -1 || a.service.localeCompare(b.service) || a.test.localeCompare(b.test) || a.kind.localeCompare(b.kind),
+  );
   for (const suite of sorted) {
     const status = resultStatus(suite);
-    const group = groups.get(suite.service) ?? { service: suite.service, live_version: suite.live_version, status, tests: [] };
+    const group = groups.get(subjectKey(suite)) ?? { service: suite.service, subject_kind: subjectKind(suite), live_version: suite.live_version, status, tests: [] };
     group.tests.push({ suite, status });
     group.status = worse(group.status, status);
-    groups.set(suite.service, group);
+    groups.set(subjectKey(suite), group);
   }
   return [...groups.values()];
 }

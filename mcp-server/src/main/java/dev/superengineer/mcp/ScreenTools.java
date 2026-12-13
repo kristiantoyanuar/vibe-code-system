@@ -37,6 +37,25 @@ class ScreenTools {
             "columns":[{"field":"number","title":"No."},{"field":"status","title":"Status","format":"tag"}],\
             "rowAction":{"open":"journal-detail","param":"id"}}""";
 
+    private static final String SCENARIO = """
+            A scenario is one JSON object: {name, role, proves, params?, steps}. name is the scenario's name: lower case \
+            letters, digits, - and _ (the file is tests/<name>.json). role is the role code (or ADMIN) the browser \
+            signs in as. proves is a list of requirement codes (may be empty) that a passing run is the evidence for. \
+            params are the values the screen under test is opened with (such as {"id": "5"}); the screen is open, as \
+            its draft, before the first step. Steps, each one object, read only: \
+            {"open": "<screen>", "params": {...}} opens a screen (the screen under test as its draft, any other as it \
+            is live); \
+            {"expect": {"visible": "text"}} or {"notVisible": "text"}; {"expect": {"rows": {"min": 1, "max": 10}}}; \
+            {"expect": {"column": "Header"}}; {"expect": {"available": true}} (or false: the page was refused for the \
+            role); {"click": {"row": 1}} presses the nth row of a list and opens its rowAction screen; \
+            {"click": {"button": "Label"}} presses a button that only opens a screen. A button that calls an API to \
+            write (a detail action with api, a form's submit) is NOT pressed: the step is reported as blocked (read \
+            only) and the scenario does not pass, unless the step has "optional": true, which then proves nothing \
+            about the write (the service's own tests prove writes). Up to 30 steps. Example: \
+            {"name":"clerk-sees-journals","role":"CLERK","proves":["FR-05"],"steps":[\
+            {"expect":{"available":true}},{"expect":{"column":"Status"}},{"expect":{"rows":{"min":1}}},\
+            {"click":{"row":1}},{"expect":{"visible":"Approve"}}]}""";
+
     private final MainApi api;
 
     ScreenTools(MainApi api) {
@@ -95,9 +114,13 @@ class ScreenTools {
                     + "requirement codes it implements; unknown codes are refused. Versions cannot be edited or "
                     + "deleted. Run screen_check first, tell the user what the screen shows and calls, and deploy only "
                     + "after the user agrees. With dry_run=true it only does the checks and says what a deploy would "
-                    + "do. THERE IS NO TEST GATE YET: nothing but the format, the APIs and the opened screens is "
-                    + "checked, and the answer's warnings say so. skip_tests with skip_tests_reason is accepted and "
-                    + "recorded with the version, but no tests exist to skip.",
+                    + "do, and counts the screen's scenarios without running them. A real deploy first runs ALL the "
+                    + "draft's scenarios in the browser add-on (read only, as the role of each) and is refused, "
+                    + "nothing changed, if any fails, errors, is blocked (a step that would write), is skipped or "
+                    + "times out; the answer lists each failing step. A screen with no scenarios deploys with a "
+                    + "warning. Without the browser add-on a screen that has scenarios is refused unless the user "
+                    + "agrees to skip_tests with skip_tests_reason, which is kept with the version and repeated as a "
+                    + "warning. Run screen_test first and show the result.",
             annotations = @McpTool.McpAnnotations(
                     readOnlyHint = false, destructiveHint = true, idempotentHint = false, openWorldHint = false))
     String deploy(
@@ -118,6 +141,80 @@ class ScreenTools {
         body.put("skipTests", skip_tests);
         body.put("skipTestsReason", skip_tests_reason);
         return api.post(body, uri -> uri.path("/api/screens/{name}/deploy").build(name));
+    }
+
+    @McpTool(name = "screen_scenario_save",
+            description = "Create a stored scenario of a screen's draft, or replace the one with this name. It is "
+                    + "checked as strictly as a page (unknown keys, steps or values are refused with the file named) "
+                    + "and the role, the requirement codes and the screens it opens must exist; nothing is stored "
+                    + "then. Scenarios are versioned with the screen at deploy and run by screen_test and as the "
+                    + "gate of screen_deploy. " + SCENARIO,
+            annotations = @McpTool.McpAnnotations(
+                    readOnlyHint = false, destructiveHint = false, idempotentHint = true, openWorldHint = false))
+    String scenarioSave(
+            @McpToolParam(description = NAME) String screen,
+            @McpToolParam(description = "The scenario's name: lower case letters, digits, - and _") String name,
+            @McpToolParam(description = "The whole scenario as a JSON object") Map<String, Object> scenario,
+            @McpToolParam(description = REASON) String reason) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("scenario", scenario);
+        body.put("reason", reason);
+        return api.put(body, uri -> uri.path("/api/screens/{screen}/tests/{name}").build(screen, name));
+    }
+
+    @McpTool(name = "screen_scenario_remove",
+            description = "Remove a scenario from a screen's draft. Deployed versions keep it. Takes effect for the "
+                    + "next deploy.",
+            annotations = @McpTool.McpAnnotations(
+                    readOnlyHint = false, destructiveHint = true, idempotentHint = false, openWorldHint = false))
+    String scenarioRemove(
+            @McpToolParam(description = NAME) String screen,
+            @McpToolParam(description = "The scenario's name") String name,
+            @McpToolParam(description = REASON) String reason) {
+        return api.post(Map.of("reason", reason), uri -> uri.path("/api/screens/{screen}/tests/{name}/remove")
+                .build(screen, name));
+    }
+
+    @McpTool(name = "screen_test",
+            description = "Run the draft's stored scenarios (all, or the named ones) in a real browser, one at a time, "
+                    + "each signed in as the test user of its role, and store the run. READ ONLY: the browser blocks "
+                    + "every request that is not a GET, so a step that would write is reported as blocked and the "
+                    + "scenario is not passed (unless the step is optional): what a button writes is proved by "
+                    + "service_test. Answers per scenario and step (passed, failed, blocked, skipped) with a short "
+                    + "message, a picture of each failing step, and the requirement codes proved by the passing "
+                    + "scenarios. Needs the browser add-on: without it the answer says plainly that no browser is "
+                    + "installed and nothing ran. The data is the box's real data. A scenario has 60 seconds. "
+                    + "Changes nothing but the stored run (source manual).",
+            annotations = @McpTool.McpAnnotations(
+                    readOnlyHint = false, destructiveHint = false, idempotentHint = false, openWorldHint = false))
+    McpSchema.CallToolResult test(
+            @McpToolParam(description = NAME) String screen,
+            @McpToolParam(description = "Only these scenarios, by name; default all", required = false)
+                    List<String> scenarios) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("scenarios", scenarios);
+        String answer = api.post(body, uri -> uri.path("/api/screens/{name}/test").build(screen));
+        try {
+            JsonNode run = JSON.readTree(answer);
+            McpSchema.CallToolResult.Builder result = McpSchema.CallToolResult.builder();
+            List<String> notes = new java.util.ArrayList<>();
+            // The pictures of failing steps go as images; the text keeps everything else.
+            for (JsonNode scenario : run.path("results")) {
+                for (JsonNode step : scenario.path("steps")) {
+                    if (step.hasNonNull("image") && step instanceof com.fasterxml.jackson.databind.node.ObjectNode object) {
+                        result.addContent(new McpSchema.ImageContent(null, step.get("image").asText(), "image/png"));
+                        notes.add("Picture: scenario " + scenario.path("name").asText() + ", step "
+                                + step.path("step").asText() + " " + step.path("what").asText());
+                        object.remove("image");
+                    }
+                }
+            }
+            result.addTextContent(JSON.writerWithDefaultPrettyPrinter().writeValueAsString(run)
+                    + (notes.isEmpty() ? "" : "\n" + String.join("\n", notes)));
+            return result.build();
+        } catch (java.io.IOException e) {
+            throw new IllegalArgumentException("the main app's answer could not be read: " + e.getMessage());
+        }
     }
 
     @McpTool(name = "screen_remove",

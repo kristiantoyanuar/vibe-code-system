@@ -2,8 +2,9 @@
 
 **Status:** steps 1 to 4 built on branch `screens` (13 December 2026), awaiting review. Step 5 (browser add-on spike and
 `screen_preview`) built on branch `screens-browser` (13 December 2026), awaiting review; T1, D1 and the separate runner
-are accepted by the user. Steps 6 and 7 (`screen_test`, the test gate, the admin Screens tab) are not built. B, E and F
-are confirmed by the user.
+are accepted by the user. Step 6 (`screen_test`, stored scenarios, the test gate, the Quality tab and Overview rules) built
+on branch `screens-test` (13 December 2026), awaiting review: see "As built, step 6". Step 7 (the admin Screens tab) is not
+built. B, E and F are confirmed by the user.
 **Date:** 13 December 2026
 
 Answers open decision B of `development-tooling-design.md` (step 3, Screens) and replaces its `page_*` tool names with
@@ -112,7 +113,8 @@ description, not a program.
 | `screen_get` | The draft, or a deployed version | No |
 | `screen_save` (reason) | Creates or replaces the draft of one screen. Checks the format on save; a mistake is a 400 that names the key and stores nothing | No |
 | `screen_check` | Everything `screen_save` checks, plus every API exists, every opened screen exists, and each field the screen uses is in the API's answer where that is known | No |
-| `screen_test` | Runs stored browser scenarios against the draft, signed in as a given user and role, and stores the run | No |
+| `screen_scenario_save`, `screen_scenario_remove` | Create, replace or remove a stored scenario `tests/<name>.json` of the draft; checked as strictly as a page | No |
+| `screen_test` | Runs the draft's stored browser scenarios (all, or named), each signed in as the test user of its role, read only, and stores the run | No |
 | `screen_preview` | A screenshot of a draft (or live) screen for a given role and sample data | No |
 | `screen_deploy` | On the user's yes: runs the gate, saves the draft as the next version, switches at once. Names requirement codes | Yes |
 | `screen_remove` | Unplugs a deployed screen. A never deployed screen is deleted | Yes |
@@ -136,7 +138,8 @@ Claude proposes deploying and asks first. A deploy is never done on its own.
 ## Tests and the gate
 
 **Scenario.** A stored file `tests/<name>.json` of the screen (same name rules as service scenarios). Steps drive the
-real renderer in a browser:
+real renderer in a browser, **read only** (D1). This was the first idea, before D1 was decided; the format as built is in
+"As built, step 6" below and has no `click: "Approve"` that writes, nor `expect text`:
 
 ```json
 {
@@ -159,9 +162,7 @@ real renderer in a browser:
   when it exists). The details are decided with the first build step that needs them.
 - Runs go in `adm_test_run` and `adm_test_result` with `source` `deploy` or `manual` and count as live by `files_hash`,
   as for services. The Quality tab shows screens with their scenarios, including "Not run".
-- **Built so far (step 3):** `screen_deploy` accepts `skip_tests` with `skip_tests_reason` and records the reason, but
-  there is no gate, so it always says in `warnings` that nothing was tested. The columns for scenarios, `gate_run_id`
-  and `files_hash` exist already.
+- **Built (step 6):** the gate below, `screen_test` and the scenario tools. See "As built, step 6".
 - **The gate:** a real `screen_deploy` runs all the draft's scenarios. A failure, error, skip or time out refuses it.
   `skip_tests` with `skip_tests_reason` is recorded on the version. A screen with no scenarios deploys with a warning.
   This is the same rule as `service_deploy` (decision C).
@@ -238,7 +239,7 @@ Source: screen journal-detail 2
 | `adm_screen_version` | screen, version number, definition, scenarios, note, requirement codes, `gate_run_id`, `tests_skipped_reason`, `files_hash`, date. **Versions are only added, never changed** |
 | `adm_menu` | a new nullable `screen` column |
 | `adm_implementation` | accepts the kind `screen` |
-| `adm_test_run`, `adm_test_result` | no new columns expected; `service` becomes a "subject" of kind service or screen, to be settled in the build step |
+| `adm_test_run`, `adm_test_result` | `adm_test_run.service` is nullable and `screen` is new, exactly one is set (`V20`, built). `adm_test_result` is unchanged |
 
 **Change record.** Triggers record the creation, removal and each deploy of a screen, shown in the Changes tab and by
 `change_list`, like menus and requirements. The new columns go into the triggers.
@@ -287,7 +288,7 @@ Each step is reviewed before the next (as always here).
 | 3 | `screen_deploy`, `screen_remove`, versions, requirement codes, `implementation_link` kind `screen`, change record | A deploy names codes, a version is immutable, the old version can be put back and deployed. **Built** |
 | 4 | Git copy: `screens/` folders and commits, the screen filter in the Git tab | `git clone` and `git pull` show a new deploy with its codes; a rebuilt copy has the same screens. **Built** |
 | 5 | Browser add-on spike (image size, Alpine, test sign-in); then `screen_preview` | A picture of a draft as a given role comes back. **Built** (branch `screens-browser`) |
-| 6 | `screen_test`, stored scenarios, the gate in `screen_deploy`, the Quality tab and Overview rules | A failing scenario refuses a deploy; a passing one counts the requirement as tested |
+| 6 | `screen_test`, stored scenarios, the gate in `screen_deploy`, the Quality tab and Overview rules | A failing scenario refuses a deploy; a passing one counts the requirement as tested. **Built** (branch `screens-test`) |
 | 7 | Admin app: Screens next to Services and Processes, with the preview and the versions | A screen's versions, APIs, requirements and last test run can be read |
 
 Steps 1 to 4 do not need a browser. Steps 5 and 6 depend on the spike; if it fails, steps 1 to 4 and 7 still give a
@@ -298,12 +299,12 @@ usable result, with the gate skipped by `skip_tests` and a stated reason.
 - **Draft APIs.** A draft service is not compiled by `screen_check`, so its APIs are read from the mapping annotations
   in its source (`DraftApis`). An address built in code and not written in an annotation is not found; the running
   service's own list is exact. `screen_check` names the APIs the service does offer.
-- **No test gate.** `screen_deploy` says so in `warnings` every time. `skip_tests` is recorded but skips nothing.
+- **No test gate.** True for steps 1 to 5; step 6 built the gate.
 - **Two checks.** `screen_save` checks the format only (a mistake stores nothing); `screen_check` and `screen_deploy`
   also check that APIs and opened screens exist. A screen may therefore be saved before the screens it opens.
 - **Menu.** `menu_save` refuses a screen name that does not exist (draft or live). An entry whose screen is not live (or
   was removed) shows "Not available" in the renderer. `screen_remove` of a live screen says which entries name it.
-- **`adm_test_run` subject** (open in the table above) is left for step 6: nothing in steps 1 to 4 writes a test run.
+- **`adm_test_run` subject** was settled in step 6 (`V20`).
 - **Git tab.** Needs no change: its "what was published" filter lists each subject, so `screen <name>` appears next to
   `service <name>` and `process <name>`.
 - **Box migration.** The dump holds the new tables; the manifest counts `screenVersions`; the Git copy is rebuilt after
@@ -463,6 +464,94 @@ data volumes, same port). A plain `docker compose up -d --build --wait` is uncha
 - The preview answer also says when a list is empty or the page was not available to the role.
 - Chromium runs with `--no-sandbox` (the container has no user namespaces to spare); the pages it opens are the box's own.
 
+## As built, step 6 (13 December 2026, branch `screens-test`, for review)
+
+### The scenario
+
+`tests/<name>.json` of a screen's draft; **one scenario object**, the file's name is the scenario's (`name` must equal it;
+lower case letters, digits, `-` and `_`, up to 60). Stored in `adm_screen.scenarios` as `{"<name>": "<text>"}`, copied into
+`adm_screen_version.scenarios` at deploy, so it is versioned, part of `files_hash` and of the Git copy
+(`screens/<screen>/tests/<name>.json`, byte for byte). Up to 20 per screen, 30 steps, 16 KiB. Read by `ScreenScenarios`
+as strictly as a page: an unknown key, step or value is a 400 `nothing was saved: tests/<name>.json: <key>: ...`.
+
+| Field | Meaning |
+| --- | --- |
+| `name`, `role` | The name, and the role code (or `ADMIN`) the browser signs in as (the test user of the role, T1). The role must be an agreed role |
+| `proves` | Requirement codes (may be empty) that must exist. A passing scenario is the evidence for them |
+| `params` | Values the screen under test is opened with. The screen is open, as its **draft**, before the first step (shown as step 0) |
+| `steps` | A list of steps, each with exactly one of `open`, `expect`, `click` |
+
+| Step | Does |
+| --- | --- |
+| `{"open": "<screen>", "params": {...}}` | Opens a screen. The screen under test opens as its draft, any other screen as its live version. The screen must exist |
+| `{"expect": {"visible": "text"}}` / `{"notVisible": "text"}` | The text is (is not) in what the page shows |
+| `{"expect": {"rows": {"min": 1, "max": 10}}}` | The number of table rows |
+| `{"expect": {"column": "Header"}}` | A column header is there |
+| `{"expect": {"available": true}}` | The page was available to the role (`false`: it was refused, "Not available") |
+| `{"click": {"row": 1}}` | Presses the nth row of a list: opens the `rowAction` screen |
+| `{"click": {"button": "Label"}}` | Presses a button that only opens a screen |
+
+**Read only.** A button that calls an API (a detail action with `api`, a form's submit) is **not pressed**: the step is
+**blocked (read only)**. A blocked step that is not `"optional": true` ends the scenario (the steps after it are `skipped`)
+and the scenario is **not passed**: it is stored as `skipped`, which the Quality tab counts as **Not run**, and the gate
+refuses it. A step with `"optional": true` (clicks only) is blocked, the scenario goes on and can pass, and the deploy answer
+warns that the step was not proved. **What this means for proof:** a passing scenario proves what the role sees and can
+open (pages, columns, rows, text, navigation), never that a button writes: that is the service's `service_test`. Any
+request the page makes that is not a GET is also stopped by the runner (as in step 5); a click during which one was stopped
+is blocked too.
+
+### The run
+
+`POST /api/screens/{name}/test` (`screen_test`, optional `scenarios`: names) runs the draft's scenarios one at a time, each
+in its own browser session as its role, 60 s each (the runner's limit), 300 s for the whole run (later scenarios are
+`skipped`, which refuses the gate). Per step `passed`, `failed`, `blocked` or `skipped`, with `what` and a short `message`;
+a failed step (or a screen that could not be opened) also returns a **PNG** (base64; MCP returns it as an image). Pictures
+are **not stored**: runs are kept for good. The run is stored in `adm_test_run` (`screen`, source `manual` or `deploy`,
+`files_hash` of the page and scenarios, `version` when they equal a deployed version) and `adm_test_result` (kind
+`scenario`, the steps in `detail`). Without the browser add-on: `ran: false`, `browser: "off"`, and a plain note, nothing
+stored. A run that cannot be made (runner busy, not answering) is an error and stores nothing; a scenario that times out
+is stored as `error` and the run as `timed out`.
+
+### The gate in `screen_deploy`
+
+| Case | Result |
+| --- | --- |
+| All scenarios pass | 201. The run (source `deploy`) is the version's `gate_run_id`; `files_hash` of run and version are equal, so it counts as live |
+| Any fail, error, blocked (not optional), skipped or timed out | 409 `nothing was changed`, each failing step listed. Nothing saved or switched. The run is stored (source `deploy`) |
+| `skip_tests` with a non-empty `skip_tests_reason` | Nothing runs. The reason is stored on the version (`tests_skipped_reason`) and repeated as a warning, with how many scenarios did not run, and that no browser is installed if so |
+| `skip_tests` without a reason | 400 |
+| No scenarios | 201 with a warning |
+| Scenarios and no browser add-on | 409 saying plainly that no browser is installed, unless `skip_tests` with a reason |
+| `dry_run` | Counts (`tests.scenarios`, `wouldRun`), runs nothing, stores nothing; warns when a real deploy would be refused |
+
+### Files
+
+`ScreenScenarios` (reader), `ScreenTester` (runs, stores, the gate), `ScreenTestController` (`PUT .../tests/{name}`,
+`POST .../tests/{name}/remove`, `POST .../test`), `ScreenController` (deploy), `Browser.send`, `TestCoverageController`,
+`V20__screen_tests.sql` (test run subject; the scenarios join the change record as `tests/<name>.json`), `runner.mjs`
+(job `kind: "scenario"`), `ScreenTools`, `frontend/src/PageView.tsx` (`data-screen` marker), `admin-frontend/src/coverage.ts`
+and `Quality.tsx`. Checks: `ScreenTestCheck` (stub runner), `ScreenCheck`, `coverage.check.ts`, `lifecycle.check.ts`.
+
+### Run and measured
+
+Real run through the add-on (Docker `box-browser`, linux/arm64 on a Mac, a throwaway project, 2 service rows, a list and a
+detail screen): one scenario of 9 steps 1.4 s the first time and 0.9 s warm (0.65 s of it is starting Chromium and opening the
+screen); five scenarios 5.5 s; a gate of three scenarios 4.3 s. Times on a server will differ.
+
+### Where the design above was wrong or changed
+
+- The example scenario had a click that writes and `expect text`; D1 forbids the first and the second is `visible`.
+- `adm_test_run.service` could not simply be renamed: the subject is two nullable columns (no reference to `adm_screen`,
+  so a never deployed screen can still be deleted).
+- Scenarios were already a column and in the Git copy from step 4; step 6 only filled them and extended the trigger.
+- A blocked scenario is stored as `skipped`, not `failed`: it did not fail, it proved nothing.
+- **A fixed race:** Playwright's `networkidle` is already reached when the renderer changes screen by the address, so a step
+  after a click could read the screen before it. The renderer now marks the screen on show (`data-screen`, written only once
+  that screen has been read) and the runner waits for it, then for the page's own requests to end.
+- The runner's blocking of writes is still exercised only through blocked button steps (decided from the page definition,
+  before the click). The request filter itself, which would stop a write the definition did not announce, has not been
+  provoked by a real page.
+
 ## Open points
 
 1. **Decisions B, B+, E and F above:** confirmed. T1, D1 and the separate runner are confirmed (points 8 to 10) and built in step 5.
@@ -478,8 +567,10 @@ data volumes, same port). A plain `docker compose up -d --build --wait` is uncha
 7. **Field level checks in `screen_check`.** Whether a field the screen shows must be in the API's answer needs the
    services to describe their answers. Today they only list addresses. Start with addresses only.
 8. **Test sign-in T1** (a test user per role, marked, minted 10 minute session) instead of T2 or T3. User to confirm.
-9. **Browser runs are read only (D1) in step 6**, writes tested later with D2 or D3. User to confirm, and whether the
-   gate may then count a screen as tested while its write buttons are proven by service tests only.
+9. **Browser runs are read only (D1) in step 6**, writes tested later with D2 or D3. Confirmed and built. **Still for the
+   user:** whether the gate may count a screen as tested while its write buttons are proven by service tests only. As built
+   a scenario that reaches a write step is not a pass unless the step is `optional`, and an optional one proves nothing
+   about the write.
 10. **Runner as a separate program, optional per install** (Docker target, `install.sh --with-browser`, Alpine only if
     the spike shows it works). User to confirm.
 

@@ -259,7 +259,8 @@ final class ScreenCheck {
                 Map.of("requirements", List.of("FR-01"), "dryRun", true), null);
         expect(dry, 200, "\"dryRun\":true");
         expect(dry, 200, "\"nextVersion\":1");
-        expect(dry, 200, "no test gate yet");
+        expect(dry, 200, "has no scenarios, so nothing would check this version");
+        expect(dry, 200, "\"wouldRun\":0");
         expect(get("/api/screens/journal-list", null), 200, "\"liveVersion\":null");
         expect(post("/api/screens/journal-list/deploy", Map.of("note", "first", "requirements", List.of("FR-01")), null),
                 201, "\"version\":1");
@@ -267,8 +268,7 @@ final class ScreenCheck {
                 Map.of("note", "no changes", "requirements", List.of("FR-01"), "skipTests", true,
                         "skipTestsReason", "no tests exist yet"), null);
         expect(second, 201, "\"version\":2");
-        expect(second, 201, "skip_tests accepted and recorded with the version: no tests exist yet");
-        expect(second, 201, "no test gate yet");
+        expect(second, 201, "the tests were not run (skip_tests): no tests exist yet");
         check(jdbc.queryForObject("select tests_skipped_reason from adm_screen_version where screen = 'journal-list' "
                 + "and version = 2", String.class).equals("no tests exist yet"), "the skip is recorded");
         check(jdbc.queryForObject("select tests_skipped_reason from adm_screen_version where screen = 'journal-list' "

@@ -1,6 +1,7 @@
-// The browser add-on's runner (docs/screens-design.md, step 5b). A small HTTP server on the loopback address that takes
-// one job at a time: "show this screen, draft or live, as this role". It asks the main app for a test session, opens
-// the box's own address in Chromium with that session as its cookie, takes a picture and gives the session back.
+// The browser add-on's runner (docs/screens-design.md, steps 5b and 6). A small HTTP server on the loopback address that
+// takes one job at a time: "show this screen, draft or live, as this role" (a picture), or {kind: "scenario"}: follow the
+// steps of a stored scenario in one browser session and say per step passed, failed or blocked. It asks the main app
+// for a test session, opens the box's own address in Chromium with that session as its cookie and gives the session back.
 //
 // What it will not do: reach any address but the box's (nginx), send anything but a GET (the box's data stays as it
 // is), run longer than 60 seconds, keep a session, touch the database or read a file of the box. It is one more
@@ -68,12 +69,17 @@ function check(job) {
   return { screen: job.screen, version: job.version, role: job.role, params };
 }
 
-async function run(job, running) {
+// A browser signed in as the test user of a role, that reaches only the box's own address and sends nothing but GETs.
+// Every request that was stopped is added to `blocked` as a line of text. `running.close` closes the browser.
+async function openSession(role, running, blocked) {
   if (!browserPath) throw new Refused(503, "no Chromium found (set CHROMIUM_PATH)");
-  const started = Date.now();
-  const minted = await platformCall("/api/test-sessions", { role: job.role });
+  const minted = await platformCall("/api/test-sessions", { role });
   let browser;
-  const blocked = [];
+  const end = async () => {
+    await browser?.close().catch(() => {});
+    // The session is given back whatever happened; it would end by itself in 10 minutes.
+    await platformCall("/api/test-sessions/end", { token: minted.token }).catch(() => {});
+  };
   running.close = () => browser?.close().catch(() => {});
   try {
     browser = await chromium.launch({
@@ -101,13 +107,63 @@ async function run(job, running) {
       }
       return route.continue();
     });
+    return { context, end };
+  } catch (error) {
+    await end();
+    throw error;
+  }
+}
+
+// Counts the page's requests in flight. Playwright's own "networkidle" is a state of the document that is already
+// reached when the renderer shows another screen by a change of the address, so it cannot tell that the next
+// screen has not loaded yet.
+function watch(page) {
+  const state = { inflight: 0, last: Date.now() };
+  page.on("request", () => {
+    state.inflight++;
+    state.last = Date.now();
+  });
+  for (const done of ["requestfinished", "requestfailed"]) {
+    page.on(done, () => {
+      state.inflight = Math.max(0, state.inflight - 1);
+      state.last = Date.now();
+    });
+  }
+  return state;
+}
+
+// No request in flight and none for 400 ms: the renderer has had time to ask for what the next screen needs.
+async function quiet(state, timeout = 15_000) {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) {
+    if (state.inflight === 0 && Date.now() - state.last >= 400) return;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+// What the page shows once a screen has been read: its title or a notice, then the data of the page.
+// With a screen name, it waits for the renderer to say (data-screen) that this screen has been read and is on show,
+// which an earlier screen still in the page cannot satisfy.
+async function settle(page, state, name) {
+  await page.waitForSelector(name ? `[data-screen="${name}"]` : "h1.page-title, .cds--inline-notification", { timeout: 20_000 });
+  if (state) await quiet(state);
+  else await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => {});
+  await page.waitForFunction(() => !document.querySelector(".cds--loading, .cds--skeleton__text"), null, { timeout: 10_000 }).catch(() => {});
+}
+
+function address(screen, version, params) {
+  const query = new URLSearchParams(version === "draft" ? { draft: "1", ...params } : params).toString();
+  return `${site.origin}/#s/${screen}${query ? "?" + query : ""}`;
+}
+
+async function run(job, running) {
+  const started = Date.now();
+  const blocked = [];
+  const { context, end } = await openSession(job.role, running, blocked);
+  try {
     const page = await context.newPage();
-    const query = new URLSearchParams(job.version === "draft" ? { draft: "1", ...job.params } : job.params).toString();
-    await page.goto(`${site.origin}/#s/${job.screen}${query ? "?" + query : ""}`, { waitUntil: "load" });
-    // The page shows its title, or a notice, once the screen has been read; then the data of the page is read.
-    await page.waitForSelector("h1.page-title, .cds--inline-notification", { timeout: 20_000 });
-    await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => {});
-    await page.waitForFunction(() => !document.querySelector(".cds--loading"), null, { timeout: 10_000 }).catch(() => {});
+    await page.goto(address(job.screen, job.version, job.params), { waitUntil: "load" });
+    await settle(page);
     const text = await page.evaluate(() => document.body.innerText);
     const notes = [];
     if (/Not available/.test(text)) notes.push("the page was not available to this role (or does not exist)");
@@ -116,17 +172,236 @@ async function run(job, running) {
     const png = await page.screenshot({ fullPage: true });
     return { image: png.toString("base64"), mediaType: "image/png", notes, blocked, milliseconds: Date.now() - started };
   } finally {
-    await browser?.close().catch(() => {});
-    // The session is given back whatever happened; it would end by itself in 10 minutes.
-    await platformCall("/api/test-sessions/end", { token: minted.token }).catch(() => {});
+    await end();
   }
+}
+
+// ---- scenarios: the steps of a stored scenario, one at a time, in one browser session. Read only.
+
+const TEXT = /^[^\u0000-\u001f\u007f]{1,200}$/;
+
+function checkScenario(job) {
+  const base = check({ ...job, version: "draft" });
+  if (!Array.isArray(job.steps) || job.steps.length < 1 || job.steps.length > 30) throw new Refused(400, "steps is a list of 1 to 30 steps");
+  const steps = job.steps.map((step, index) => {
+    const at = `step ${index + 1}`;
+    if (!step || typeof step !== "object") throw new Refused(400, `${at} is not an object`);
+    if (step.open !== undefined) {
+      if (!SCREEN.test(step.open)) throw new Refused(400, `${at}: open is not a screen name`);
+      const params = step.params ?? {};
+      for (const [key, value] of Object.entries(params)) {
+        if (!KEY.test(key) || key === "draft" || typeof value !== "string" || value.length > 200) throw new Refused(400, `${at}: parameter '${key}' is not allowed`);
+      }
+      return { open: step.open, params };
+    }
+    if (step.click !== undefined) {
+      const c = step.click ?? {};
+      if (!(Number.isInteger(c.row) && c.row >= 1 && c.row <= 100) && !(typeof c.button === "string" && TEXT.test(c.button))) throw new Refused(400, `${at}: click is {row} or {button}`);
+      return { click: c.row !== undefined ? { row: c.row } : { button: c.button }, optional: step.optional === true };
+    }
+    if (step.expect !== undefined) {
+      const e = step.expect ?? {};
+      const [key] = Object.keys(e);
+      if (Object.keys(e).length !== 1) throw new Refused(400, `${at}: expect has one key`);
+      const v = e[key];
+      const ok =
+        ((key === "visible" || key === "notVisible" || key === "column") && typeof v === "string" && TEXT.test(v)) ||
+        (key === "available" && typeof v === "boolean") ||
+        (key === "rows" && v && typeof v === "object" && Object.keys(v).every((k) => (k === "min" || k === "max") && Number.isInteger(v[k]) && v[k] >= 0));
+      if (!ok) throw new Refused(400, `${at}: expect ${key} is not valid`);
+      return { expect: { [key]: v } };
+    }
+    throw new Refused(400, `${at}: a step is open, click or expect`);
+  });
+  return { ...base, steps };
+}
+
+const quote = (text) => `'${text}'`;
+
+function describe(step) {
+  if (step.open) return `open ${step.open}${Object.keys(step.params ?? {}).length ? " " + JSON.stringify(step.params) : ""}`;
+  if (step.click) return step.click.row ? `click row ${step.click.row}` : `click button ${quote(step.click.button)}`;
+  const [key] = Object.keys(step.expect);
+  const v = step.expect[key];
+  if (key === "rows") return `expect rows ${[v.min !== undefined ? "min " + v.min : "", v.max !== undefined ? "max " + v.max : ""].filter(Boolean).join(" ")}`;
+  if (key === "available") return `expect page ${v ? "available" : "not available"} for the role`;
+  return `expect ${key === "notVisible" ? "not visible" : key} ${quote(v)}`;
+}
+
+class Failed extends Error {}
+class Blocked extends Error {}
+
+// The buttons of a page definition: label to what pressing it does.
+function buttons(definition) {
+  const found = new Map();
+  if (!definition) return found;
+  for (const action of definition.actions ?? []) {
+    found.set(action.label, { api: action.api, open: action.open, confirm: action.confirm });
+  }
+  if (definition.kind === "form" && definition.submit) {
+    found.set(definition.submit.label ?? "Save", { api: definition.submit.api, open: definition.submit.open, submit: true });
+  }
+  return found;
+}
+
+async function scenario(job, running) {
+  const started = Date.now();
+  const blocked = [];
+  const results = [];
+  running.steps = results;
+  const { context, end } = await openSession(job.role, running, blocked);
+  try {
+    const page = await context.newPage();
+    const traffic = watch(page);
+    page.setDefaultTimeout(8_000);
+    // The page definitions the renderer reads, to know what a button does before it is pressed.
+    const definitions = new Map();
+    page.on("response", async (response) => {
+      const match = new URL(response.url()).pathname.match(/^\/api\/screens\/(?:draft|live)\/([a-z][a-z0-9-]+)$/);
+      if (!match || !response.ok()) return;
+      try {
+        definitions.set(match[1], (await response.json()).definition);
+      } catch {
+        // The page was left before the answer was read; the next step reads it again.
+      }
+    });
+    let current = job.screen;
+
+    async function navigate(name, params) {
+      current = name;
+      // Always a fresh page: a change of the address alone would leave the last screen's title on show.
+      await page.goto("about:blank");
+      await page.goto(address(name, name === job.screen ? "draft" : "live", params), { waitUntil: "load" });
+      await settle(page, traffic, name);
+    }
+
+    // Pressing something that opens another screen: wait for the address to change, then for the new page.
+    async function followed(press) {
+      const before = page.url();
+      await press();
+      await page.waitForFunction((was) => location.href !== was, before, { timeout: 10_000 }).catch(() => {});
+      const hash = new URL(page.url()).hash.match(/^#s\/([a-z][a-z0-9-]+)/);
+      if (hash) current = hash[1];
+      traffic.last = Date.now();
+      await settle(page, traffic, current);
+    }
+
+    const title = async () => (await page.locator("h1.page-title").first().textContent({ timeout: 3_000 }).catch(() => null))?.trim() ?? null;
+
+    async function perform(step) {
+      if (step.open) return navigate(step.open, step.params);
+      if (step.click?.row) {
+        const rows = page.locator("table tbody tr");
+        const count = await rows.count();
+        if (step.click.row > count) throw new Failed(`there are ${count} row(s), not ${step.click.row}`);
+        const action = definitions.get(current)?.rowAction;
+        if (!action) throw new Failed("this list has no rowAction: a row does nothing when pressed");
+        return followed(() => rows.nth(step.click.row - 1).click());
+      }
+      if (step.click) {
+        const label = step.click.button;
+        const known = buttons(definitions.get(current));
+        const button = known.get(label);
+        if (!button) throw new Failed(`no button ${quote(label)} on this screen (it has: ${[...known.keys()].map(quote).join(", ") || "none"})`);
+        if (button.api) throw new Blocked(`pressing ${quote(label)} calls ${button.api}, and a browser run only reads`);
+        const before = blocked.length;
+        const pressed = page.getByRole("button", { name: label, exact: true }).first();
+        if (button.confirm) {
+          await followed(async () => {
+            await pressed.click();
+            await page.locator(".cds--modal.is-visible .cds--btn--primary, .cds--modal.is-visible .cds--btn--danger").first().click();
+          });
+        } else {
+          await followed(() => pressed.click());
+        }
+        if (blocked.length > before) throw new Blocked(blocked.slice(before).join("; "));
+        return;
+      }
+      const [key] = Object.keys(step.expect);
+      const wanted = step.expect[key];
+      const body = await page.evaluate(() => document.body.innerText);
+      if (key === "visible" && !body.includes(wanted)) throw new Failed(`the text ${quote(wanted)} is not on the page`);
+      if (key === "notVisible" && body.includes(wanted)) throw new Failed(`the text ${quote(wanted)} is on the page`);
+      if (key === "available") {
+        const shown = await title();
+        const unavailable = shown === "Not available" || shown === null;
+        if (wanted && unavailable) throw new Failed("the page was not available for this role");
+        if (!wanted && !unavailable) throw new Failed("the page was available, not refused");
+      }
+      if (key === "column") {
+        const headers = (await page.locator("table thead th").allTextContents()).map((t) => t.trim());
+        if (!headers.includes(wanted)) throw new Failed(`no column ${quote(wanted)}; the columns are ${headers.map(quote).join(", ") || "none"}`);
+      }
+      if (key === "rows") {
+        const count = await page.locator("table tbody tr").count();
+        if (wanted.min !== undefined && count < wanted.min) throw new Failed(`${count} row(s), at least ${wanted.min} wanted`);
+        if (wanted.max !== undefined && count > wanted.max) throw new Failed(`${count} row(s), at most ${wanted.max} wanted`);
+      }
+    }
+
+    // The screen under test is opened first, with the scenario's own values; every step then reads what is shown.
+    const opening = { step: 0, what: `open ${job.screen} (draft)`, outcome: "passed", message: null, durationMs: 0 };
+    const t0 = Date.now();
+    try {
+      await navigate(job.screen, job.params);
+    } catch (error) {
+      opening.outcome = "failed";
+      opening.message = `the screen could not be opened: ${String(error.message ?? error).split("\n")[0]}`;
+    }
+    opening.durationMs = Date.now() - t0;
+    results.push(opening);
+
+    let hardBlocked = false;
+    let stopped = opening.outcome === "failed" ? "the screen could not be opened" : null;
+    for (const [index, step] of job.steps.entries()) {
+      const result = { step: index + 1, what: describe(step), outcome: "running", message: null, durationMs: 0 };
+      results.push(result);
+      if (stopped) {
+        result.outcome = "skipped";
+        result.message = `not run: ${stopped}`;
+        continue;
+      }
+      const t = Date.now();
+      try {
+        await perform(step);
+        result.outcome = "passed";
+      } catch (error) {
+        if (error instanceof Blocked) {
+          result.outcome = "blocked";
+          result.message = `blocked (read only): ${error.message}${step.optional ? "; optional, so the scenario can still pass" : ""}`;
+          if (!step.optional) {
+            stopped = `step ${index + 1} would write and was blocked`;
+            hardBlocked = true;
+          }
+        } else {
+          result.outcome = "failed";
+          result.message = error instanceof Failed ? error.message : String(error.message ?? error).split("\n")[0];
+          stopped = `step ${index + 1} failed`;
+          // A picture of what the page showed, for the one failing step.
+          result.image = (await page.screenshot({ fullPage: true }).catch(() => null))?.toString("base64");
+        }
+      }
+      result.durationMs = Date.now() - t;
+    }
+    if (opening.outcome === "failed") opening.image = (await page.screenshot({ fullPage: true }).catch(() => null))?.toString("base64");
+    return finish(results, started, hardBlocked);
+  } finally {
+    await end();
+  }
+}
+
+// failed if any step failed; blocked if a step that is not optional would have written; otherwise passed.
+function finish(results, started, hardBlocked, timedOut = false) {
+  const failed = results.some((r) => r.outcome === "failed");
+  const outcome = timedOut ? "timed out" : failed ? "failed" : hardBlocked ? "blocked" : "passed";
+  return { outcome, steps: results, milliseconds: Date.now() - started };
 }
 
 async function job(request) {
   let body = "";
   for await (const chunk of request) {
     body += chunk;
-    if (body.length > 10_000) throw new Refused(413, "the job is too large");
+    if (body.length > 40_000) throw new Refused(413, "the job is too large");
   }
   let parsed;
   try {
@@ -134,19 +409,31 @@ async function job(request) {
   } catch {
     throw new Refused(400, "the job is not JSON");
   }
-  const checked = check(parsed);
+  const isScenario = parsed?.kind === "scenario";
+  const checked = isScenario ? checkScenario(parsed) : check(parsed);
   if (busy) throw new Refused(429, "the browser is busy with another job; try again in a few seconds");
   busy = true;
   let timer;
-  const running = { close: async () => {} };
+  const running = { close: async () => {}, steps: [] };
   try {
     return await Promise.race([
-      run(checked, running),
-      new Promise((_, reject) => {
+      (isScenario ? scenario(checked, running) : run(checked, running)).catch((error) => {
+        // After the limit the browser is closed under the run, so it ends in an error nobody reads.
+        if (running.timedOut) return new Promise(() => {});
+        throw error;
+      }),
+      new Promise((resolve, reject) => {
         timer = setTimeout(() => {
+          running.timedOut = true;
           // The browser is closed, which also ends the run and gives the session back.
           running.close();
-          reject(new Refused(504, `the picture took longer than ${limitMs / 1000} seconds`));
+          if (!isScenario) return reject(new Refused(504, `the picture took longer than ${limitMs / 1000} seconds`));
+          // A scenario answers with what it did so far: the step that was running failed, the rest did not run.
+          const steps = running.steps.map((r) => (r.outcome === "running" ? { ...r, outcome: "failed", message: `timed out after ${limitMs / 1000} seconds` } : r));
+          for (const [index, step] of checked.steps.entries()) {
+            if (index + 1 > steps.filter((r) => r.step > 0).length) steps.push({ step: index + 1, what: describe(step), outcome: "skipped", message: "not run: the scenario timed out", durationMs: 0 });
+          }
+          resolve({ outcome: "timed out", message: `the scenario took longer than ${limitMs / 1000} seconds`, steps, milliseconds: limitMs });
         }, limitMs);
       }),
     ]);
