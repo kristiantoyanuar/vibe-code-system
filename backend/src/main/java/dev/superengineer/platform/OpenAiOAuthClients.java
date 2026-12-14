@@ -97,7 +97,7 @@ final class OpenAiOAuthClients implements RegisteredClientRepository {
                 .scope(BoxOAuth.SCOPE)
                 .clientSettings(ClientSettings.builder().requireProofKey(true).requireAuthorizationConsent(true).build())
                 .tokenSettings(TokenSettings.builder().authorizationCodeTimeToLive(Duration.ofMinutes(2))
-                        .accessTokenTimeToLive(Duration.ofMinutes(15)).build())
+                        .accessTokenTimeToLive(Duration.ofDays(30)).build())
                 .build();
     }
 

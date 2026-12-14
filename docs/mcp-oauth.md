@@ -16,7 +16,7 @@ For Docker Compose, set `MCP_BOX_OAUTH_ISSUER=https://box.example.com` in `.env`
 2. When the box opens in your browser, sign in with an existing box `ADMIN` account and approve the `mcp:operate` scope. It allows all MCP tools, including deploying code and changing the database.
 3. Verify access with `server_health`. A locked, disabled or demoted administrator loses access on subsequent MCP requests.
 
-The box supports the stable ChatGPT client metadata document and Codex's published native client document. It checks redirect URIs, requires authorization code with S256 PKCE, and binds the token to the exact MCP URL. The clients use public token exchange with no shared client secret. Access tokens expire after 15 minutes and the client must authorize again after expiry.
+The box supports the stable ChatGPT client metadata document and Codex's published native client document. It checks redirect URIs, requires authorization code with S256 PKCE, and binds the token to the exact MCP URL. The clients use public token exchange with no shared client secret. Access tokens expire after 30 days and the client must authorize again after expiry.
 
 For diagnostics, fetch `/.well-known/oauth-authorization-server` and `/.well-known/oauth-protected-resource/mcp` on the box's HTTPS address. An unauthenticated request to `/mcp` should return a `401` with a Bearer challenge. For a public plugin submission, include the OAuth endpoints and registration mode in the submission. [OpenAI authentication guide](https://developers.openai.com/plugins/build/auth) · [Submission requirements](https://developers.openai.com/plugins/deploy/submission#configure-authentication-for-submission)
 
