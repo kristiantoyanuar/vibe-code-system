@@ -1,6 +1,10 @@
 import { Tag, Tile } from "@carbon/react";
 import type { MenuEntry } from "./api";
 import { PageView } from "./PageView";
+import type { Params } from "./screenData";
+
+// A menu entry has no route params. Keep the reference stable across session and menu refreshes.
+const EMPTY_PARAMS: Params = {};
 
 /** The page of a menu entry: its screen if it has one, else a placeholder that says what the entry is for. */
 export function MenuPage({ entry }: { entry: MenuEntry | undefined }) {
@@ -12,7 +16,7 @@ export function MenuPage({ entry }: { entry: MenuEntry | undefined }) {
       </>
     );
   }
-  if (entry.screen) return <PageView name={entry.screen} params={{}} />;
+  if (entry.screen) return <PageView name={entry.screen} params={EMPTY_PARAMS} />;
   return (
     <>
       <h1 className="page-title">{entry.title}</h1>
