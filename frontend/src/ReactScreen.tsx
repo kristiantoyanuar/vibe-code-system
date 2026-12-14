@@ -1,66 +1,25 @@
-import { InlineNotification } from "@carbon/react";
+import { InlineNotification, Loading } from "@carbon/react";
 import { useEffect, useRef, useState } from "react";
-import { send } from "./api";
+import { send, type ScreenBundle } from "./api";
 import { screenHash } from "./pages";
 import type { Params } from "./screenData";
 
 export type ReactManifest = { kind: "react"; title: string; apis?: string[]; opens?: string[] };
-export type ScreenBundle = { js: string; css: string };
 
-// Only this bootstrap is in the iframe document. The bundle is passed over a private channel
-// and loaded as a module, so source files and styles are never interpolated into HTML.
-const documentSource = `<!doctype html>
-<meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-screen' blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; media-src data: blob:; base-uri 'none'; form-action 'none'">
-<style>html,body,#root{min-height:100%;margin:0;}</style>
-<div id="root"></div>
-<script nonce="screen">
-addEventListener("message", async function start(event) {
-  if (event.source !== parent || event.data !== "screen-init" || !event.ports[0]) return;
-  removeEventListener("message", start);
-  const port = event.ports[0];
-  let next = 0;
-  const pending = new Map();
-  const fail = (error) => port.postMessage({ type: "error", message: String(error?.message ?? error) });
-  addEventListener("error", (error) => fail(error.error ?? error.message));
-  addEventListener("unhandledrejection", (error) => fail(error.reason));
-  port.onmessage = async ({ data }) => {
-    if (data.type === "bundle") {
-      const { js, css, params } = data;
-      window.screenApp = {
-        params,
-        request(method, path, body) {
-          return new Promise((resolve, reject) => {
-            const id = ++next;
-            pending.set(id, { resolve, reject });
-            try {
-              port.postMessage({ type: "request", id, method, path, body });
-            } catch (error) {
-              pending.delete(id);
-              reject(error);
-            }
-          });
-        },
-        open(name, params) { port.postMessage({ type: "open", name, params }); },
-      };
-      window.screenReady = () => port.postMessage({ type: "ready" });
-      window.screenFailed = fail;
-      const style = document.createElement("style");
-      style.textContent = css;
-      document.head.appendChild(style);
-      const module = URL.createObjectURL(new Blob([js], { type: "text/javascript" }));
-      try { await import(module); } catch (error) { fail(error); }
-      finally { URL.revokeObjectURL(module); }
-    } else if (data.type === "response") {
-      const request = pending.get(data.id);
-      if (!request) return;
-      pending.delete(data.id);
-      if (data.error) request.reject(new Error(data.error));
-      else request.resolve(data.value);
-    }
-  };
-});
-</script>`;
+type ScreenApp = {
+  params: Params;
+  request(method: string, path: string, body?: unknown): Promise<unknown>;
+  open(name: string, params?: Params): void;
+};
+
+type ScreenModule = {
+  mount(
+    element: HTMLElement,
+    app: ScreenApp,
+    ready: () => void,
+    failed: (error: unknown) => void,
+  ): () => void;
+};
 
 function permitted(apis: string[], method: unknown, path: unknown): path is string {
   if (typeof method !== "string" || typeof path !== "string" || path.length > 4096 ||
@@ -90,57 +49,73 @@ function navigationParams(value: unknown): Record<string, string> | undefined {
 }
 
 export function ReactScreen({ page, bundle, params }: { page: ReactManifest; bundle: ScreenBundle; params: Params }) {
-  const frame = useRef<HTMLIFrameElement>(null);
-  const port = useRef<MessagePort>(null);
+  const container = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [problem, setProblem] = useState("");
-  useEffect(() => () => port.current?.close(), []);
 
-  function load() {
-    // The frame gets its capabilities only on its initial load.
-    if (port.current || !frame.current?.contentWindow) return;
-    const channel = new MessageChannel();
-    port.current = channel.port1;
-    const respond = (id: number, value: unknown, error?: string) =>
-      channel.port1.postMessage({ type: "response", id, value, error });
-    channel.port1.onmessage = ({ data }) => {
-      if (!data || typeof data !== "object") return;
-      if (data.type === "ready") setStatus("ready");
-      if (data.type === "error") {
-        setProblem(String(data.message).slice(0, 500));
-        setStatus("error");
-      }
-      if (data.type === "open" && (page.opens ?? []).includes(data.name)) {
-        const values = navigationParams(data.params);
-        if (values) window.location.hash = screenHash(data.name, values);
-      }
-      if (data.type !== "request" || !Number.isSafeInteger(data.id)) return;
-      if (!permitted(page.apis ?? [], data.method, data.path)) {
-        respond(data.id, undefined, "This screen has no permission to call that service route");
-        return;
-      }
-      send(data.method, data.path, data.body, "error").then(
-        (value) => respond(data.id, value),
-        (error: Error) => respond(data.id, undefined, error.message),
-      );
+  useEffect(() => {
+    const element = container.current;
+    if (!element) return;
+    let active = true;
+    let unmount: (() => void) | undefined;
+    setStatus("loading");
+
+    function failed(error: unknown) {
+      if (!active) return;
+      setProblem((error instanceof Error ? error.message : String(error)).slice(0, 500));
+      setStatus("error");
+    }
+
+    if (bundle.runtime !== "inline") {
+      failed("This React screen must be republished to use the inline runtime.");
+      return;
+    }
+
+    const app: ScreenApp = {
+      params,
+      async request(method, path, body) {
+        if (!active) throw new Error("This screen is closed");
+        if (!permitted(page.apis ?? [], method, path)) {
+          throw new Error("This screen has no permission to call that service route");
+        }
+        return send(method, path, body, "error");
+      },
+      open(name, params) {
+        if (!active || !(page.opens ?? []).includes(name)) return;
+        const values = navigationParams(params);
+        if (values) window.location.hash = screenHash(name, values);
+      },
     };
-    frame.current.contentWindow.postMessage("screen-init", "*", [channel.port2]);
-    channel.port1.postMessage({ type: "bundle", ...bundle, params });
-  }
+    async function load(target: HTMLElement) {
+      if (!active) return;
+      const url = URL.createObjectURL(new Blob([bundle.js], { type: "text/javascript" }));
+      try {
+        const module: ScreenModule = await import(/* @vite-ignore */ url);
+        if (active) {
+          unmount = module.mount(target, app, () => {
+            if (active) setStatus((current) => current === "error" ? current : "ready");
+          }, failed);
+        }
+      } catch (error) {
+        failed(error);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
+    queueMicrotask(() => void load(element));
+    return () => {
+      active = false;
+      // Dispose the project's React root after the host finishes its current commit.
+      if (unmount) queueMicrotask(unmount);
+    };
+  }, [bundle, page, params]);
 
   return (
-    <>
+    <section data-react-screen={status} aria-label={page.title}>
+      {status === "loading" && <Loading description="Loading" withOverlay={false} />}
       {status === "error" && <InlineNotification kind="error" lowContrast hideCloseButton title={problem} />}
-      <iframe
-        ref={frame}
-        title={page.title}
-        sandbox="allow-scripts"
-        referrerPolicy="no-referrer"
-        srcDoc={documentSource}
-        onLoad={load}
-        data-react-screen={status}
-        style={{ width: "100%", height: "calc(100vh - 8rem)", minHeight: "28rem", border: 0, display: "block" }}
-      />
-    </>
+      <div className="react-screen__content" ref={container} />
+      {bundle.runtime === "inline" && bundle.css && <style>{`@scope (.react-screen__content) { ${bundle.css} }`}</style>}
+    </section>
   );
 }

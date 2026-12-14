@@ -87,6 +87,7 @@
 // On a wide screen the menu is always open, so the page starts beside it. Narrower, the menu lies over the page.
 #main-content.cds--content {
   margin-inline-start: 0;
+  padding: 0;
   outline: none; // focused only to move past the header and menu
 
   @media (min-width: 66rem) {

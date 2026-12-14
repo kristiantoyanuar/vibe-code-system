@@ -52,7 +52,7 @@ export const changePassword = (currentPassword: string, newPassword: string) =>
   call("/api/auth/password", { currentPassword, newPassword });
 
 /** Any call a screen makes: the user's own, with the cookie, to an address under /api/s/. */
-export async function send(method: string, path: string, body?: object, redirect?: RequestRedirect): Promise<unknown> {
+export async function send(method: string, path: string, body?: unknown, redirect?: RequestRedirect): Promise<unknown> {
   const response = await fetch(path, {
     method,
     redirect,
@@ -75,9 +75,11 @@ export async function send(method: string, path: string, body?: object, redirect
   return answer;
 }
 
+export type ScreenBundle = { js: string; css: string; runtime?: string };
+
 /** The live page of a screen, if the signed-in user may see it. The draft is for a test sign-in only. */
 export const screen = (name: string, draft = false) =>
-  call<{ name: string; version: number | null; definition: unknown; bundle?: { js: string; css: string } }>(
+  call<{ name: string; version: number | null; definition: unknown; bundle?: ScreenBundle }>(
     `/api/screens/${draft ? "draft" : "live"}/${encodeURIComponent(name)}`,
   );
 

@@ -228,8 +228,11 @@ class ScreenController {
             problems.addAll(missing(page));
         }
         Map<String, Object> answer = new LinkedHashMap<>();
+        String storedBundle = from == null ? null : bundle(name, from);
+        boolean buildBundle = "react".equals(page.kind()) && (storedBundle == null
+                || !"inline".equals(Screens.tree(storedBundle).path("runtime").asText()));
         if (dryRun) {
-            if (from == null && page.errors().isEmpty()) checkBuild(page, problems);
+            if (buildBundle && page.errors().isEmpty()) checkBuild(page, problems);
             int count = tester.read(scenarios).size();
             List<String> warnings = new ArrayList<>();
             if (skip) {
@@ -265,7 +268,7 @@ class ScreenController {
         if (!problems.isEmpty()) {
             throw bad("nothing was changed: " + String.join("; ", problems));
         }
-        String bundle = from == null ? build(page) : bundle(name, from);
+        String bundle = buildBundle ? build(page) : storedBundle;
         String hash = hash(definition, scenarios, bundle);
         // The last thing before the switch: all of the draft's scenarios, in the browser add-on. A failure refuses.
         Map<String, Object> tests = withCandidate(name, definition, bundle,

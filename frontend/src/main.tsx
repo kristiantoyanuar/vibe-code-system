@@ -1,5 +1,5 @@
 import { Button, InlineNotification, Loading, ToastNotification } from "@carbon/react";
-import { StrictMode, useCallback, useEffect, useState } from "react";
+import { StrictMode, useCallback, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { me, menu, signOut, type Me, type MenuEntry } from "./api";
 import { Centered } from "./Centered";
@@ -51,7 +51,7 @@ function App() {
 
   const code = menuCodeAt(hash);
   const entry = entries?.find((found) => found.code === code);
-  const opened = screenAt(hash);
+  const opened = useMemo(() => screenAt(hash), [hash]);
   const page = pageAt(hash);
   const title = opened ? "Screen" : code === undefined ? page.title : (entry?.title ?? "Not available");
 

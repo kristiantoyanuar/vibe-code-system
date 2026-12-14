@@ -157,8 +157,8 @@ class ScreenTools {
                     Boolean skip_tests,
             @McpToolParam(description = "Why the tests are skipped; recorded with the version", required = false)
                     String skip_tests_reason,
-            @McpToolParam(description = "Republish this earlier version's source, scenarios and stored bundle without "
-                    + "rebuilding or changing the draft", required = false) Integer from_version) {
+            @McpToolParam(description = "Republish this version's source and scenarios. Reuse a compatible bundle or "
+                    + "rebuild it from the saved source. Leaves the draft as saved.", required = false) Integer from_version) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("note", note);
         body.put("requirements", requirements == null ? List.of() : requirements);

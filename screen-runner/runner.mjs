@@ -92,6 +92,11 @@ async function openSession(role, running, blocked) {
     });
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
     await context.addCookies([{ name: "session", value: minted.token, domain: site.hostname, path: "/api", httpOnly: true, sameSite: "Strict" }]);
+    await context.routeWebSocket("**/*", (socket) => {
+      const url = new URL(socket.url());
+      blocked.push(`WebSocket ${url.origin}${url.pathname} (read only)`);
+      return socket.close({ code: 1008, reason: "Browser runs are read only" });
+    });
     await context.route("**/*", (route) => {
       const request = route.request();
       const url = new URL(request.url());
@@ -146,11 +151,11 @@ async function quiet(state, timeout = 15_000) {
 // which an earlier screen still in the page cannot satisfy.
 async function settle(page, state, name) {
   await page.waitForSelector(name ? `[data-screen="${name}"]` : "h1.page-title, .cds--inline-notification", { timeout: 20_000 });
-  const frame = page.locator("iframe[data-react-screen]");
-  if (await frame.count()) {
-    await page.locator("iframe[data-react-screen='ready'], iframe[data-react-screen='error']")
+  const screen = page.locator("[data-react-screen]");
+  if (await screen.count()) {
+    await page.locator("[data-react-screen='ready'], [data-react-screen='error']")
       .waitFor({ state: "attached", timeout: 20_000 });
-    if (await frame.getAttribute("data-react-screen") === "error") {
+    if (await screen.getAttribute("data-react-screen") === "error") {
       const message = await page.locator("[data-screen] .cds--inline-notification").first().innerText();
       throw new Failed(message);
     }
@@ -173,8 +178,8 @@ async function run(job, running) {
     const page = await context.newPage();
     await page.goto(address(job.screen, job.version, job.params), { waitUntil: "load" });
     await settle(page, undefined, job.screen);
-    const text = await pageContents(page, await page.locator("iframe[data-react-screen]").count() > 0)
-      .locator("body").innerText();
+    const react = await page.locator("[data-react-screen]").count() > 0;
+    const text = await pageContent(page, react).innerText();
     const notes = [];
     if (/Not available/.test(text)) notes.push("the page was not available to this role (or does not exist)");
     if (/Nothing to show/.test(text)) notes.push("a list is empty: this box has no rows for this role");
@@ -241,8 +246,8 @@ function describe(step) {
 class Failed extends Error {}
 class Blocked extends Error {}
 
-function pageContents(page, react = false) {
-  return react ? page.frameLocator("iframe[data-react-screen]") : page;
+function pageContent(page, react) {
+  return page.locator(react ? "[data-react-screen]" : "body");
 }
 
 // The buttons of a page definition: label to what pressing it does.
@@ -288,7 +293,7 @@ async function scenario(job, running) {
       await page.goto("about:blank");
       await page.goto(address(name, name === job.screen ? "draft" : "live", params), { waitUntil: "load" });
       await settle(page, traffic, name);
-      if (blocked.length > before && await page.locator("iframe[data-react-screen]").count()) {
+      if (blocked.length > before && await page.locator("[data-react-screen]").count()) {
         throw new Blocked(blocked.slice(before).join("; "));
       }
     }
@@ -309,8 +314,8 @@ async function scenario(job, running) {
     async function perform(step) {
       if (step.open) return navigate(step.open, step.params);
       const definition = definitions.get(current);
-      const react = definition?.kind === "react" || await page.locator("iframe[data-react-screen]").count() > 0;
-      const content = pageContents(page, react);
+      const react = await page.locator("[data-react-screen]").count() > 0;
+      const content = pageContent(page, react);
       async function reactClick(press) {
         const before = blocked.length;
         await press();
@@ -352,7 +357,7 @@ async function scenario(job, running) {
       }
       const [key] = Object.keys(step.expect);
       const wanted = step.expect[key];
-      const body = await content.locator("body").innerText();
+      const body = await content.innerText();
       if (key === "visible" && !body.includes(wanted)) throw new Failed(`the text ${quote(wanted)} is not on the page`);
       if (key === "notVisible" && body.includes(wanted)) throw new Failed(`the text ${quote(wanted)} is on the page`);
       if (key === "available") {

@@ -68,14 +68,18 @@ try {
         import React from "react";
         import { createRoot } from "react-dom/client";
         import Screen from "./Screen.tsx";
-        function Root() {
-          React.useLayoutEffect(() => window.screenReady(), []);
-          return React.createElement(Screen, window.screenApp);
+        export function mount(element, app, ready, failed) {
+          function Root() {
+            React.useLayoutEffect(() => { ready(); }, []);
+            return React.createElement(Screen, app);
+          }
+          const root = createRoot(element, {
+            onUncaughtError: failed,
+            onRecoverableError: failed,
+          });
+          root.render(React.createElement(Root));
+          return () => root.unmount();
         }
-        createRoot(document.getElementById("root"), {
-          onUncaughtError: window.screenFailed,
-          onRecoverableError: window.screenFailed
-        }).render(React.createElement(Root));
       `,
       resolveDir: project,
     },
@@ -126,7 +130,7 @@ try {
   if (!js || Buffer.byteLength(js) + Buffer.byteLength(css) > 5 * 1024 * 1024) {
     throw new Error("The compiled bundle must be at most 5 MiB");
   }
-  await writeFile("bundle.output", JSON.stringify({ js, css }));
+  await writeFile("bundle.output", JSON.stringify({ runtime: "inline", js, css }));
 } catch (error) {
   const diagnostics = error.errors?.length ? await esbuild.formatMessages(error.errors, { kind: "error" }) : [error.message];
   process.stderr.write(diagnostics.join("\n").slice(0, 16000) + "\n");

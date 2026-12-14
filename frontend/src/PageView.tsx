@@ -1,10 +1,10 @@
 import { InlineNotification, Loading } from "@carbon/react";
 import { useEffect, useState } from "react";
-import { ApiError, screen } from "./api";
+import { ApiError, screen, type ScreenBundle } from "./api";
 import { DetailView } from "./DetailView";
 import { FormView } from "./FormView";
 import { TableView } from "./TableView";
-import { ReactScreen, type ReactManifest, type ScreenBundle } from "./ReactScreen";
+import { ReactScreen, type ReactManifest } from "./ReactScreen";
 import type { Page, Params } from "./screenData";
 
 /** Renders a stored page or mounts a compiled React screen. */
