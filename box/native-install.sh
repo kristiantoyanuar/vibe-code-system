@@ -244,6 +244,13 @@ if [ -n "$INSTALL_PASSWORD_HASH" ]; then
 elif [ ! -f /etc/nginx/install-auth.conf ]; then
   echo 'auth_basic off;' > /etc/nginx/install-auth.conf
 fi
+# Both the proxy and the Java service read this file so they switch modes together.
+(
+  unset MCP_OAUTH_ISSUER MCP_OAUTH_RESOURCE MCP_OAUTH_JWKS_URI MCP_OAUTH_OPERATORS
+  set -a
+  if [ -f /etc/super-engineer/mcp-oauth.env ]; then . /etc/super-engineer/mcp-oauth.env; fi
+  bash "$SRC/box/mcp-nginx.sh"
+) > /etc/nginx/mcp-auth.conf
 nginx -t 2>&1 | tail -1
 svc_enable nginx
 svc_restart nginx
@@ -286,6 +293,7 @@ WorkingDirectory=$CODE
 Environment="JAVA_OPTS=-XX:+UseSerialGC -Xmx128m"
 Environment="FRONTEND_URL=http://127.0.0.1:8400/"
 EnvironmentFile=-/etc/super-engineer/mcp.env
+EnvironmentFile=-/etc/super-engineer/mcp-oauth.env
 ExecStart=$JAVA_HOME/bin/java \$JAVA_OPTS -jar $APP/mcp-server.jar
 Restart=on-failure
 RestartSec=5
@@ -326,7 +334,12 @@ respawn_delay=5
 output_log="$LOGS/mcp.log"
 error_log="$LOGS/mcp.log"
 depend() { need net; use super-engineer-platform; }
-start_pre() { command_args="\${JAVA_OPTS} -jar $APP/mcp-server.jar"; }
+start_pre() {
+  set -a
+  if [ -f /etc/super-engineer/mcp-oauth.env ]; then . /etc/super-engineer/mcp-oauth.env; fi
+  set +a
+  command_args="\${JAVA_OPTS} -jar $APP/mcp-server.jar"
+}
 E
   chmod 755 /etc/init.d/super-engineer-platform /etc/init.d/super-engineer-mcp
 fi
@@ -523,13 +536,13 @@ if [ -n "$SITE_ADDRESS" ]; then
   say "Checking the public HTTPS front"
   code=000
   for _ in $(seq 20); do
-    # -k: only to see that something answers on this machine; 401 is the right answer without the password.
+    # -k: only to see that something answers on this machine; 401 is expected without credentials.
     code=$(curl -sk --max-time 8 -o /dev/null -w '%{http_code}' --resolve "$SITE_ADDRESS:443:127.0.0.1" "https://$SITE_ADDRESS/mcp" || true)
     [ "$code" = 401 ] && break
     sleep 3
   done
   if [ "$code" = 401 ]; then
-    echo "Public /mcp answers on port 443 (401 without the password, as it should)."
+    echo "Public /mcp answers on port 443 (401 without credentials)."
     # Only to be seen, not a condition: the admin app must ask for the install password through Caddy too (401), the
     # main app must answer (200) and /git/ must not (404 from Caddy).
     for path in /admin/ / /git/app.git/; do

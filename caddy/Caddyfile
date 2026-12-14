@@ -13,9 +13,8 @@
 {$SITE_ADDRESS} {
 	import tls-{$TLS_MODE}.caddy
 
-	# Exactly /mcp. The box's nginx wants a local Host name, asks for the install password and refuses requests that
-	# carry an Origin header. This block stays apart from the one below and is unchanged, so that the long-lived MCP
-	# stream is passed on exactly as before.
+	# Exactly /mcp. nginx wants a local Host name and refuses requests with an Origin header.
+	# Keep the stream on its own proxy route.
 	handle /mcp {
 		reverse_proxy {$UPSTREAM:box:80} {
 			header_up Host 127.0.0.1

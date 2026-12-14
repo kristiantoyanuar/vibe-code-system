@@ -51,6 +51,7 @@ COPY --from=admin /src/dist /srv/admin
 COPY box/nginx.conf /etc/nginx/conf.d/default.conf
 RUN rm -f /etc/nginx/sites-enabled/default
 COPY box/start.sh /usr/local/bin/start-box
+COPY box/mcp-nginx.sh /usr/local/bin/mcp-nginx.sh
 EXPOSE 80
 STOPSIGNAL SIGTERM
 HEALTHCHECK --interval=5s --timeout=3s --retries=24 CMD bash -c 'exec 3<>/dev/tcp/127.0.0.1/80 && printf "GET /api/health HTTP/1.0\r\n\r\n" >&3 && grep -q "\"engine\":\"UP\"" <&3'

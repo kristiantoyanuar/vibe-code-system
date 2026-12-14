@@ -11,6 +11,7 @@ if [ -n "${INSTALL_PASSWORD_HASH:-}" ]; then
 else
   echo 'auth_basic off;' > /etc/nginx/install-auth.conf
 fi
+bash /usr/local/bin/mcp-nginx.sh > /etc/nginx/mcp-auth.conf
 
 docker-entrypoint.sh postgres -c listen_addresses=127.0.0.1 &
 postgres_pid=$!
