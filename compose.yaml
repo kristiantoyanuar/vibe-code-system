@@ -10,9 +10,11 @@ services:
     volumes:
       - data:/var/lib/postgresql/data
       - code:/var/lib/code
+      - mcp-oauth:/var/lib/mcp-oauth
     environment:
       # Empty means no password. install.sh sets it in .env (docs/install-password.md).
       INSTALL_PASSWORD_HASH: ${INSTALL_PASSWORD_HASH:-}
+      MCP_BOX_OAUTH_ISSUER: ${MCP_BOX_OAUTH_ISSUER:-}
       MCP_OAUTH_ISSUER: ${MCP_OAUTH_ISSUER:-}
       MCP_OAUTH_RESOURCE: ${MCP_OAUTH_RESOURCE:-}
       MCP_OAUTH_JWKS_URI: ${MCP_OAUTH_JWKS_URI:-}
@@ -36,8 +38,10 @@ services:
     volumes:
       - data:/var/lib/postgresql/data
       - code:/var/lib/code
+      - mcp-oauth:/var/lib/mcp-oauth
     environment:
       INSTALL_PASSWORD_HASH: ${INSTALL_PASSWORD_HASH:-}
+      MCP_BOX_OAUTH_ISSUER: ${MCP_BOX_OAUTH_ISSUER:-}
       MCP_OAUTH_ISSUER: ${MCP_OAUTH_ISSUER:-}
       MCP_OAUTH_RESOURCE: ${MCP_OAUTH_RESOURCE:-}
       MCP_OAUTH_JWKS_URI: ${MCP_OAUTH_JWKS_URI:-}
@@ -67,5 +71,6 @@ services:
 volumes:
   data:
   code:
+  mcp-oauth:
   caddy-data:
   caddy-config:

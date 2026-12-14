@@ -52,8 +52,19 @@ class AuthController {
     /** Answers with the token, and sets it as a cookie for browsers. */
     @PostMapping(path = "/login", consumes = MediaType.APPLICATION_JSON_VALUE)
     Map<String, Object> login(@RequestBody Login login, HttpServletRequest request, HttpServletResponse response) {
-        String username = login.username();
-        String password = login.password();
+        long id = authenticate(login.username(), login.password());
+        String token = sessions.create(id);
+        cookie(request, response, token, Duration.ofHours(Sessions.HOURS));
+
+        Map<String, Object> answer = new LinkedHashMap<>();
+        answer.put("token", token);
+        answer.put("mustChangePassword", jdbc.queryForObject(
+                "select must_change_password from sec_user where id = ?", Boolean.class, id));
+        return answer;
+    }
+
+    /** Shared password validation, lockout and audit trail for the application and the OAuth sign-in page. */
+    long authenticate(String username, String password) {
         if (username == null || password == null || password.length() > MAX_PASSWORD) {
             throw wrong();
         }
@@ -83,15 +94,8 @@ class AuthController {
         }
         jdbc.update("update sec_user set failed_logins = 0, locked_until = null, last_login_at = now() "
                 + "where id = ?", id);
-        String token = sessions.create(id);
         admin.record(username, "sign-in", UserAdmin.Actor.user(username), null);
-        cookie(request, response, token, Duration.ofHours(Sessions.HOURS));
-
-        Map<String, Object> answer = new LinkedHashMap<>();
-        answer.put("token", token);
-        answer.put("mustChangePassword", jdbc.queryForObject(
-                "select must_change_password from sec_user where id = ?", Boolean.class, id));
-        return answer;
+        return id;
     }
 
     @GetMapping("/me")

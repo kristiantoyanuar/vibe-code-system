@@ -24,6 +24,8 @@ import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -39,25 +41,32 @@ class McpOAuth extends OncePerRequestFilter {
     private final String challenge;
     private final Set<String> operators;
     private final NimbusJwtDecoder decoder;
+    private final RestClient boxAccounts;
 
     McpOAuth(@Value("${MCP_OAUTH_ISSUER:}") String issuer,
             @Value("${MCP_OAUTH_RESOURCE:}") String resource,
             @Value("${MCP_OAUTH_JWKS_URI:}") String jwks,
-            @Value("${MCP_OAUTH_OPERATORS:}") String operatorIds) {
-        this.issuer = issuer;
-        this.resource = resource;
+            @Value("${MCP_OAUTH_OPERATORS:}") String operatorIds,
+            @Value("${MCP_BOX_OAUTH_ISSUER:}") String boxIssuer) {
         operators = Arrays.stream(operatorIds.split(",")).map(String::strip)
                 .filter(id -> !id.isEmpty()).collect(Collectors.toUnmodifiableSet());
-        if (issuer.isEmpty() && resource.isEmpty() && jwks.isEmpty() && operators.isEmpty()) {
+        boolean external = !issuer.isEmpty() || !resource.isEmpty() || !jwks.isEmpty() || !operators.isEmpty();
+        boolean local = !boxIssuer.isEmpty();
+        if (local && external) {
+            throw new IllegalArgumentException("Configure a single MCP OAuth issuer");
+        }
+        this.issuer = local ? boxIssuer : issuer;
+        this.resource = local ? boxIssuer + ENDPOINT : resource;
+        if (!local && !external) {
             challenge = null;
             decoder = null;
+            boxAccounts = null;
             return;
         }
 
-        httpsUri(issuer, "MCP_OAUTH_ISSUER");
-        httpsUri(jwks, "MCP_OAUTH_JWKS_URI");
-        URI endpoint = httpsUri(resource, "MCP_OAUTH_RESOURCE");
-        if (!ENDPOINT.equals(endpoint.getRawPath()) || operators.isEmpty()) {
+        httpsUri(this.issuer, "MCP OAuth issuer");
+        URI endpoint = httpsUri(this.resource, "MCP OAuth resource");
+        if (!ENDPOINT.equals(endpoint.getRawPath()) || (!local && operators.isEmpty())) {
             throw new IllegalArgumentException("Set MCP_OAUTH_RESOURCE to the public HTTPS /mcp URL "
                     + "and MCP_OAUTH_OPERATORS to the approved OAuth subject IDs");
         }
@@ -67,12 +76,14 @@ class McpOAuth extends OncePerRequestFilter {
         SimpleClientHttpRequestFactory http = new SimpleClientHttpRequestFactory();
         http.setConnectTimeout(Duration.ofSeconds(3));
         http.setReadTimeout(Duration.ofSeconds(3));
-        decoder = NimbusJwtDecoder.withJwkSetUri(jwks).restOperations(new RestTemplate(http))
+        String keys = local ? "http://127.0.0.1:8080/mcp-oauth/jwks" : httpsUri(jwks, "MCP_OAUTH_JWKS_URI").toString();
+        boxAccounts = local ? RestClient.builder().requestFactory(http).baseUrl("http://127.0.0.1:8080").build() : null;
+        decoder = NimbusJwtDecoder.withJwkSetUri(keys).restOperations(new RestTemplate(http))
                 .validateType(false).build();
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
                 new JwtTimestampValidator(Duration.ZERO),
                 new JwtClaimValidator<>("exp", value -> value != null),
-                new JwtClaimValidator<>("iss", issuer::equals),
+                new JwtClaimValidator<>("iss", this.issuer::equals),
                 new JwtClaimValidator<>("aud", this::isForMcp)));
     }
 
@@ -120,8 +131,9 @@ class McpOAuth extends OncePerRequestFilter {
                 || subject == null || subject.isBlank() || "ai_agent".equals(token.getClaims().get("sub_profile"))) {
             return deny(response, HttpServletResponse.SC_UNAUTHORIZED, ", error=\"invalid_token\"");
         }
-        if (!operators.contains(subject)) {
-            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+        int status = operatorStatus(subject);
+        if (status != HttpServletResponse.SC_NO_CONTENT) {
+            response.setStatus(status);
             return false;
         }
         if (!(token.getClaims().get("scope") instanceof String scope)
@@ -129,6 +141,22 @@ class McpOAuth extends OncePerRequestFilter {
             return deny(response, HttpServletResponse.SC_FORBIDDEN, ", error=\"insufficient_scope\"");
         }
         return true;
+    }
+
+    private int operatorStatus(String subject) {
+        if (boxAccounts == null) {
+            return operators.contains(subject) ? HttpServletResponse.SC_NO_CONTENT : HttpServletResponse.SC_FORBIDDEN;
+        }
+        try {
+            return boxAccounts.get().uri("/api/internal/mcp-operator?subject={subject}", subject)
+                    .exchange((request, response) -> switch (response.getStatusCode().value()) {
+                        case 204 -> HttpServletResponse.SC_NO_CONTENT;
+                        case 403 -> HttpServletResponse.SC_FORBIDDEN;
+                        default -> HttpServletResponse.SC_SERVICE_UNAVAILABLE;
+                    });
+        } catch (RestClientException unavailable) {
+            return HttpServletResponse.SC_SERVICE_UNAVAILABLE;
+        }
     }
 
     private boolean deny(HttpServletResponse response, int status, String error) {

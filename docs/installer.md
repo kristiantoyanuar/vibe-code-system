@@ -53,7 +53,7 @@ automatic update may hold the package manager; the installer waits up to 10 minu
 Caddy is given a finished `/etc/caddy/Caddyfile` (the template `caddy/Caddyfile` with the address filled in, validated
 with `caddy validate` before it starts), so nothing depends on how a service manager passes environment variables. On
 Alpine it runs as the user `caddy` if the permission to bind ports 80 and 443 (`setcap`) took effect, and as root if not.
-At the end the installer checks that port 443 answers (`/mcp` gives 401 without the password) and, if not, prints
+At the end the installer checks that port 443 answers (`/mcp` gives 401 without credentials) and, if not, prints
 Caddy's log and a warning instead of "Done"; the box itself still works through the ssh tunnel. When it answers, the
 installer also prints the status of `/admin/` (expected 401: nginx's password prompt through Caddy), `/` (200) and
 `/git/app.git/` (404, from Caddy). That is for the eye only; it does not fail the install. The final message lists what is
@@ -70,12 +70,16 @@ new service or port is opened); a box installed before that date gets it when th
 
 Set `SITE_ADDRESS` (`none` for not public), `INSTALL_PASSWORD`, `ADMIN_USER` and `ADMIN_PASSWORD` first. Also:
 `INSTALL_DIR`, `REPO`, `BRANCH` (default `main`), `BOX_URL` (default `http://127.0.0.1:8400`). `RESET` is for a
-machine that already has an install (see below).
+machine that already has an install (see below). Set `MCP_AUTH=oauth` to enable the box's OAuth provider or
+`MCP_AUTH=basic` to use the install password for MCP. An unattended install defaults to keeping the current mode,
+or Basic Auth on a new box. An interactive public install defaults to OAuth and derives its settings from the
+site address. See [MCP OAuth](mcp-oauth.md).
 
 ## Running it again
 
 If `/etc/super-engineer/installed` exists, the installer keeps the settings and the data, updates the code with
-`git pull --ff-only`, rebuilds and restarts the services, and asks nothing (except about a password reset, below). To start from nothing, stop the services,
+`git pull --ff-only`, rebuilds and restarts the services, and asks whether to change MCP authentication or reset a password.
+Both prompts default to keeping the current settings. To start from nothing, stop the services,
 remove `/etc/super-engineer/installed`, drop the database (`dropdb platform` as the postgres user) and run it again.
 
 **Forgotten passwords** (10 December 2026). A plain re-run keeps both the install password and the users' passwords

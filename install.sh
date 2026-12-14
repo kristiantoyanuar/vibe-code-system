@@ -8,9 +8,9 @@
 # bash and curl are needed to start: on a bare Alpine, apk add bash curl first.
 # See docs/installer.md.
 #
-# It asks for: where the box is reached from outside (a domain or a public IP, or nothing), the install password
-# and the first ADMIN user. Everything can also be given as environment variables, to run without a terminal:
-#   SITE_ADDRESS INSTALL_PASSWORD ADMIN_USER ADMIN_PASSWORD   (SITE_ADDRESS=none: no public access)
+# It asks for the public address, MCP auth mode, install password and first ADMIN user.
+# For unattended installs set SITE_ADDRESS (or none), INSTALL_PASSWORD, ADMIN_USER and ADMIN_PASSWORD.
+# MCP_AUTH=oauth|basic|keep selects the MCP auth mode. Unattended runs retain the existing mode.
 # On a machine that already has an install, RESET=install, RESET=admin or RESET=install,admin (also: both) sets a new
 # generated install password and/or a new password for ADMIN_USER (default admin), shown once at the end. Without
 # RESET, and without a terminal to ask on, nothing is reset. A first install ignores RESET.
@@ -23,6 +23,7 @@ BRANCH="${BRANCH:-main}"
 DIR="${INSTALL_DIR:-$HOME/vibe-code-system}"
 BOX_URL="${BOX_URL:-http://127.0.0.1:8400}"
 MARK=/etc/super-engineer/installed
+MCP_AUTH_FILE=/etc/super-engineer/mcp-oauth.env
 WITH_BROWSER=no
 for arg in "$@"; do
   case "$arg" in
@@ -66,6 +67,41 @@ ask_secret() { # ask_secret VARIABLE "question" minimum: Enter alone makes a ran
   done
 }
 
+choose_mcp_auth() {
+  local default=basic choices=oauth/basic
+  if [ "$KEEP" = yes ]; then choices=keep/oauth/basic; default=keep
+  elif [ -n "$SITE_ADDRESS" ]; then default=oauth
+  fi
+  if [ -z "${MCP_AUTH:-}" ]; then
+    if have_tty; then
+      ask MCP_AUTH "How should MCP clients sign in? [$choices]" "$default"
+    else
+      MCP_AUTH=keep
+    fi
+  fi
+  case "$MCP_AUTH" in
+    oauth)
+      [ -n "$SITE_ADDRESS" ] || die "MCP OAuth needs a public HTTPS address. Set SITE_ADDRESS or choose basic."
+      echo "MCP endpoint: https://$SITE_ADDRESS/mcp"
+      echo "OAuth issuer: https://$SITE_ADDRESS (sign in using a box ADMIN account)"
+      ;;
+    basic|keep) ;;
+    *) die "MCP_AUTH must be oauth, basic or keep." ;;
+  esac
+}
+
+save_mcp_auth() {
+  [ "$MCP_AUTH" != keep ] || return 0
+  install -d -m 755 /etc/super-engineer
+  local temporary
+  temporary=$(mktemp /etc/super-engineer/.mcp-oauth.XXXXXX)
+  if [ "$MCP_AUTH" = oauth ]; then
+    printf 'MCP_BOX_OAUTH_ISSUER=https://%s\nMCP_BOX_OAUTH_KEY_FILE=/var/lib/super-engineer/mcp-oauth-signing.pem\n' \
+      "$SITE_ADDRESS" > "$temporary"
+  fi
+  mv "$temporary" "$MCP_AUTH_FILE"
+}
+
 json() { sed 's/\\/\\\\/g; s/"/\\"/g'; }
 
 GENERATED=""
@@ -96,10 +132,14 @@ set_user_password() { # set_user_password user temporary new: on failure sets SE
 show_reset_passwords() {
   if [ -n "$NEW_INSTALL_PASSWORD" ]; then
     echo "New install password (user 'install'): $NEW_INSTALL_PASSWORD"
-    echo "The old one no longer works: MCP clients get 401 until they are updated. Claude Code:"
-    echo "  claude mcp add --transport http box $BOX_URL/mcp \\"
-    echo "    --header \"Authorization: Basic $(printf 'install:%s' "$NEW_INSTALL_PASSWORD" | base64 | tr -d '\n')\""
-    echo "  (a public box: use https://<its address>/mcp instead of $BOX_URL/mcp)"
+    if grep -qs 'X-Mcp-OAuth on;' "$NGINX_DIR/mcp-auth.conf"; then
+      echo "Use the new install password for the admin app."
+    else
+      echo "The old one no longer works: MCP clients get 401 until they are updated. Claude Code:"
+      echo "  claude mcp add --transport http box $BOX_URL/mcp \\"
+      echo "    --header \"Authorization: Basic $(printf 'install:%s' "$NEW_INSTALL_PASSWORD" | base64 | tr -d '\n')\""
+      echo "  (a public box: use https://<its address>/mcp instead of $BOX_URL/mcp)"
+    fi
   fi
   if [ -n "$NEW_ADMIN_PASSWORD" ]; then echo "New password of $ADMIN_USER: $NEW_ADMIN_PASSWORD"; fi
   if [ -n "$NEW_INSTALL_PASSWORD$NEW_ADMIN_PASSWORD" ]; then
@@ -283,6 +323,9 @@ say "Settings"
 if [ -f "$MARK" ]; then
   echo "An earlier install is here: keeping its settings and data. (To start again, see docs/installer.md.)"
   KEEP=yes
+  if [ -z "${SITE_ADDRESS:-}" ] && [ -f /etc/super-engineer/caddy.env ]; then
+    . /etc/super-engineer/caddy.env
+  fi
   reset_choose
 else
   KEEP=no
@@ -293,7 +336,7 @@ else
   case "${SITE_ADDRESS:-none}" in
     none) SITE_ADDRESS="" ;;
   esac
-  ask_secret INSTALL_PASSWORD "Install password (guards /mcp, the admin app and the platform API)" 12
+  ask_secret INSTALL_PASSWORD "Install password (guards the admin app and MCP clients using Basic auth)" 12
   ask ADMIN_USER "First application user, with the ADMIN role" "admin"
   [[ "$ADMIN_USER" =~ ^[a-z][a-z0-9._-]{1,49}$ ]] || die "The user name is 2 to 50 lower case letters, digits, dots, hyphens, underscores, starting with a letter."
   ask_secret ADMIN_PASSWORD "Password for $ADMIN_USER" 10
@@ -306,6 +349,7 @@ fi
 if [ "$KEEP" = no ]; then reset_choose; fi
 
 TLS_MODE=domain
+SITE_ADDRESS="${SITE_ADDRESS:-}"
 if [ -n "${SITE_ADDRESS:-}" ]; then
   [[ "$SITE_ADDRESS" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] && TLS_MODE=ip
   [[ "$SITE_ADDRESS" =~ ^[A-Za-z0-9.-]+$ ]] || die "'$SITE_ADDRESS' is neither a domain name nor an IPv4 address."
@@ -317,6 +361,7 @@ if [ -n "${SITE_ADDRESS:-}" ]; then
     done
   fi
 fi
+choose_mcp_auth
 
 # ---------------------------------------------------------------- 3. the code
 say "Getting the code ($BRANCH)"
@@ -332,6 +377,7 @@ fi
 hash=""
 if [ "$KEEP" = no ]; then hash=$(openssl passwd -apr1 "$INSTALL_PASSWORD"); fi
 say "Installing (the first build takes several minutes)"
+save_mcp_auth
 SRC="$DIR" SITE_ADDRESS="${SITE_ADDRESS:-}" TLS_MODE="$TLS_MODE" INSTALL_PASSWORD_HASH="$hash" WITH_BROWSER="$WITH_BROWSER" bash "$DIR/box/native-install.sh"
 install -d -m 755 /etc/super-engineer && date -u +%FT%TZ > "$MARK"
 

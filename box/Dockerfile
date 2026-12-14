@@ -36,7 +36,7 @@ RUN --mount=type=cache,target=/root/.m2 mvn -B -q package -DskipTests
 # stage, so that a build with no target gives it; and "box-browser", the same plus the browser add-on. A build of "box"
 # does not run the stages of the add-on.
 FROM postgres:17 AS core
-RUN apt-get update && apt-get install -y --no-install-recommends nginx git && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends nginx git openssl && rm -rf /var/lib/apt/lists/*
 # The Git copy of what is built. A new volume here takes this owner.
 RUN mkdir /var/lib/code && chown nobody:nogroup /var/lib/code
 COPY --from=jdk /jdk /opt/java
@@ -52,6 +52,7 @@ COPY box/nginx.conf /etc/nginx/conf.d/default.conf
 RUN rm -f /etc/nginx/sites-enabled/default
 COPY box/start.sh /usr/local/bin/start-box
 COPY box/mcp-nginx.sh /usr/local/bin/mcp-nginx.sh
+COPY box/mcp-oauth-key.sh /usr/local/bin/mcp-oauth-key.sh
 EXPOSE 80
 STOPSIGNAL SIGTERM
 HEALTHCHECK --interval=5s --timeout=3s --retries=24 CMD bash -c 'exec 3<>/dev/tcp/127.0.0.1/80 && printf "GET /api/health HTTP/1.0\r\n\r\n" >&3 && grep -q "\"engine\":\"UP\"" <&3'

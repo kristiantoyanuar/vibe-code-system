@@ -1,23 +1,28 @@
 # OAuth for the MCP server
 
-The Java MCP server is the OAuth resource server. An external authorization server handles sign-in, consent, client registration and token issuance. The admin app uses the platform's existing sign-in. MCP operators are approved by their OAuth subject IDs in each box's configuration. Every approved operator can use all MCP tools, including deploying code and changing the database.
+A box can host its own OAuth provider. The platform backend handles discovery, sign-in, consent and token issuance. The separate MCP server verifies tokens before running tools. Box OAuth grants full MCP access only to active `ADMIN` users who have changed their temporary password. The MCP server checks that the account still qualifies on each request.
 
-## Set up the authorization server
+## Install a box with OAuth
 
-WorkOS AuthKit is one option with documented support for MCP resource indicators and ChatGPT client metadata documents. Use a dedicated environment for these privileged tools.
+On a fresh interactive install with a public HTTPS address, choose `oauth` at **How should MCP clients sign in?** or press Enter to accept it. For `box.example.com`, the installer derives the issuer `https://box.example.com` and the resource `https://box.example.com/mcp`. It generates and retains a private signing key on the box. The install password remains required for the admin app.
 
-1. Enable Connect for MCP. Add the exact public HTTPS endpoint, for example `https://box.example.com/mcp`, as a Resource Indicator. Require the client to request that resource.
-2. Create the `mcp:operate` permission and add it under Connect → Configuration → MCP → Default scopes. Give the permission a consent description that explains it grants full MCP tool access. The box checks an operator allowlist as well as this scope, because WorkOS grants default scopes to dynamically registered clients without checking the user's permissions.
-3. Record the issuer and JWKS endpoint published in the issuer's OAuth discovery document. Verify that the document advertises `S256` and the chosen client registration and token authentication methods. Use CIMD in the ChatGPT connection. If configuring callback or client allowlists, use the exact values shown in the connection's management page.
-4. Record the provider's subject ID for each approved operator, such as `user_01...` in AuthKit. To remove access, remove the ID from the box configuration and restart the MCP server. Also revoke the user's authorization at the provider to invalidate refresh tokens.
+A fresh private install defaults to `basic`. On an upgrade, **keep** preserves the existing mode. Select **oauth** to switch an existing box to the built-in provider, or **basic** to switch back. For an unattended public install or to update the issuer after changing a domain, set `MCP_AUTH=oauth` as well as `SITE_ADDRESS`. The installer saves the derived settings itself. An unattended install without `MCP_AUTH` keeps the existing configuration, or uses Basic Auth on a new box.
 
-[WorkOS MCP configuration](https://workos.com/docs/authkit/mcp) · [WorkOS default scopes and token claims](https://workos.com/docs/authkit/connect/token-claims) · [OpenAI authentication guide](https://developers.openai.com/plugins/build/auth)
+For Docker Compose, set `MCP_BOX_OAUTH_ISSUER=https://box.example.com` in `.env`, configure the same `SITE_ADDRESS` for Caddy and run the public profile. Compose retains the signing key in the `mcp-oauth` volume. Native signing keys are stored separately from the database export.
 
-Another issuer can be used if it provides the same OAuth discovery and RFC 8707 resource binding. The box expects an RS256 JWT access token with the configured issuer, the MCP URL in `aud`, an expiry, an approved `sub`, and `mcp:operate` in the space-delimited `scope` claim.
+## Connect an OpenAI client
 
-## Enable OAuth on the box
+1. Add the public HTTPS `/mcp` URL in ChatGPT or Codex. Use Client ID Metadata Documents (CIMD) if the client prompts for the registration mode.
+2. When the box opens in your browser, sign in with an existing box `ADMIN` account and approve the `mcp:operate` scope. It allows all MCP tools, including deploying code and changing the database.
+3. Verify access with `server_health`. A locked, disabled or demoted administrator loses access on subsequent MCP requests.
 
-For Docker Compose, put these values in `.env` and recreate the box. For a native install, put them in the root-owned `/etc/super-engineer/mcp-oauth.env` before running the installer. Use simple shell-compatible assignments without spaces around `=`.
+The box supports the stable ChatGPT client metadata document and Codex's published native client document. It checks redirect URIs, requires authorization code with S256 PKCE, and binds the token to the exact MCP URL. The clients use public token exchange with no shared client secret. Access tokens expire after 15 minutes and the client must authorize again after expiry.
+
+For diagnostics, fetch `/.well-known/oauth-authorization-server` and `/.well-known/oauth-protected-resource/mcp` on the box's HTTPS address. An unauthenticated request to `/mcp` should return a `401` with a Bearer challenge. For a public plugin submission, include the OAuth endpoints and registration mode in the submission. [OpenAI authentication guide](https://developers.openai.com/plugins/build/auth) · [Submission requirements](https://developers.openai.com/plugins/deploy/submission#configure-authentication-for-submission)
+
+## Keep an existing external issuer
+
+An installation already configured with an external issuer can keep it on upgrade. Docker Compose still accepts the following values for an issuer that supports OAuth discovery, RFC 8707 resource binding, and RS256 JWT access tokens. Configure either the box issuer or the external issuer.
 
 ```dotenv
 MCP_OAUTH_ISSUER=https://auth.example.com
@@ -26,12 +31,4 @@ MCP_OAUTH_JWKS_URI=https://auth.example.com/oauth2/jwks
 MCP_OAUTH_OPERATORS=user_01FIRST,user_01SECOND
 ```
 
-OAuth replaces the install-password check on `/mcp` when enabled. Other routes retain their existing authentication. With all four settings empty, the box uses the existing MCP install-password configuration. Configure the public address and TLS using [the box's HTTPS setup](public-mcp.md).
-
-## Verify the connection
-
-1. Fetch `https://box.example.com/.well-known/oauth-protected-resource/mcp` and confirm its resource, authorization server and scope. A request to `/mcp` without credentials should get `401` with a Bearer challenge pointing to that metadata.
-2. Add the HTTPS MCP URL to the ChatGPT connection and sign in as an approved operator. Use `server_health` to verify a tool call, then verify that a user outside the allowlist gets `403`.
-3. If submitting a public plugin ZIP, include the authorization endpoints and client registration mode in the submission. [OpenAI submission requirements](https://developers.openai.com/plugins/deploy/submission#configure-authentication-for-submission)
-
-If the box's existing `ADMIN` records must control OAuth access, an integration with the platform backend would be needed to map issuer and subject to the local user and check their current role. The existing admin session tokens are scoped to the box's application sign-in.
+The external issuer mode uses its own subject allowlist to approve operators. [WorkOS AuthKit example](https://workos.com/docs/authkit/mcp)

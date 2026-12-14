@@ -11,6 +11,10 @@ if [ -n "${INSTALL_PASSWORD_HASH:-}" ]; then
 else
   echo 'auth_basic off;' > /etc/nginx/install-auth.conf
 fi
+if [ -n "${MCP_BOX_OAUTH_ISSUER:-}" ]; then
+  export MCP_BOX_OAUTH_KEY_FILE=/var/lib/mcp-oauth/signing-key.pem
+  bash /usr/local/bin/mcp-oauth-key.sh "$MCP_BOX_OAUTH_KEY_FILE" nobody
+fi
 bash /usr/local/bin/mcp-nginx.sh > /etc/nginx/mcp-auth.conf
 
 docker-entrypoint.sh postgres -c listen_addresses=127.0.0.1 &

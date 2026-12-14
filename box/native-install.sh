@@ -246,9 +246,13 @@ elif [ ! -f /etc/nginx/install-auth.conf ]; then
 fi
 # Both the proxy and the Java service read this file so they switch modes together.
 (
+  unset MCP_BOX_OAUTH_ISSUER MCP_BOX_OAUTH_KEY_FILE
   unset MCP_OAUTH_ISSUER MCP_OAUTH_RESOURCE MCP_OAUTH_JWKS_URI MCP_OAUTH_OPERATORS
   set -a
   if [ -f /etc/super-engineer/mcp-oauth.env ]; then . /etc/super-engineer/mcp-oauth.env; fi
+  if [ -n "${MCP_BOX_OAUTH_ISSUER:-}" ]; then
+    bash "$SRC/box/mcp-oauth-key.sh" "$MCP_BOX_OAUTH_KEY_FILE" superengineer
+  fi
   bash "$SRC/box/mcp-nginx.sh"
 ) > /etc/nginx/mcp-auth.conf
 nginx -t 2>&1 | tail -1
@@ -270,6 +274,7 @@ User=superengineer
 WorkingDirectory=$CODE
 Environment="JAVA_OPTS=-XX:+UseSerialGC -Xmx512m"
 EnvironmentFile=-/etc/super-engineer/platform.env
+EnvironmentFile=-/etc/super-engineer/mcp-oauth.env
 ExecStart=$JAVA_HOME/bin/java \$JAVA_OPTS -jar $APP/app/platform.jar
 Restart=on-failure
 RestartSec=5
@@ -320,7 +325,12 @@ respawn_delay=5
 output_log="$LOGS/platform.log"
 error_log="$LOGS/platform.log"
 depend() { need net $PG_SERVICE; }
-start_pre() { command_args="\${JAVA_OPTS} -jar $APP/app/platform.jar"; }
+start_pre() {
+  set -a
+  if [ -f /etc/super-engineer/mcp-oauth.env ]; then . /etc/super-engineer/mcp-oauth.env; fi
+  set +a
+  command_args="\${JAVA_OPTS} -jar $APP/app/platform.jar"
+}
 E
   cat > /etc/init.d/super-engineer-mcp <<E
 #!/sbin/openrc-run
