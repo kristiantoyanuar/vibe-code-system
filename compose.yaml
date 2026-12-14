@@ -13,6 +13,10 @@ services:
     environment:
       # Empty means no password. install.sh sets it in .env (docs/install-password.md).
       INSTALL_PASSWORD_HASH: ${INSTALL_PASSWORD_HASH:-}
+      MCP_OAUTH_ISSUER: ${MCP_OAUTH_ISSUER:-}
+      MCP_OAUTH_RESOURCE: ${MCP_OAUTH_RESOURCE:-}
+      MCP_OAUTH_JWKS_URI: ${MCP_OAUTH_JWKS_URI:-}
+      MCP_OAUTH_OPERATORS: ${MCP_OAUTH_OPERATORS:-}
     mem_limit: 1536m
     stop_grace_period: 30s
     restart: "on-failure:3"
@@ -34,6 +38,10 @@ services:
       - code:/var/lib/code
     environment:
       INSTALL_PASSWORD_HASH: ${INSTALL_PASSWORD_HASH:-}
+      MCP_OAUTH_ISSUER: ${MCP_OAUTH_ISSUER:-}
+      MCP_OAUTH_RESOURCE: ${MCP_OAUTH_RESOURCE:-}
+      MCP_OAUTH_JWKS_URI: ${MCP_OAUTH_JWKS_URI:-}
+      MCP_OAUTH_OPERATORS: ${MCP_OAUTH_OPERATORS:-}
     mem_limit: 2560m
     stop_grace_period: 30s
     restart: "on-failure:3"

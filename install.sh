@@ -365,16 +365,22 @@ if [ -n "${SITE_ADDRESS:-}" ] && ! (exec 3<>/dev/tcp/127.0.0.1/443) 2>/dev/null;
   echo "WARNING: nothing listens on port 443 here, so the public https://$SITE_ADDRESS/mcp does NOT work yet."
   echo "See the Caddy lines above. The rest of the box works through the ssh tunnel."
 elif [ -n "${SITE_ADDRESS:-}" ]; then
+  mcp_auth="install password"
+  if grep -q 'X-Mcp-OAuth on;' "$NGINX_DIR/mcp-auth.conf"; then mcp_auth="OAuth"; fi
   echo
   echo "Public (HTTPS):"
-  echo "  https://$SITE_ADDRESS/mcp     MCP (install password)"
+  echo "  https://$SITE_ADDRESS/mcp     MCP ($mcp_auth)"
   echo "  https://$SITE_ADDRESS/admin/  admin app (install password, then the ADMIN user's sign-in)"
   echo "  https://$SITE_ADDRESS/        main app (its own sign-in only: no install password)"
   echo "Not public: /git/ (a clone needs the ssh tunnel). The tunnel still works for everything: ssh -L 8400:127.0.0.1:8400 <this machine>."
   echo
   echo "MCP, public:  https://$SITE_ADDRESS/mcp"
-  echo "Claude Code:  claude mcp add --transport http box https://$SITE_ADDRESS/mcp \\"
-  echo "                --header \"Authorization: Basic \$(printf 'install:<install password>' | base64 | tr -d '\\n')\""
+  if [ "$mcp_auth" = "OAuth" ]; then
+    echo "OAuth client setup: docs/mcp-oauth.md"
+  else
+    echo "Claude Code:  claude mcp add --transport http box https://$SITE_ADDRESS/mcp \\"
+    echo "                --header \"Authorization: Basic \$(printf 'install:<install password>' | base64 | tr -d '\\n')\""
+  fi
   if [ "$TLS_MODE" = ip ]; then
     echo
     echo "An IP address gets a short-lived Let's Encrypt certificate if ports 80 and 443 are open to the internet."

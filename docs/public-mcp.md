@@ -11,7 +11,7 @@ Caddy (configured by `caddy/Caddyfile`, installed by `box/native-install.sh` as 
 
 | Address | Guarded by |
 | --- | --- |
-| `/mcp` | The install password (nginx); a request with an `Origin` header is refused. |
+| `/mcp` | The install password by default, or [OAuth when configured](mcp-oauth.md). A request with an `Origin` header is refused. |
 | `/admin/`, `/admin-api/` | **Two gates:** the install password (nginx), then the sign-in of an application user with the role `ADMIN`. |
 | `/` (the main app's pages) and `/api/...` | **The application's own sign-in only.** nginx has `auth_basic off` there on purpose: there is no install password on the main app. Services under `/api/s/` need a signed-in user; `/api/auth/`, `/api/menu`, `/api/roles`, `/api/screens/live/` (a screen's page, needs a signed-in user) and `/api/health` are open. |
 
@@ -74,8 +74,8 @@ the native install (no Docker) sees the real address.
   the internet too; the install password is one shared secret with no limit on tries at nginx (only Caddy and the
   network stand in front). Export and import (`box-migration.md`) sit behind both gates.
 - A client that is given `http://` sends its password in clear before Caddy's redirect to HTTPS. Always use `https://`.
-- The claude.ai web "custom connector" only takes OAuth, not a fixed header. Claude Code and clients that accept a
-  header work.
+- For clients that require OAuth, configure the box using the [MCP OAuth setup](mcp-oauth.md). Claude Code and clients
+  that accept a fixed header can also use the install password when the box uses Basic auth.
 - The visitor's address comes from `X-Real-IP`, which Caddy sets. Anyone who can reach nginx without Caddy (the
   tunnel, a program on the box) could set it to anything; those are already inside.
 - Ports 80 and 443 on the VM must be free.
