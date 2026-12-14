@@ -146,10 +146,14 @@ class ScreenTestController {
      */
     @PostMapping(path = "/{name}/test", consumes = MediaType.APPLICATION_JSON_VALUE)
     Map<String, Object> test(@PathVariable String name, @RequestBody(required = false) Run request) {
-        Map<String, Object> screen = screens.screen(name);
-        String scenarios = (String) screen.get("scenarios");
-        Set<String> only = request == null || request.scenarios() == null ? null : new LinkedHashSet<>(request.scenarios());
-        return tester.run(name, scenarios, ScreenController.hash((String) screen.get("definition"), scenarios), only,
-                "manual");
+        synchronized (screens) {
+            Map<String, Object> screen = screens.screen(name);
+            String scenarios = (String) screen.get("scenarios");
+            Set<String> only = request == null || request.scenarios() == null ? null : new LinkedHashSet<>(request.scenarios());
+            String definition = (String) screen.get("definition");
+            String bundle = tester.canRun(scenarios) ? screens.draftBundle(screen) : null;
+            String hash = ScreenController.hash(definition, scenarios, bundle);
+            return screens.withCandidate(name, definition, bundle, () -> tester.run(name, scenarios, hash, only, "manual"));
+        }
     }
 }

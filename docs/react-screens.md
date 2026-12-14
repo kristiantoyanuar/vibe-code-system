@@ -1,0 +1,44 @@
+# React project screens
+
+A screen with `kind: "react"` owns its full content area. The existing JSON screen kinds still use the shared renderer. Both use the same menu, role rules, requirements, version history, and test gate.
+
+## Upload and publish
+
+Use `screen_save` to create a project or replace several files together. The `definition` argument is a JSON object.
+
+```json
+{
+  "kind": "react",
+  "title": "Journal detail",
+  "params": ["id"],
+  "apis": ["GET /api/s/journal/entries/{id}"],
+  "opens": ["journal-list"],
+  "files": {
+    "Screen.tsx": "import './screen.css'; export default function Screen({ params, open }) { return <main><h1>Journal {params.id}</h1><button onClick={() => open('journal-list')}>All journals</button></main> }",
+    "screen.css": "main { padding: 2rem; font: 1rem system-ui; }"
+  }
+}
+```
+
+- `screen_file_save` replaces one file by relative path. Omit `content` to remove it. `screen_get` reads the source and scenarios of the draft or a numbered version.
+- `screen_check` verifies the declared routes and destinations, then bundles the code. The build reports syntax and import errors. The compiler transpiles TypeScript, so a project can run a separate type check during local development.
+- `screen_preview` renders a compiled draft or the live version as a selected role. `screen_test` runs saved scenarios. Both use the optional browser add-on. React scenarios inspect the frame and can click buttons or table rows. The runner blocks writes at the network layer.
+- `screen_deploy` builds the current draft, runs the gate against that bundle, then stores the source and bundle and switches the live version in one transaction. A failed build or gate keeps serving the previous version. `dry_run` builds and reports what would be tested.
+- To roll back, call `screen_deploy` with `from_version`, a note, and the requirement codes. This publishes the selected source, scenarios, and stored bundle as a new version and runs the gate. The saved draft can still be edited separately.
+- Use `menu_save` with the screen name to expose an entry. Declared `opens` destinations participate in the existing role and menu reachability rules.
+
+## Project contract
+
+`Screen.tsx` exports a React component as its default export. The platform passes these props.
+
+| Prop | Behavior |
+| --- | --- |
+| `params` | An object with string values from the screen address. The definition's optional `params` array provides fields in the admin preview. |
+| `request(method, path, body?)` | Calls a declared service route through the parent app, using the signed-in user's session. Paths can include a query string. The promise resolves with the JSON response or rejects with an error. |
+| `open(name, params?)` | Opens a destination declared in `opens`. Navigation values are strings. |
+
+The project can import relative TSX, TypeScript, JavaScript, CSS, JSON, and supported assets. Send raster images and fonts as base64. SVG files use text. A project supports up to 100 files and 2 MiB of uploaded definition. The generated JavaScript and CSS support up to 5 MiB combined.
+
+React and React DOM are supplied by the builder. For additional packages, upload `package.json` and `package-lock.json` together. Use npm lockfile version 3 and integrity-pinned packages from the public npm registry. The build uses a fixed esbuild configuration in a temporary directory. Package lifecycle scripts and project build plugins are disabled. The box needs registry access for projects with npm dependencies. Running a published screen only needs the stored bundle.
+
+The app mounts the screen in a sandboxed frame, and the bridge forwards only the service methods and paths in the manifest. Styles and browser modules are loaded inside the frame. The Git copy includes each deployed project's source under `screens/<name>/project/`, with binary assets saved as `.base64` files. PostgreSQL also holds the compiled bundle so restarts and rollback can use it directly.

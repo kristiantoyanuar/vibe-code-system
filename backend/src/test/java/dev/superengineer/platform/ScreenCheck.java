@@ -138,7 +138,17 @@ final class ScreenCheck {
                 && list.apis().get(0).path().equals("/entries"), "the API is found: " + list.apis());
         check(list.opens().equals(List.of("journal-detail", "journal-form")), "opened screens: " + list.opens());
         check(Screens.read(DETAIL).apis().size() == 2, "a detail has its source and its action");
-        refused("{\"kind\":\"chart\",\"title\":\"x\"}", "kind: 'chart' is not one of table, form, detail");
+        String react = """
+                {"kind":"react","title":"Journal","apis":["GET /api/s/journal/entries/{id}"],
+                 "opens":["journal-form"],"params":["id"],
+                 "files":{"Screen.tsx":"export default () => <h1>Journal</h1>","style.css":"h1 { color: blue; }"}}""";
+        Screens.Page project = Screens.read(react);
+        check(project.errors().isEmpty() && project.apis().size() == 1 && project.opens().equals(List.of("journal-form")),
+                "React manifest keeps routes and navigation alongside TSX source");
+        refused(react.replace("style.css", "../style.css"), "unsupported path");
+        refused(react.replace("style.css", "node_modules/style.css"), "unsupported path");
+        refused(react.replace("Screen.tsx", "Page.tsx"), "Screen.tsx is required");
+        refused("{\"kind\":\"chart\",\"title\":\"x\"}", "kind: 'chart' is not one of table, form, detail, react");
         refused("{\"title\":\"x\"}", "kind: required");
         refused("{\"kind\":\"table\"}", "title: required");
         refused(LIST.replace("\"columns\"", "\"colums\""), "colums: unknown key");

@@ -4,19 +4,28 @@ import { ApiError, screen } from "./api";
 import { DetailView } from "./DetailView";
 import { FormView } from "./FormView";
 import { TableView } from "./TableView";
+import { ReactScreen, type ReactManifest, type ScreenBundle } from "./ReactScreen";
 import type { Page, Params } from "./screenData";
 
-/** Shows a screen: the page the server holds for the name, built only from the three kinds of page. */
+/** Renders a stored page or mounts a compiled React screen. */
 export function PageView({ name, params, draft = false }: { name: string; params: Params; draft?: boolean }) {
   // What was read, and for which screen: while another screen is being read, the last one is not shown as this one.
-  const [read, setRead] = useState<{ name: string; draft: boolean; page?: Page; problem?: ApiError | Error }>();
+  const [read, setRead] = useState<{
+    name: string; draft: boolean; page?: Page | ReactManifest; bundle?: ScreenBundle; problem?: ApiError | Error;
+  }>();
 
   useEffect(() => {
+    let cancelled = false;
     setRead(undefined);
     screen(name, draft).then(
-      (live) => setRead({ name, draft, page: live.definition as Page }),
-      (error: Error) => setRead({ name, draft, problem: error }),
+      (live) => {
+        if (!cancelled) setRead({ name, draft, page: live.definition as Page | ReactManifest, bundle: live.bundle });
+      },
+      (error: Error) => {
+        if (!cancelled) setRead({ name, draft, problem: error });
+      },
     );
+    return () => { cancelled = true; };
   }, [name, draft]);
 
   const current = read && read.name === name && read.draft === draft ? read : undefined;
@@ -39,6 +48,17 @@ export function PageView({ name, params, draft = false }: { name: string; params
     );
   }
   if (!page) return <Loading description="Loading" withOverlay={false} />;
+  if (page.kind === "react") {
+    return (
+      <div {...mark}>
+        {current?.bundle ? (
+          <ReactScreen key={JSON.stringify(params)} page={page} bundle={current.bundle} params={params} />
+        ) : (
+          <InlineNotification kind="error" lowContrast hideCloseButton title="The React screen bundle is missing" />
+        )}
+      </div>
+    );
+  }
 
   return (
     <div {...mark}>

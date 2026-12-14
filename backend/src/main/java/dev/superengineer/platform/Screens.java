@@ -13,9 +13,8 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * The page format of a screen and its reader (docs/screens-design.md). A screen is data that the renderer reads, never
- * code it runs. The reader refuses what it does not know: an unknown key, kind, format or field type is an error that
- * names the key, so a misspelling is not a silent miss. It checks the format only; that the APIs and the opened
+ * Reads declarative pages and React project manifests. An unknown key, kind, format or field type is an error that
+ * names the key. The reader validates the format; the APIs and the opened
  * screens exist is checked by {@link ScreenController}, which knows the services and the screens.
  */
 final class Screens {
@@ -25,7 +24,7 @@ final class Screens {
     static final int MAX_TITLE = 80;
     static final int MAX_LABEL = 60;
 
-    static final Set<String> KINDS = Set.of("table", "form", "detail");
+    static final Set<String> KINDS = Set.of("table", "form", "detail", "react");
     /** How a value is shown. The renderer's look stays the same because this list is fixed. */
     static final Set<String> FORMATS = Set.of("text", "number", "date", "datetime", "money", "tag", "boolean");
     static final Set<String> FIELD_TYPES = Set.of("text", "textarea", "number", "date", "select", "checkbox");
@@ -85,8 +84,8 @@ final class Screens {
         if (definition == null || definition.isBlank()) {
             return failed("definition is required: the page as a JSON object");
         }
-        if (definition.length() > MAX_SIZE) {
-            return failed("the page is " + definition.length() + " characters; the limit is " + MAX_SIZE);
+        if (definition.length() > ScreenProject.MAX_SIZE) {
+            return failed("the project exceeds " + ScreenProject.MAX_SIZE + " characters");
         }
         try {
             return read(JSON.readTree(definition));
@@ -100,7 +99,10 @@ final class Screens {
         Reader reader = new Reader();
         reader.page(root);
         String text = root != null && root.isObject() ? text(root) : null;
-        if (text != null && text.length() > MAX_SIZE) {
+        if (text != null && ScreenProject.custom(root)
+                && text.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > ScreenProject.MAX_SIZE) {
+            reader.errors.add("the project exceeds " + ScreenProject.MAX_SIZE + " bytes");
+        } else if (text != null && !ScreenProject.custom(root) && text.length() > MAX_SIZE) {
             reader.errors.add("the page is " + text.length() + " characters; the limit is " + MAX_SIZE);
         }
         return new Page(List.copyOf(reader.errors), text, List.copyOf(reader.apis), List.copyOf(reader.opens),
@@ -136,7 +138,7 @@ final class Screens {
             }
             kind = text(root, "kind", "kind", true, 20);
             if (kind != null && !KINDS.contains(kind)) {
-                errors.add("kind: '" + kind + "' is not one of table, form, detail");
+                errors.add("kind: '" + kind + "' is not one of table, form, detail, react");
                 kind = null;
             }
             title = text(root, "title", "title", true, MAX_TITLE);
@@ -145,6 +147,28 @@ final class Screens {
                 return;
             }
             switch (kind) {
+                case "react" -> {
+                    keys(root, "$", "kind", "title", "apis", "opens", "params", "files");
+                    JsonNode routes = array(root, "apis", "apis", false, 100);
+                    for (int i = 0; routes != null && i < routes.size(); i++) {
+                        api(JSON.createObjectNode().set("api", routes.get(i)), "api", "apis[" + i + "]",
+                                "GET", "POST", "PUT", "PATCH", "DELETE");
+                    }
+                    JsonNode links = array(root, "opens", "opens", false, 100);
+                    for (int i = 0; links != null && i < links.size(); i++) {
+                        screen(JSON.createObjectNode().set("open", links.get(i)), "opens[" + i + "]");
+                    }
+                    JsonNode params = array(root, "params", "params", false, 20);
+                    for (int i = 0; params != null && i < params.size(); i++) {
+                        if (!params.get(i).isTextual() || !PARAM.matcher(params.get(i).asText()).matches()
+                                || params.get(i).asText().equals("draft")) {
+                            errors.add("params[" + i + "]: use a parameter name such as id");
+                        }
+                    }
+                    ScreenProject.validate(root.get("files"), errors);
+                    strings(ScreenProject.manifest(root), "$");
+                    return;
+                }
                 case "table" -> {
                     keys(root, "$", "kind", "title", "source", "columns", "filters", "rowAction", "actions", "pageSize");
                     source(root, "source", true, "GET");

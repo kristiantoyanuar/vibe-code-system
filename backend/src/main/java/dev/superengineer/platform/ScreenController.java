@@ -4,6 +4,7 @@ import static dev.superengineer.platform.ApiErrors.bad;
 import static dev.superengineer.platform.ApiErrors.notFound;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -17,6 +18,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -34,8 +37,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Screens: pages described as data, shown by one renderer (docs/screens-design.md). A draft changes nothing that is
- * shown; a deploy does. {@code /api/screens/live/{name}} is what the renderer reads and needs a signed-in user; the
+ * Manages versioned declarative pages and compiled React screens. The live endpoint reads a published version
+ * for a signed-in user; the
  * rest is the platform API, which needs no sign-in. Hiding a screen protects nothing: the services check the roles.
  */
 @RestController
@@ -44,8 +47,10 @@ class ScreenController {
 
     record Draft(JsonNode definition, String reason) {}
 
+    record ProjectFile(String path, String content, String reason) {}
+
     record Deployment(String note, List<String> requirements, Boolean skipTests, String skipTestsReason,
-            Boolean dryRun) {}
+            Boolean dryRun, Integer fromVersion) {}
 
     record Removal(String reason) {}
 
@@ -63,12 +68,17 @@ class ScreenController {
     private final GitCopy git;
     private final Browser browser;
     private final ScreenTester tester;
+    private final ScreenProject projects;
+    private record Candidate(String definition, String bundle) {}
+
+    private final Map<String, Candidate> candidates = new ConcurrentHashMap<>();
 
     ScreenController(JdbcTemplate jdbc, PlatformTransactionManager transactions, ChangeLog changes,
             Implementations implementations, ServiceHost services, Sessions sessions, MenuController menus,
-            GitCopy git, Browser browser, ScreenTester tester) {
+            GitCopy git, Browser browser, ScreenTester tester, ScreenProject projects) {
         this.browser = browser;
         this.tester = tester;
+        this.projects = projects;
         this.jdbc = jdbc;
         this.transaction = new TransactionTemplate(transactions);
         this.changes = changes;
@@ -161,7 +171,19 @@ class ScreenController {
         return answer;
     }
 
-    /** What a save checks, and that every API and every opened screen exists in a live or draft service or screen. */
+    @PutMapping(path = "/{name}/files", consumes = MediaType.APPLICATION_JSON_VALUE)
+    synchronized Map<String, Object> saveFile(@PathVariable String name, @RequestBody ProjectFile request) {
+        JsonNode saved = Screens.tree((String) screen(name).get("definition"));
+        if (!ScreenProject.custom(saved)) throw bad("this screen is not a React project");
+        if (request.path() == null || request.path().isBlank()) throw bad("path is required");
+        ObjectNode definition = ((ObjectNode) saved).deepCopy();
+        ObjectNode files = (ObjectNode) definition.path("files");
+        if (request.content() == null) files.remove(request.path());
+        else files.put(request.path(), request.content());
+        return save(name, new Draft(definition, request.reason()));
+    }
+
+    /** Checks references and attempts a build for a React project. */
     @PostMapping(path = "/{name}/check", consumes = MediaType.APPLICATION_JSON_VALUE)
     Map<String, Object> check(@PathVariable String name, @RequestBody(required = false) Empty ignored) {
         Map<String, Object> screen = screen(name);
@@ -169,6 +191,7 @@ class ScreenController {
         List<String> problems = new ArrayList<>(page.errors());
         if (page.errors().isEmpty()) {
             problems.addAll(missing(page));
+            checkBuild(page, problems);
         }
         Map<String, Object> answer = new LinkedHashMap<>();
         answer.put("name", name);
@@ -183,18 +206,20 @@ class ScreenController {
      * Saves the draft as the next version and shows it at once. Names requirement codes. Unless skipped (skip_tests with
      * a reason), a real deploy first runs all of the draft's scenarios in the browser add-on, and any failure, error,
      * blocked step, skip or time out refuses it with nothing changed (ScreenTester.gate, the same rule as services).
-     * A dry run counts the scenarios and runs none.
+     * A dry run checks the build and counts scenarios.
      */
     @PostMapping(path = "/{name}/deploy", consumes = MediaType.APPLICATION_JSON_VALUE)
     synchronized ResponseEntity<Map<String, Object>> deploy(@PathVariable String name, @RequestBody Deployment request) {
         boolean dryRun = Boolean.TRUE.equals(request.dryRun());
-        Map<String, Object> screen = screen(name);
+        Map<String, Object> draft = screen(name);
         boolean skip = Boolean.TRUE.equals(request.skipTests());
         if (skip && (request.skipTestsReason() == null || request.skipTestsReason().isBlank())) {
             throw bad("skip_tests needs skip_tests_reason: say why the tests are not run. It is kept with the version");
         }
-        String definition = (String) screen.get("definition");
-        String scenarios = (String) screen.get("scenarios");
+        Integer from = request.fromVersion();
+        Map<String, Object> source = from == null ? draft : version(name, from);
+        String definition = (String) source.get("definition");
+        String scenarios = (String) source.get("scenarios");
         int version = jdbc.queryForObject(
                 "select coalesce(max(version), 0) + 1 from adm_screen_version where screen = ?", Integer.class, name);
         Screens.Page page = Screens.read(definition);
@@ -204,6 +229,7 @@ class ScreenController {
         }
         Map<String, Object> answer = new LinkedHashMap<>();
         if (dryRun) {
+            if (from == null && page.errors().isEmpty()) checkBuild(page, problems);
             int count = tester.read(scenarios).size();
             List<String> warnings = new ArrayList<>();
             if (skip) {
@@ -239,10 +265,11 @@ class ScreenController {
         if (!problems.isEmpty()) {
             throw bad("nothing was changed: " + String.join("; ", problems));
         }
-        String hash = hash(definition, scenarios);
+        String bundle = from == null ? build(page) : bundle(name, from);
+        String hash = hash(definition, scenarios, bundle);
         // The last thing before the switch: all of the draft's scenarios, in the browser add-on. A failure refuses.
-        Map<String, Object> tests = tester.gate(name, scenarios, hash, skip,
-                request.skipTestsReason() == null ? null : request.skipTestsReason());
+        Map<String, Object> tests = withCandidate(name, definition, bundle,
+                () -> tester.gate(name, scenarios, hash, skip, request.skipTestsReason()));
         Long gateRun = (Long) tests.get("runId");
         String skipped = skip ? request.skipTestsReason().strip() : null;
         String codes = Screens.compact(targets.stream().map(Implementations.Target::code).toList());
@@ -250,9 +277,9 @@ class ScreenController {
             changes.reason(request.note());
             jdbc.update("""
                     insert into adm_screen_version (screen, version, definition, scenarios, note, requirements,
-                                                    gate_run_id, tests_skipped_reason, files_hash)
-                    values (?, ?, ?, ?::jsonb, ?, ?::jsonb, ?, ?, ?)""",
-                    name, version, definition, scenarios, request.note(), codes, gateRun, skipped, hash);
+                                                    gate_run_id, tests_skipped_reason, files_hash, bundle)
+                    values (?, ?, ?, ?::jsonb, ?, ?::jsonb, ?, ?, ?, ?)""",
+                    name, version, definition, scenarios, request.note(), codes, gateRun, skipped, hash, bundle);
             jdbc.update("update adm_screen set live_version = ? where name = ?", version, name);
             implementations.record(targets, "screen", name, version, request.note());
         });
@@ -322,11 +349,8 @@ class ScreenController {
         if (!session.roles().contains("ADMIN") && !reachable(session.roles()).contains(name)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "your roles do not include this screen");
         }
-        Map<String, Object> answer = new LinkedHashMap<>();
-        answer.put("name", name);
-        answer.put("version", version);
-        answer.put("definition", Screens.map((String) version(name, version).get("definition")));
-        return answer;
+        Map<String, Object> deployed = version(name, version);
+        return runtime(name, version, (String) deployed.get("definition"), bundle(name, version));
     }
 
     /**
@@ -341,11 +365,9 @@ class ScreenController {
         if (!session.testUser()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "the draft is for a test sign-in only");
         }
-        Map<String, Object> answer = new LinkedHashMap<>();
-        answer.put("name", name);
-        answer.put("version", null);
-        answer.put("definition", Screens.map((String) screen(name).get("definition")));
-        return answer;
+        Candidate candidate = candidates.get(name);
+        return candidate == null ? runtime(name, null, (String) screen(name).get("definition"), null)
+                : runtime(name, null, candidate.definition(), candidate.bundle());
     }
 
     /**
@@ -353,7 +375,7 @@ class ScreenController {
      * request that is not a GET. Shows the real data of this box. The picture is in the answer as base64.
      */
     @PostMapping(path = "/{name}/preview", consumes = MediaType.APPLICATION_JSON_VALUE)
-    Map<String, Object> preview(@PathVariable String name, @RequestBody Preview request) {
+    synchronized Map<String, Object> preview(@PathVariable String name, @RequestBody Preview request) {
         if (!browser.on()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, Browser.OFF);
         }
@@ -373,7 +395,8 @@ class ScreenController {
         job.put("version", version);
         job.put("role", request.role());
         job.put("params", request.params() == null ? Map.of() : request.params());
-        com.fasterxml.jackson.databind.JsonNode picture = browser.screenshot(job);
+        String bundle = version.equals("draft") ? draftBundle(screen) : null;
+        JsonNode picture = withCandidate(name, (String) screen.get("definition"), bundle, () -> browser.screenshot(job));
         Map<String, Object> answer = new LinkedHashMap<>();
         answer.put("screen", name);
         answer.put("version", version);
@@ -389,6 +412,46 @@ class ScreenController {
         picture.path("notes").forEach(each -> note.append(' ').append(each.asText()).append('.'));
         answer.put("note", note.toString());
         return answer;
+    }
+
+    private Map<String, Object> runtime(String name, Integer version, String definition, String bundle) {
+        JsonNode page = Screens.tree(definition);
+        Map<String, Object> answer = new LinkedHashMap<>();
+        answer.put("name", name);
+        answer.put("version", version);
+        if (ScreenProject.custom(page)) {
+            if (bundle == null) throw new ResponseStatusException(HttpStatus.CONFLICT, "No compiled React screen is available");
+            answer.put("definition", ScreenProject.manifest(page));
+            answer.put("bundle", Screens.tree(bundle));
+        } else {
+            answer.put("definition", page);
+        }
+        return answer;
+    }
+
+    private void checkBuild(Screens.Page page, List<String> problems) {
+        try {
+            build(page);
+        } catch (ResponseStatusException e) {
+            problems.add(e.getReason());
+        }
+    }
+
+    private String build(Screens.Page page) {
+        return "react".equals(page.kind()) ? projects.build(Screens.tree(page.definition())) : null;
+    }
+
+    String draftBundle(Map<String, Object> screen) {
+        return build(Screens.read((String) screen.get("definition")));
+    }
+
+    <T> T withCandidate(String name, String definition, String bundle, Supplier<T> action) {
+        candidates.put(name, new Candidate(definition, bundle));
+        try {
+            return action.get();
+        } finally {
+            candidates.remove(name);
+        }
     }
 
     /** Screens a user with these roles may see: those of their menu entries, and the ones those open, and so on. */
@@ -497,17 +560,30 @@ class ScreenController {
                 name, version).stream().findFirst().orElseThrow(() -> notFound("no such version"));
     }
 
+    private String bundle(String name, int version) {
+        return jdbc.queryForObject("select bundle from adm_screen_version where screen = ? and version = ?",
+                String.class, name, version);
+    }
+
     private List<String> codes(String name, int version) {
         return implementations.codes("screen", name, version);
     }
 
     /** A fingerprint of what a version holds: its page and its scenarios. */
     static String hash(String definition, String scenarios) {
+        return hash(definition, scenarios, null);
+    }
+
+    static String hash(String definition, String scenarios, String bundle) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             digest.update(definition.getBytes(StandardCharsets.UTF_8));
             digest.update((byte) 0);
             digest.update(scenarios.getBytes(StandardCharsets.UTF_8));
+            if (bundle != null) {
+                digest.update((byte) 0);
+                digest.update(bundle.getBytes(StandardCharsets.UTF_8));
+            }
             return HexFormat.of().formatHex(digest.digest());
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);

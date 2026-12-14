@@ -51,7 +51,7 @@ export type ScreenPreview = {
   milliseconds: number;
 };
 
-export const KINDS = ["table", "form", "detail"];
+export const KINDS = ["table", "form", "detail", "react"];
 
 /** A page or a scenario as text with two spaces of indent, the way the Git copy keeps it. */
 export const pretty = (value: unknown): string => JSON.stringify(value, null, 2);
@@ -95,6 +95,9 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
  * submit, and the actions of a detail page. Sorted, each once. The server lists the same for the draft (apis).
  */
 export function apisOf(definition: PageDefinition): string[] {
+  if (definition.kind === "react" && Array.isArray(definition.apis)) {
+    return [...new Set(definition.apis.filter((api): api is string => typeof api === "string"))].sort();
+  }
   const found = new Set<string>();
   const take = (value: unknown) => {
     if (isObject(value) && typeof value.api === "string") found.add(value.api);
@@ -108,6 +111,9 @@ export function apisOf(definition: PageDefinition): string[] {
 
 /** Parameters needed by the API that loads the page in the read-only preview. */
 export function previewParameters(definition: PageDefinition): string[] {
+  if (definition.kind === "react" && Array.isArray(definition.params)) {
+    return [...new Set(definition.params.filter((parameter): parameter is string => typeof parameter === "string"))];
+  }
   const request = definition.kind === "form" ? definition.load : definition.source;
   if (!isObject(request) || typeof request.api !== "string") return [];
   return [...new Set(Array.from(request.api.matchAll(/\{([a-z][A-Za-z0-9]*)\}/g), ([, name]) => name))];
@@ -122,9 +128,19 @@ export function draftChanges(
   draft: { definition: PageDefinition; scenarios: Record<string, PageDefinition> },
 ): Change[] {
   const changes: Change[] = [];
-  const before = pretty(live.definition);
-  const after = pretty(draft.definition);
+  const { files: oldFiles, ...oldPage } = live.definition;
+  const { files: newFiles, ...newPage } = draft.definition;
+  const before = pretty(oldPage);
+  const after = pretty(newPage);
   if (before !== after) changes.push({ title: "Page", before, after });
+  const filesBefore = isObject(oldFiles) ? oldFiles : {};
+  const filesAfter = isObject(newFiles) ? newFiles : {};
+  const projectPaths = [...new Set([...Object.keys(filesBefore), ...Object.keys(filesAfter)])].sort();
+  for (const path of projectPaths) {
+    const was = Object.hasOwn(filesBefore, path) ? String(filesBefore[path]) : null;
+    const now = Object.hasOwn(filesAfter, path) ? String(filesAfter[path]) : null;
+    if (was !== now) changes.push({ title: `project/${path}`, before: was, after: now });
+  }
   const names = [...new Set([...Object.keys(live.scenarios), ...Object.keys(draft.scenarios)])].sort();
   for (const name of names) {
     const was = name in live.scenarios ? pretty(live.scenarios[name]) : null;

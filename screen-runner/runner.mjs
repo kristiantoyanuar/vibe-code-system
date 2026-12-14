@@ -146,6 +146,15 @@ async function quiet(state, timeout = 15_000) {
 // which an earlier screen still in the page cannot satisfy.
 async function settle(page, state, name) {
   await page.waitForSelector(name ? `[data-screen="${name}"]` : "h1.page-title, .cds--inline-notification", { timeout: 20_000 });
+  const frame = page.locator("iframe[data-react-screen]");
+  if (await frame.count()) {
+    await page.locator("iframe[data-react-screen='ready'], iframe[data-react-screen='error']")
+      .waitFor({ state: "attached", timeout: 20_000 });
+    if (await frame.getAttribute("data-react-screen") === "error") {
+      const message = await page.locator("[data-screen] .cds--inline-notification").first().innerText();
+      throw new Failed(message);
+    }
+  }
   if (state) await quiet(state);
   else await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => {});
   await page.waitForFunction(() => !document.querySelector(".cds--loading, .cds--skeleton__text"), null, { timeout: 10_000 }).catch(() => {});
@@ -163,8 +172,9 @@ async function run(job, running) {
   try {
     const page = await context.newPage();
     await page.goto(address(job.screen, job.version, job.params), { waitUntil: "load" });
-    await settle(page);
-    const text = await page.evaluate(() => document.body.innerText);
+    await settle(page, undefined, job.screen);
+    const text = await pageContents(page, await page.locator("iframe[data-react-screen]").count() > 0)
+      .locator("body").innerText();
     const notes = [];
     if (/Not available/.test(text)) notes.push("the page was not available to this role (or does not exist)");
     if (/Nothing to show/.test(text)) notes.push("a list is empty: this box has no rows for this role");
@@ -231,6 +241,10 @@ function describe(step) {
 class Failed extends Error {}
 class Blocked extends Error {}
 
+function pageContents(page, react = false) {
+  return react ? page.frameLocator("iframe[data-react-screen]") : page;
+}
+
 // The buttons of a page definition: label to what pressing it does.
 function buttons(definition) {
   const found = new Map();
@@ -269,10 +283,14 @@ async function scenario(job, running) {
 
     async function navigate(name, params) {
       current = name;
+      const before = blocked.length;
       // Always a fresh page: a change of the address alone would leave the last screen's title on show.
       await page.goto("about:blank");
       await page.goto(address(name, name === job.screen ? "draft" : "live", params), { waitUntil: "load" });
       await settle(page, traffic, name);
+      if (blocked.length > before && await page.locator("iframe[data-react-screen]").count()) {
+        throw new Blocked(blocked.slice(before).join("; "));
+      }
     }
 
     // Pressing something that opens another screen: wait for the address to change, then for the new page.
@@ -290,22 +308,37 @@ async function scenario(job, running) {
 
     async function perform(step) {
       if (step.open) return navigate(step.open, step.params);
+      const definition = definitions.get(current);
+      const react = definition?.kind === "react" || await page.locator("iframe[data-react-screen]").count() > 0;
+      const content = pageContents(page, react);
+      async function reactClick(press) {
+        const before = blocked.length;
+        await press();
+        traffic.last = Date.now();
+        await quiet(traffic);
+        if (blocked.length > before) throw new Blocked(blocked.slice(before).join("; "));
+        const opened = new URL(page.url()).hash.match(/^#s\/([a-z][a-z0-9-]+)/);
+        if (opened) current = opened[1];
+        await settle(page, traffic, current);
+      }
       if (step.click?.row) {
-        const rows = page.locator("table tbody tr");
+        const rows = content.locator("table tbody tr");
         const count = await rows.count();
         if (step.click.row > count) throw new Failed(`there are ${count} row(s), not ${step.click.row}`);
-        const action = definitions.get(current)?.rowAction;
+        if (react) return reactClick(() => rows.nth(step.click.row - 1).click());
+        const action = definition?.rowAction;
         if (!action) throw new Failed("this list has no rowAction: a row does nothing when pressed");
         return followed(() => rows.nth(step.click.row - 1).click());
       }
       if (step.click) {
         const label = step.click.button;
-        const known = buttons(definitions.get(current));
+        const pressed = content.getByRole("button", { name: label, exact: true }).first();
+        if (react) return reactClick(() => pressed.click());
+        const known = buttons(definition);
         const button = known.get(label);
         if (!button) throw new Failed(`no button ${quote(label)} on this screen (it has: ${[...known.keys()].map(quote).join(", ") || "none"})`);
         if (button.api) throw new Blocked(`pressing ${quote(label)} calls ${button.api}, and a browser run only reads`);
         const before = blocked.length;
-        const pressed = page.getByRole("button", { name: label, exact: true }).first();
         if (button.confirm) {
           await followed(async () => {
             await pressed.click();
@@ -319,21 +352,21 @@ async function scenario(job, running) {
       }
       const [key] = Object.keys(step.expect);
       const wanted = step.expect[key];
-      const body = await page.evaluate(() => document.body.innerText);
+      const body = await content.locator("body").innerText();
       if (key === "visible" && !body.includes(wanted)) throw new Failed(`the text ${quote(wanted)} is not on the page`);
       if (key === "notVisible" && body.includes(wanted)) throw new Failed(`the text ${quote(wanted)} is on the page`);
       if (key === "available") {
-        const shown = await title();
-        const unavailable = shown === "Not available" || shown === null;
+        const shown = react ? definition?.title ?? "React screen" : await title();
+        const unavailable = !react && (shown === "Not available" || shown === null);
         if (wanted && unavailable) throw new Failed("the page was not available for this role");
         if (!wanted && !unavailable) throw new Failed("the page was available, not refused");
       }
       if (key === "column") {
-        const headers = (await page.locator("table thead th").allTextContents()).map((t) => t.trim());
+        const headers = (await content.locator("table thead th").allTextContents()).map((t) => t.trim());
         if (!headers.includes(wanted)) throw new Failed(`no column ${quote(wanted)}; the columns are ${headers.map(quote).join(", ") || "none"}`);
       }
       if (key === "rows") {
-        const count = await page.locator("table tbody tr").count();
+        const count = await content.locator("table tbody tr").count();
         if (wanted.min !== undefined && count < wanted.min) throw new Failed(`${count} row(s), at least ${wanted.min} wanted`);
         if (wanted.max !== undefined && count > wanted.max) throw new Failed(`${count} row(s), at most ${wanted.max} wanted`);
       }

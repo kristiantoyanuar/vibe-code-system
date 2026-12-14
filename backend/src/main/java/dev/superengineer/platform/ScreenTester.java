@@ -77,6 +77,10 @@ class ScreenTester {
         return Screens.compact(new TreeMap<>(scenarios));
     }
 
+    boolean canRun(String scenarios) {
+        return browser.on() && !stored(scenarios).isEmpty();
+    }
+
     /**
      * Runs the scenarios (all, or the named ones) of a screen and stores the run. With no browser add-on nothing runs
      * and the answer says so plainly. {@code source} is {@code deploy} for the gate and {@code manual} for screen_test.

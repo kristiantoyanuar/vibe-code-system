@@ -281,7 +281,19 @@ class GitCopy {
             String name = row.getString("screen");
             int version = row.getInt("version");
             Map<String, String> files = new LinkedHashMap<>();
-            files.put("screens/" + name + "/page.json", row.getString("definition"));
+            String folder = "screens/" + name + "/";
+            String definition = row.getString("definition");
+            var page = Screens.tree(definition);
+            if (ScreenProject.custom(page)) {
+                files.put(folder + "page.json", Screens.text(ScreenProject.manifest(page)));
+                page.path("files").fields().forEachRemaining(file -> {
+                    String path = file.getKey();
+                    files.put(folder + "project/" + path + (ScreenProject.binary(path) ? ".base64" : ""),
+                            file.getValue().asText());
+                });
+            } else {
+                files.put(folder + "page.json", definition);
+            }
             read(row.getString("scenarios")).forEach((scenario, content) ->
                     files.put("screens/" + name + "/tests/" + scenario + ".json", content));
             publishes.add(new Publish("screen " + name + " " + version, row.getTimestamp("created_at").toInstant(),

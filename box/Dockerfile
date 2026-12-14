@@ -15,6 +15,12 @@ RUN npm ci --no-audit --no-fund
 COPY admin-frontend/ ./
 RUN npm run build
 
+FROM node:24-bookworm-slim AS screen-builder
+WORKDIR /src
+COPY screen-builder/package.json screen-builder/package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY screen-builder/build.mjs ./
+
 # The whole JDK, for its compiler, without the parts nothing here uses. A stage of its own, so that changing code
 # does not make a new copy of it.
 FROM maven:3.9-eclipse-temurin-21 AS jdk
@@ -48,6 +54,10 @@ COPY --from=backend /out /opt/platform/app
 COPY --from=mcp /src/target/mcp-server.jar /opt/platform/mcp-server.jar
 COPY --from=frontend /src/dist /srv/frontend
 COPY --from=admin /src/dist /srv/admin
+COPY --from=screen-builder /usr/local/bin/node /usr/local/bin/node
+COPY --from=screen-builder /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+COPY --from=screen-builder /src /opt/platform/screen-builder
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm
 COPY box/nginx.conf /etc/nginx/conf.d/default.conf
 RUN rm -f /etc/nginx/sites-enabled/default
 COPY box/start.sh /usr/local/bin/start-box
@@ -69,7 +79,7 @@ RUN npm ci --omit=dev --no-audit --no-fund
 # boxes, and the runner. Started in place of the box: compose.yaml, profile "browser".
 FROM core AS box-browser
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends chromium nodejs fonts-liberation fonts-noto-core \
+    && apt-get install -y --no-install-recommends chromium fonts-liberation fonts-noto-core \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=runner /src/node_modules /opt/screen-runner/node_modules
 COPY screen-runner/package.json screen-runner/runner.mjs /opt/screen-runner/

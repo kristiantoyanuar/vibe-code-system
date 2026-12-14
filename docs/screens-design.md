@@ -8,6 +8,8 @@ branch `screens-admin` (13 December 2026), awaiting review: see "As built, step 
 are confirmed by the user.
 **Date:** 13 December 2026
 
+For the newer project upload and deploy-time build workflow, see [React project screens](react-screens.md). The design below describes the original JSON screen types.
+
 Answers open decision B of `development-tooling-design.md` (step 3, Screens) and replaces its `page_*` tool names with
 `screen_*`. Read that document first for why screens come next.
 

@@ -175,7 +175,7 @@ as_pg psql -tAc "select 1 from pg_roles where rolname='platform'" | grep -q 1 ||
 as_pg psql -tAc "select 1 from pg_database where datname='platform'" | grep -q 1 || as_pg createdb -O platform platform
 
 # ---------------------------------------------------------------- 3. build
-say "Building (Maven and Node; removed again afterwards). This takes several minutes."
+say "Building the box and installing the React screen compiler. This takes several minutes."
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 if [ "$FAMILY" = debian ]; then
@@ -202,6 +202,7 @@ rm -rf "$work/app" && "$JAVA_HOME/bin/java" -Djarmode=tools -jar backend/target/
 for web in frontend admin-frontend; do
   (cd "$web" && npm ci --no-audit --no-fund >/dev/null && npm run build >/dev/null)
 done
+(cd screen-builder && npm ci --ignore-scripts --no-audit --no-fund >/dev/null)
 
 # ---------------------------------------------------------------- 4. files
 say "Putting the files in place"
@@ -213,22 +214,26 @@ else
 fi
 install -d -o superengineer -g superengineer -m 755 "$CODE" "$LOGS"
 svc_stop super-engineer-mcp super-engineer-platform
-rm -rf "$APP/app" /srv/frontend /srv/admin
+rm -rf "$APP/app" "$APP/screen-builder" "$APP/node" /srv/frontend /srv/admin
 install -d -m 755 "$APP" /srv
 cp -r "$work/app" "$APP/app"
 cp mcp-server/target/mcp-server.jar "$APP/mcp-server.jar"
 cp -r frontend/dist /srv/frontend
 cp -r admin-frontend/dist /srv/admin
+cp -r screen-builder "$APP/screen-builder"
+if [ "$FAMILY" = debian ]; then
+  cp -r "$work/node" "$APP/node"
+fi
 chmod -R a+rX "$APP" /srv/frontend /srv/admin
 
-# Build tools are not needed to run the box; they take disk, and Maven's cache is large.
+# Only the screen compiler needs Node at runtime. Maven and the frontend build caches can go.
 if [ "$FAMILY" = debian ]; then
   apt-get purge -y -qq maven >/dev/null 2>&1 || true
   apt-get autoremove -y -qq >/dev/null 2>&1 || true
 else
-  apk del -q maven nodejs npm >/dev/null 2>&1 || true
+  apk del -q maven >/dev/null 2>&1 || true
 fi
-rm -rf /root/.m2 /root/.npm "$SRC"/frontend/node_modules "$SRC"/admin-frontend/node_modules
+rm -rf /root/.m2 /root/.npm "$SRC"/frontend/node_modules "$SRC"/admin-frontend/node_modules "$SRC"/screen-builder/node_modules
 
 # ---------------------------------------------------------------- 5. nginx
 say "nginx"
@@ -273,6 +278,7 @@ Requires=postgresql.service
 User=superengineer
 WorkingDirectory=$CODE
 Environment="JAVA_OPTS=-XX:+UseSerialGC -Xmx512m"
+Environment="PATH=$APP/node/bin:/usr/local/bin:/usr/bin:/bin"
 EnvironmentFile=-/etc/super-engineer/platform.env
 EnvironmentFile=-/etc/super-engineer/mcp-oauth.env
 ExecStart=$JAVA_HOME/bin/java \$JAVA_OPTS -jar $APP/app/platform.jar

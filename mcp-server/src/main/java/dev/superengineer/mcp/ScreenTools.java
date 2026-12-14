@@ -19,7 +19,7 @@ class ScreenTools {
     private static final String REASON = "Why, in words that will make sense later; the change record keeps it";
 
     private static final String FORMAT = """
-            A page is one JSON object. Common keys: kind (table, form or detail) and title. Unknown keys are refused. \
+            For a declarative screen, use one JSON object with kind (table, form or detail) and title. Unknown keys are refused. \
             An API is written 'METHOD /api/s/<service>/<path>' and must exist in a live or draft service; {id} in an \
             address is filled from the screen's parameters. Text is plain: no HTML, no script, no addresses outside \
             the box; up to 200 characters, titles 80, labels 60. A page is up to 64 KiB. Formats: text, number, date, \
@@ -72,8 +72,8 @@ class ScreenTools {
     }
 
     @McpTool(name = "screen_get",
-            description = "One screen: the page of its draft (or of a deployed version) and its versions. To go back, "
-                    + "get an old version, screen_save it as the draft and deploy again.",
+            description = "One screen: the page and project files of its draft (or a deployed version) and its history. "
+                    + "Use screen_deploy with from_version to publish an earlier version again.",
             annotations = @McpTool.McpAnnotations(
                     readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
     String get(
@@ -86,7 +86,11 @@ class ScreenTools {
     @McpTool(name = "screen_save",
             description = "Create a screen or replace its draft with the whole page. The format is checked and a "
                     + "mistake is refused with the key named; nothing is stored then. Nothing is shown to users "
-                    + "until screen_deploy. " + FORMAT,
+                    + "until screen_deploy. To upload a React project, provide {kind:'react',title,files,apis?,opens?,params?}. "
+                    + "files maps paths to complete text (base64 for images and fonts). Screen.tsx must export the default "
+                    + "component, which receives {params, request(method,path,body?), open(screen,params?)}. "
+                    + "Declare allowed service routes in apis and navigation destinations in opens. "
+                    + "For npm dependencies upload package.json and a registry-only package-lock.json together. " + FORMAT,
             annotations = @McpTool.McpAnnotations(
                     readOnlyHint = false, destructiveHint = false, idempotentHint = true, openWorldHint = false))
     String save(
@@ -99,9 +103,27 @@ class ScreenTools {
         return api.put(body, uri -> uri.path("/api/screens/{name}/draft").build(name));
     }
 
+    @McpTool(name = "screen_file_save",
+            description = "Add, replace or remove a file in an existing React screen draft. Use screen_save with kind "
+                    + "react and all files to create a project or update several files atomically.",
+            annotations = @McpTool.McpAnnotations(
+                    readOnlyHint = false, destructiveHint = false, idempotentHint = true, openWorldHint = false))
+    String fileSave(
+            @McpToolParam(description = NAME) String name,
+            @McpToolParam(description = "Relative project path, for example components/Journal.tsx") String path,
+            @McpToolParam(description = "Complete file content, or omit to remove the file", required = false) String content,
+            @McpToolParam(description = REASON) String reason) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("path", path);
+        body.put("content", content);
+        body.put("reason", reason);
+        return api.put(body, uri -> uri.path("/api/screens/{name}/files").build(name));
+    }
+
     @McpTool(name = "screen_check",
             description = "Check a screen's draft: the format as screen_save does, and that every API it calls exists "
-                    + "in a live or draft service and every screen it opens exists. Changes nothing. It does not yet "
+                    + "in a live or draft service and every screen it opens exists. Compiles React projects and reports "
+                    + "build errors. Changes nothing. It does not yet "
                     + "check that a field is in an API's answer.",
             annotations = @McpTool.McpAnnotations(
                     readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
@@ -110,7 +132,8 @@ class ScreenTools {
     }
 
     @McpTool(name = "screen_deploy",
-            description = "Save the draft as the next version and show it at once, with no restart. Names the "
+            description = "Build a React draft on the box, save the draft as the next version and show it at once, "
+                    + "with no restart. Names the "
                     + "requirement codes it implements; unknown codes are refused. Versions cannot be edited or "
                     + "deleted. Run screen_check first, tell the user what the screen shows and calls, and deploy only "
                     + "after the user agrees. With dry_run=true it only does the checks and says what a deploy would "
@@ -133,13 +156,16 @@ class ScreenTools {
             @McpToolParam(description = "Only when the user agrees; needs skip_tests_reason", required = false)
                     Boolean skip_tests,
             @McpToolParam(description = "Why the tests are skipped; recorded with the version", required = false)
-                    String skip_tests_reason) {
+                    String skip_tests_reason,
+            @McpToolParam(description = "Republish this earlier version's source, scenarios and stored bundle without "
+                    + "rebuilding or changing the draft", required = false) Integer from_version) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("note", note);
         body.put("requirements", requirements == null ? List.of() : requirements);
         body.put("dryRun", dry_run);
         body.put("skipTests", skip_tests);
         body.put("skipTestsReason", skip_tests_reason);
+        body.put("fromVersion", from_version);
         return api.post(body, uri -> uri.path("/api/screens/{name}/deploy").build(name));
     }
 
