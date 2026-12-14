@@ -113,7 +113,7 @@ class ScreenController {
         answer.put("liveVersion", screen.get("live_version"));
         answer.put("versions", jdbc.queryForList("""
                 select version, note, requirements, tests_skipped_reason as "testsSkippedReason",
-                       created_at::text as created_at from adm_screen_version where screen = ? order by version""", name)
+                       gate_run_id as "gateRunId", created_at::text as created_at from adm_screen_version where screen = ? order by version""", name)
                 .stream().map(row -> {
                     Map<String, Object> each = new LinkedHashMap<>(row);
                     each.put("requirements", Screens.tree(String.valueOf(each.get("requirements"))));

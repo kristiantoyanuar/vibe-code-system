@@ -1,7 +1,7 @@
 # Test coverage page for the admin app: design
 
 11 December 2026. Status: **built** (12 December 2026, steps 1 to 5; awaiting review). "Not run" for stored scenarios and matching by `files_hash` are built (12 December 2026, branch `deploy-test-gate`); evidence in `implementation_complete` is not. It rests on step 1b of `development-tooling-design.md`
-(`adm_test_run`, `adm_test_result`; built on branch `service-test`, awaiting review).
+(`adm_test_run`, `adm_test_result`; built on branch `service-test`, awaiting review). The Screens tab (`screens-design.md`, step 7) shows a screen's last test result from the same data and the same rules (`coverage.ts`), with a link to its row here.
 
 ## Why
 

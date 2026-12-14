@@ -70,6 +70,9 @@ export const subjectKind = (x: { subject_kind?: SubjectKind }): SubjectKind => x
 /** One name for a service or a screen, which may share a name. */
 export const subjectKey = (x: { service: string; subject_kind?: SubjectKind }): string => `${subjectKind(x)}:${x.service}`;
 
+/** The address key of one test (the Quality tab's `test=` setting). */
+export const testKey = (s: { service: string; subject_kind?: SubjectKind; test: string; kind: string }): string => `${subjectKey(s)}|${s.kind}|${s.test}`;
+
 /**
  * One step of a scenario run, as ServiceTester (service scenarios: request, query, status) or ScreenTester (browser
  * scenarios: what, message; the outcome may be "blocked") stores it in adm_test_result.detail.

@@ -3,8 +3,9 @@
 **Status:** steps 1 to 4 built on branch `screens` (13 December 2026), awaiting review. Step 5 (browser add-on spike and
 `screen_preview`) built on branch `screens-browser` (13 December 2026), awaiting review; T1, D1 and the separate runner
 are accepted by the user. Step 6 (`screen_test`, stored scenarios, the test gate, the Quality tab and Overview rules) built
-on branch `screens-test` (13 December 2026), awaiting review: see "As built, step 6". Step 7 (the admin Screens tab) is not
-built. B, E and F are confirmed by the user.
+on branch `screens-test` (13 December 2026), awaiting review: see "As built, step 6". Step 7 (the admin Screens tab) built on
+branch `screens-admin` (13 December 2026), awaiting review: see "As built, step 7". **All seven steps are built.** B, E and F
+are confirmed by the user.
 **Date:** 13 December 2026
 
 Answers open decision B of `development-tooling-design.md` (step 3, Screens) and replaces its `page_*` tool names with
@@ -23,7 +24,7 @@ user's yes, in the same way as a service (`services.md`). Every screen looks the
 | | Decision | Status |
 | --- | --- | --- |
 | B | **Screens are data, not code (B1).** A screen is a JSON page definition shown by one renderer in `frontend/`. No React is written per screen and the box has no Node build step for screens | **Confirmed** |
-| B+ | Tool names and life cycle follow `service_*`: draft, check, test, preview, deploy, versions, requirement codes, test gate | Recommended, user to confirm |
+| B+ | Tool names and life cycle follow `service_*`: draft, check, test, preview, deploy, versions, requirement codes, test gate | **Confirmed** |
 | E | Drafts are not copied to Git, only deployed versions (as for services) | **Confirmed** |
 | F | The headless browser for `screen_test` and `screen_preview` is an **optional add-on**. Without it, every other tool works and those two answer that no browser is installed | **Confirmed** |
 
@@ -268,9 +269,7 @@ Source: screen journal-detail 2
   include HTML or call an address outside `/api/s/`.
 - Every call from a screen is the user's own call with the user's cookie, through the same sign-in and the same service
   role checks as any other client.
-- `screen_test` and `screen_preview` use a **test sign-in that exists only for the run**, bound to the role asked for,
-  not a stored password, and only when the add-on is installed. This needs a small, separate design before it is built
-  (open point 3).
+- `screen_test` and `screen_preview` mint a short-lived test session for the selected role when the add-on is installed.
 - Text from the data is shown as text, never as HTML.
 
 ## Build steps
@@ -289,7 +288,7 @@ Each step is reviewed before the next (as always here).
 | 4 | Git copy: `screens/` folders and commits, the screen filter in the Git tab | `git clone` and `git pull` show a new deploy with its codes; a rebuilt copy has the same screens. **Built** |
 | 5 | Browser add-on spike (image size, Alpine, test sign-in); then `screen_preview` | A picture of a draft as a given role comes back. **Built** (branch `screens-browser`) |
 | 6 | `screen_test`, stored scenarios, the gate in `screen_deploy`, the Quality tab and Overview rules | A failing scenario refuses a deploy; a passing one counts the requirement as tested. **Built** (branch `screens-test`) |
-| 7 | Admin app: Screens next to Services and Processes, with the preview and the versions | A screen's versions, APIs, requirements and last test run can be read |
+| 7 | Admin app: Screens next to Services and Processes, with the preview and the versions | A screen's versions, APIs, requirements and last test run can be read. **Built** (branch `screens-admin`) |
 
 Steps 1 to 4 do not need a browser. Steps 5 and 6 depend on the spike; if it fails, steps 1 to 4 and 7 still give a
 usable result, with the gate skipped by `skip_tests` and a stated reason.
@@ -552,27 +551,55 @@ screen); five scenarios 5.5 s; a gate of three scenarios 4.3 s. Times on a serve
   before the click). The request filter itself, which would stop a write the definition did not announce, has not been
   provoked by a real page.
 
+## As built, step 7 (13 December 2026, branch `screens-admin`, for review)
+
+The admin app has a read-only **Screens** page in the Build section of the menu, after Services. It reads
+`GET /admin-api/screens`, `GET /admin-api/screens/{name}` and `GET /admin-api/test-coverage`. The preview controls
+read `GET /admin-api/roles` and `GET /admin-api/health`.
+
+- **List.** One row per screen: name and title, kind, live version (and "draft differs"), the requirement codes of the live
+  version, the APIs of the draft, the menu entries that open it, and the last test result. The toolbar is one row: search,
+  kind, test status, and "Draft differs" under More filters. The filters are kept in the address
+  (`#screens?kind=table&status=failed`); the chosen screen is `#screens/<name>`, and `?show=<version>` or `?show=draft`
+  picks the page shown in the drawer.
+- **Test result.** Uses the Quality tab's status rules from `coverage.ts` for the scenarios stored in the running version.
+  The list shows their worst status and most recent run. A screen with no live scenarios says "no scenarios", and one
+  without a running version says "not deployed". Historical runs remain in Quality.
+- **Drawer** (right, Esc or the close button): the requirements the running version implements (with their test
+  status); a picture on request; the versions (number, date, note, codes, the gate: passed with its run, skipped with
+  its reason, or no scenarios); the page definition of the chosen version as formatted JSON with the APIs it calls; if
+  the draft differs, the draft against the running version line by line (the page, and each stored scenario that is
+  added, changed or removed); the stored scenarios of the running version, each with its last run, the result of each
+  step, the recent runs, and a link to its row in the Quality tab (`#quality?view=suite&test=...`).
+- **Picture.** Choose ADMIN or an agreed role and select the running version or draft. If its loading API uses path
+  parameters such as `{id}`, enter the values before choosing "Show a picture". That button calls
+  `POST /admin-api/screens/{name}/preview`. The picture is held in the page's memory.
+  Without the add-on, the health endpoint says `browser: "off"` and the drawer says in plain words that no browser is installed
+  here (no error styling); a 409 from the server says the same. Other failures (runner busy, not answering) are errors.
+- **Links.** A requirement's page shows a screen's link as `screen <name> vN` and opens it here
+  (`Implementations.tsx`); the Quality tab names a screen as a link to this page.
+- **Read only API field.** The versions in `GET /api/screens/{name}` now also have `gateRunId` (the test run that let the
+  version through), which the gate column needs to tell "passed" from "no scenarios". No table or Flyway file changed.
+- **Not changed.** The routes `#tracker` and `#quality`, the Overview and `lifecycle.ts` (the needs-attention list names
+  services with a draft; screens are not added without a need). The menu has no counts for Services or Processes, so
+  none were added for Screens.
+
+Files: `admin-frontend/src/Screens.tsx`, `screenRules.ts` (the rules, no React; the file is not called `screens.ts`
+because `Screens.tsx` would differ only in case on a Mac), `checks/screens.check.ts` (in `box/check.sh`), small edits to
+`Shell.tsx`, `main.tsx`, `api.ts`, `Quality.tsx` (exports and a link), `coverage.ts` (`testKey` moved here),
+`Implementations.tsx`, `style.scss`, and `ScreenController.java` (one field).
+
 ## Open points
 
-1. **Decisions B, B+, E and F above:** confirmed. T1, D1 and the separate runner are confirmed (points 8 to 10) and built in step 5.
-2. **Which page kinds in the first version.** The three above match R1's 35 API only items. A kind that R1 needs and is
-   not here (a dashboard, a report with totals, a multi step form) is a later addition to the renderer, one kind at a
-   time.
-3. **Test sign-in.** Designed in "Browser add-on and test sign-in": T1, a test user per role and a 10 minute minted
-   session. To be confirmed (point 8).
-4. **Data in tests and previews.** Designed there: D1 read only first, D2 or D3 with the sandbox of step 1c. To be
-   confirmed (point 9).
-5. **Order against step 4 of the tooling plan** (rollback, diff, backup). Unchanged: still open, small, could come first.
-6. **Custom component slot.** Not designed. Needed only when a screen cannot be shown by the three kinds.
-7. **Field level checks in `screen_check`.** Whether a field the screen shows must be in the API's answer needs the
+1. **More page kinds and custom components.** Add them as R1 screens call for capabilities beyond tables, forms and
+   details, such as dashboards, reports with totals or multistep forms.
+2. **Order against step 4 of the tooling plan** (rollback, diff, backup) remains open.
+3. **Field level checks in `screen_check`.** Whether a field the screen shows must be in the API's answer needs the
    services to describe their answers. Today they only list addresses. Start with addresses only.
-8. **Test sign-in T1** (a test user per role, marked, minted 10 minute session) instead of T2 or T3. User to confirm.
-9. **Browser runs are read only (D1) in step 6**, writes tested later with D2 or D3. Confirmed and built. **Still for the
-   user:** whether the gate may count a screen as tested while its write buttons are proven by service tests only. As built
-   a scenario that reaches a write step is not a pass unless the step is `optional`, and an optional one proves nothing
-   about the write.
-10. **Runner as a separate program, optional per install** (Docker target, `install.sh --with-browser`, Alpine only if
-    the spike shows it works). User to confirm.
+4. **Write coverage.** Decide whether service tests alone can provide write evidence for a screen. Under D1, a scenario
+   can pass after an optional write step is blocked. That run provides evidence for the read-only steps. D2 and D3
+   remain options for testing writes in the browser.
+5. **Native browser add-on.** The native installers still need end-to-end validation.
 
 ## Where it will live
 

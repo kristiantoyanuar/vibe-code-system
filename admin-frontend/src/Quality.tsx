@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { API, type Release, useApi } from "./api";
 import { ModuleSelect, useModules } from "./modules";
 import {
-  allSuites, buildCoverage, subjectKey, subjectKind, failingSteps, filterByStatus, filterCoverage, filterSuites, groupSuites, historyLine, LABELS, ORDER,
+  allSuites, buildCoverage, subjectKey, testKey, subjectKind, failingSteps, filterByStatus, filterCoverage, filterSuites, groupSuites, historyLine, LABELS, ORDER,
   resultStatus, suiteOf, summarize,
   type Coverage, type Evidence, type Node, type Status, type Suite,
 } from "./coverage";
@@ -13,14 +13,14 @@ import { Chip, Info, Menu, Toolbar } from "./Toolbar";
 import { Message, when } from "./ui";
 
 const FILTERS = ["module", "release", "priority", "status", "text"];
-const MARKS: Record<Status, string> = { passed: "✓", failed: "✗", stale: "▒", notrun: "·", uncovered: "░", nocriteria: "○" };
-const TAGS: Record<Status, "green" | "red" | "warm-gray" | "gray" | "cool-gray" | "purple"> = {
+export const MARKS: Record<Status, string> = { passed: "✓", failed: "✗", stale: "▒", notrun: "·", uncovered: "░", nocriteria: "○" };
+export const TAGS: Record<Status, "green" | "red" | "warm-gray" | "gray" | "cool-gray" | "purple"> = {
   passed: "green", failed: "red", stale: "warm-gray", notrun: "gray", uncovered: "cool-gray", nocriteria: "purple",
 };
 
 type Props = { selected?: string; params: URLSearchParams; refresh: number; lead?: React.ReactNode };
 
-function Mark({ status }: { status: Status }) {
+export function Mark({ status }: { status: Status }) {
   return <span className={`mark ${status}`} title={LABELS[status]} aria-label={LABELS[status]}>{MARKS[status]}</span>;
 }
 
@@ -70,7 +70,7 @@ function Tiles({ data }: { data: Coverage }) {
 }
 
 /** What a scenario run did, step by step; the failing steps say why. Java tests keep no steps. */
-function Steps({ suite }: { suite: Suite }) {
+export function Steps({ suite }: { suite: Suite }) {
   const steps = suite.steps ?? [];
   if (!steps.length) return <p className="muted">{suite.kind === "java" ? "A Java test keeps no steps or log lines." : "No steps were kept for this run."}</p>;
   return (
@@ -93,13 +93,13 @@ function Steps({ suite }: { suite: Suite }) {
 }
 
 /** "#18 ✗ #17 ✓ #15 ✓", newest first. */
-function History({ suite }: { suite: Suite }) {
+export function History({ suite }: { suite: Suite }) {
   return <p className="history" title="Recent runs of this test, newest first">{historyLine(suite.history) || "no earlier runs"}</p>;
 }
 
-/** The service's page; a screen has none until step 7 of the screens plan, so its name is shown as text with "screen". */
+/** The page of the service or of the screen. */
 function Subject({ row }: { row: Pick<Evidence, "service" | "subject_kind"> }) {
-  return subjectKind(row) === "screen" ? <>screen {row.service}</> : <a href={`#services/${row.service}`}>{row.service}</a>;
+  return subjectKind(row) === "screen" ? <>screen <a href={`#screens/${row.service}`}>{row.service}</a></> : <a href={`#services/${row.service}`}>{row.service}</a>;
 }
 
 /** Where a test ran and with what version. */
@@ -162,8 +162,6 @@ function Pane({ node, data }: { node: Node; data: Coverage }) {
     </>
   );
 }
-
-const testKey = (s: Pick<Suite, "service" | "subject_kind" | "test" | "kind">) => `${subjectKey(s)}|${s.kind}|${s.test}`;
 
 /** The detail of one test: its latest result, steps and recent runs. */
 function SuitePane({ suite, status }: { suite: Suite; status: Status }) {
