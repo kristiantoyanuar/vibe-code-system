@@ -43,7 +43,7 @@ recorded with `implementation_complete`.
 ## Not built
 
 Screens (`V18`, kind `screen`, 13 December 2026): `screen_deploy` names the codes like `service_deploy`, and
-`implementation_link` takes the kind `screen` with the screen's name and version. There is no test gate for screens yet.
+`implementation_link` takes the kind `screen` with the screen's name and version. `screen_deploy` has the test gate with browser scenarios (`screens-design.md`, step 6): a passing scenario on the live version that names a code (`proves`) is evidence for it, like a service test. Browser runs are read only, so what a button writes stays proved by the service's tests.
 
 Tests as evidence for `implementation_complete` (step 2 of `development-tooling-design.md`; the Quality tab shows test
 results by requirement, but completion does not read them).

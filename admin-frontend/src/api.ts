@@ -190,7 +190,7 @@ export type Migration = { number: number; name: string; note: string; applied_at
 export type ImplementationLink = {
   code: string;
   title: string;
-  kind: "migration" | "process" | "service";
+  kind: "migration" | "process" | "service" | "screen";
   name: string;
   version: number;
   note: string;
@@ -286,3 +286,12 @@ export function errorText(status: number, body: string): string {
     return `The server answered ${status}`;
   }
 }
+
+/**
+ * A picture of a screen as a role sees it, made by the browser add-on. A POST, but it only reads: the add-on blocks
+ * every request that is not a GET. Without the add-on the server answers 409 "no browser is installed here".
+ */
+export const screenPreview = (name: string, version: "live" | "draft", role: string, params: Record<string, string>) =>
+  call<import("./screenRules").ScreenPreview>(`${API}/screens/${encodeURIComponent(name)}/preview`, { version, role, params });
+
+export type Health = { browser?: "off" | "UP" | "DOWN" };

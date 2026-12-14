@@ -11,6 +11,8 @@ if command -v node >/dev/null; then
   node admin-frontend/checks/coverage.check.ts 2>&1 | grep -E '^FAILED| checks, ' || { echo "coverage.check.ts failed"; exit 1; }
   echo "== lifecycle.check.ts"
   node admin-frontend/checks/lifecycle.check.ts 2>&1 | grep -E '^FAILED| checks, ' || { echo "lifecycle.check.ts failed"; exit 1; }
+  echo "== screens.check.ts"
+  node admin-frontend/checks/screens.check.ts 2>&1 | grep -E '^FAILED| checks, ' || { echo "screens.check.ts failed"; exit 1; }
 else
   echo "== coverage.check.ts skipped: node not found"
 fi
@@ -29,7 +31,7 @@ net="se-check-$$"
 db="$net-db"
 trap 'docker rm -f -v "$db" >/dev/null 2>&1; docker network rm "$net" >/dev/null 2>&1 || true' EXIT
 docker network create "$net" >/dev/null
-for check in RegistryCheck DatabaseCheck ServiceCheck AuthCheck UserApiCheck AdminSignInCheck BoxExportCheck BoxImportCheck MenuCheck ScreenCheck TestSessionCheck GitCheck TestCoverageCheck; do
+for check in RegistryCheck DatabaseCheck ServiceCheck AuthCheck UserApiCheck AdminSignInCheck BoxExportCheck BoxImportCheck MenuCheck ScreenCheck ScreenTestCheck TestSessionCheck GitCheck TestCoverageCheck; do
   docker rm -f -v "$db" >/dev/null 2>&1 || true
   docker run -d --name "$db" --network "$net" -e POSTGRES_USER=platform -e POSTGRES_DB=platform \
     -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17 >/dev/null

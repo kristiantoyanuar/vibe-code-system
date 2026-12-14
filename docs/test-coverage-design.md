@@ -1,7 +1,7 @@
 # Test coverage page for the admin app: design
 
 11 December 2026. Status: **built** (12 December 2026, steps 1 to 5; awaiting review). "Not run" for stored scenarios and matching by `files_hash` are built (12 December 2026, branch `deploy-test-gate`); evidence in `implementation_complete` is not. It rests on step 1b of `development-tooling-design.md`
-(`adm_test_run`, `adm_test_result`; built on branch `service-test`, awaiting review).
+(`adm_test_run`, `adm_test_result`; built on branch `service-test`, awaiting review). The Screens tab (`screens-design.md`, step 7) shows a screen's last test result from the same data and the same rules (`coverage.ts`), with a link to its row here.
 
 ## Why
 
@@ -193,6 +193,24 @@ Built on branch `deploy-test-gate`; design of the gate: `test-automation-design.
   passed, failed or stale as before. Not run ranks below stale and above not covered, as in the order of badness. A stored
   file that cannot be read is left out of the catalog (the gate refuses it). Java tests are not catalogued. The by-suite
   view lists never-run scenarios, and their detail says it has no result yet.
+
+## Screens (13 December 2026, `screens-design.md` step 6, `V20`)
+
+A run of `adm_test_run` belongs to a **service or a screen** (`service` is now nullable, `screen` is new, a check keeps
+exactly one). The answer keeps the field name `service` for the subject's name and adds `subject_kind` (`service` or
+`screen`) to `evidence`, `unattributed`, `suites`, each history entry and `catalog`, so a service and a screen may share a
+name. `screens` lists the screens with their live version.
+
+| Part | How a screen differs |
+| --- | --- |
+| Live by fingerprint | The screen version's stored `files_hash` (its page and its scenarios, `ScreenController.hash`) is compared with the run's, not recomputed |
+| Catalog | The stored scenarios (`scenarios` of the live version, named by their file `tests/<name>.json`), so a scenario with no result is "Not run" |
+| `coverage.ts` | `subjectKey` (`kind:name`) keys suites, groups, `suiteOf` and `notRunSuites`; services come before screens; a blocked step (browser runs are read only) counts as not passed in `failingSteps` |
+| Quality tab | A group reads `screen <name>`; a step shows `what` and its message; a screen has no page to link to until the Screens tab (step 7) |
+| Overview | No new rule: the evidence feeds `buildCoverage`, so a passing scenario on the live version makes the requirement tested, an older one stale, a blocked or never-run one not run (`lifecycle.check.ts`) |
+
+A scenario with a blocked step that is not optional is stored as `skipped` (outcome of the result) and so counts as
+**Not run**, never as a pass. A failure picture is returned by `screen_test` but not stored.
 
 ## Build steps (each reviewed before the next)
 

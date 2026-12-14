@@ -32,6 +32,14 @@ Because the gate run happens before the switch it has no `version`. The Quality 
 the fingerprint of its files (`test-coverage-design.md`), so after the switch the gate run counts as a pass on the live
 version.
 
+## Screens use the same gate (13 December 2026)
+
+`screen_deploy` has the same gate with browser scenarios (`screens-design.md`, "As built, step 6"): all the draft's scenarios
+run first; a failure, error, blocked step, skip or time out is a 409 that lists each failing step, with nothing saved;
+the run is stored with source `deploy` and a passing one is the version's `gate_run_id`; `skip_tests` needs a reason, which is
+kept and repeated as a warning; a screen with no scenarios deploys with a warning. Without the browser add-on a screen that
+has scenarios is refused unless it is skipped with a reason. Runs of screens share `adm_test_run` (`V20`).
+
 ## What is recorded
 
 | Where | What |

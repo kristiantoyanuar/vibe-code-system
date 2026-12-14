@@ -77,5 +77,27 @@ const services = [{ name: "journal", liveVersion: 3, draftDiffers: true }, { nam
 same(attention(rows, services).map((a) => [a.key, a.count]), [["failing", 1], ["problem", 1], ["stale", 1], ["outdated", 1], ["drafts", 1], ["nocriteria", 1], ["no-built", 1]], "attention");
 same(attention([], []).length, 0, "nothing to look at");
 
+// A screen's passing scenario on its live version proves the requirement it names, like a service test: the
+// requirement is tested, and so on its way to live. On an older version it is stale; a blocked scenario proves nothing.
+const screenEv = (code: string, outcome: string, live = true): Evidence => ({ ...ev(code, outcome, live), service: "journal-list", subject_kind: "screen", run_source: "deploy" });
+const screenCoverage: Coverage = {
+  requirements: [tag("FR-1", "A"), tag("FR-2", "A"), tag("FR-3", "A")],
+  criteria: [
+    { ...tag("AC-1", null), verifies: ["FR-1"] }, { ...tag("AC-2", null), verifies: ["FR-2"] }, { ...tag("AC-3", null), verifies: ["FR-3"] },
+  ],
+  evidence: [screenEv("AC-1", "passed"), screenEv("AC-2", "passed", false), screenEv("AC-3", "skipped")],
+  unattributed: [], suites: [], services: [], screens: [{ name: "journal-list", live_version: 1 }],
+};
+const screenRows = lifecycle(items.slice(0, 3), progress.slice(0, 3), screenCoverage);
+const screenFlags = (code: string) => { const r = screenRows.find((x) => x.item.code === code)!; return [r.defined, r.built, r.tested, r.live].map(Number).join(""); };
+same(screenFlags("FR-1"), "1111", "a passing screen scenario on the live version: tested");
+same(screenRows.find((r) => r.item.code === "FR-2")!.test, "stale", "on an older version: stale, not tested");
+same(screenFlags("FR-3"), "1000", "a blocked scenario (stored as skipped) proves nothing");
+same(screenRows.find((r) => r.item.code === "FR-3")!.test, "notrun", "and shows as not run");
+// Stored screen scenarios that never ran make their requirement "not run".
+const neverRan: Coverage = { ...screenCoverage, evidence: [], suites: [], catalog: [{ service: "journal-list", subject_kind: "screen", test: "s", kind: "scenario", file: "tests/s.json", proves: ["AC-1"], live_version: 1 }] };
+same(lifecycle(items.slice(0, 1), progress.slice(0, 1), neverRan)[0].test, "notrun", "a stored screen scenario with no result is not run");
+same([...lensCodes(screenRows, "stale")], ["FR-2"], "the stale lens finds a requirement whose screen scenario ran on an older version");
+
 console.log(`${checked} checks, ${failed} failed`);
 process.exit(failed ? 1 : 0);

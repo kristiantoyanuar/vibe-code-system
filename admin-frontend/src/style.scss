@@ -519,3 +519,18 @@ ul.attention {
   .drawer__cols { grid-template-columns: minmax(0, 1fr); }
   .drawer__cols .code-pane { position: static; block-size: 70vh; }
 }
+
+// Screens: the page definition, a scenario and the picture (docs/screens-design.md, step 7).
+pre.page-json {
+  max-block-size: 28rem;
+  overflow: auto;
+  padding: $spacing-04;
+  background: $layer-01;
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+.screens code { font-size: 0.75rem; overflow-wrap: anywhere; }
+details.scenario { margin-block-end: $spacing-04; padding: $spacing-03 $spacing-04; border: 1px solid $border-subtle; }
+details.scenario summary { cursor: pointer; }
+.preview .filters { align-items: end; flex-wrap: wrap; }
+.preview__image { display: block; max-inline-size: 100%; margin-block: $spacing-04; border: 1px solid $border-subtle; }

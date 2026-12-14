@@ -6,7 +6,9 @@ import { Message, Status, when } from "./ui";
 export const place = (link: ImplementationLink) =>
   link.kind === "service"
     ? `#services/${link.name}?show=${link.version}`
-    : link.kind === "process"
+    : link.kind === "screen"
+      ? `#screens/${link.name}?show=${link.version}`
+      : link.kind === "process"
       ? `#processes/${link.name}`
       : "#datamodel/migrations";
 

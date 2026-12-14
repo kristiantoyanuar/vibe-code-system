@@ -66,8 +66,14 @@ class Browser {
         return state;
     }
 
-    /** One picture: the runner's answer (image as base64, notes, blocked requests). Throws with a plain message. */
-    JsonNode screenshot(Map<String, Object> job) {
+    /** The runner's answer to a job: the status and the body (a JSON object; {@code message} when it says no). */
+    record Answer(int status, JsonNode body) {}
+
+    /**
+     * Sends a job to the runner. Only a runner that cannot be reached throws (502); what it answers, 200 or not, is
+     * returned for the caller to read (a scenario run tells a time out, 504, from a refused job, 400).
+     */
+    Answer send(Map<String, Object> job) {
         if (!on()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, OFF);
         }
@@ -76,19 +82,16 @@ class Browser {
                     .timeout(WAIT).header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(job))).build(),
                     HttpResponse.BodyHandlers.ofByteArray());
-            if (answer.statusCode() == 200) {
-                return json.readTree(answer.body());
-            }
-            String message = "the browser add-on answered " + answer.statusCode();
+            JsonNode body;
             try {
-                JsonNode body = json.readTree(answer.body());
-                if (body.hasNonNull("message")) {
-                    message = body.get("message").asText();
-                }
+                body = json.readTree(answer.body());
             } catch (IOException e) {
-                // Keep the plain message.
+                body = json.createObjectNode();
             }
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, message);
+            if (body == null || !body.isObject()) {
+                body = json.createObjectNode();
+            }
+            return new Answer(answer.statusCode(), body);
         } catch (IOException e) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
                     "the browser add-on is installed but does not answer (" + e.getClass().getSimpleName() + ")");
@@ -96,5 +99,16 @@ class Browser {
             Thread.currentThread().interrupt();
             throw bad("interrupted");
         }
+    }
+
+    /** One picture: the runner's answer (image as base64, notes, blocked requests). Throws with a plain message. */
+    JsonNode screenshot(Map<String, Object> job) {
+        Answer answer = send(job);
+        if (answer.status() == 200) {
+            return answer.body();
+        }
+        String message = answer.body().hasNonNull("message") ? answer.body().get("message").asText()
+                : "the browser add-on answered " + answer.status();
+        throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, message);
     }
 }

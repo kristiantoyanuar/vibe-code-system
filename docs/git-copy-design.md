@@ -15,7 +15,7 @@ The database stays the master. Git is a copy that is only read: nothing in Git c
 services/journal/Journal.java        the Java files and README of the newest deployed version
 services/journal/README.md
 screens/journal-detail/page.json     the newest deployed version of a screen's page
-screens/journal-detail/tests/<name>.json   its stored scenarios (none until screen tests exist)
+screens/journal-detail/tests/<name>.json   its stored scenarios, one file each (`screen_scenario_save`, versioned with the page; built in step 6)
 processes/journal-approval.bpmn      the newest saved version
 migrations/0001_name.sql             one file per applied migration, never changed
 ```

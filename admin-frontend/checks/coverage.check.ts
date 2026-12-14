@@ -210,5 +210,30 @@ same([tiles.notrun, tiles.uncovered], [1, 2], "the tiles count a not run criteri
 same(tiles.covered, 5, "not run is not covered by a result");
 same(filterByStatus(withCatalog, new Set<Status>(["notrun"])).length > 0, true, "the status filter finds not run");
 
+// ---- screens: browser scenarios are tests of a screen, which may share its name with a service
+const screenSuite = (test: string, outcome: string, live: boolean, proves: string[] = [], extra: Partial<Suite> = {}): Suite =>
+  suite("ledger", test, outcome, live, proves, { subject_kind: "screen", ...extra });
+const mixed = [suite("ledger", "svc test", "passed", true, ["AC-1"]), screenSuite("sees-list", "passed", true, ["AC-2"]), screenSuite("old", "passed", false, ["AC-5"])];
+const mixedGroups = groupSuites(mixed);
+same(mixedGroups.map((g) => `${g.subject_kind}:${g.service}`), ["service:ledger", "screen:ledger"], "a service and a screen of one name are two groups, services first");
+same(mixedGroups[1].status, "stale", "a screen shows the worst of its scenarios");
+same(suiteOf(mixed, { service: "ledger", subject_kind: "screen", test: "sees-list", kind: "scenario" })?.subject_kind, "screen", "evidence finds the screen's suite, not the service's");
+same(suiteOf(mixed, { service: "ledger", test: "sees-list", kind: "scenario" }), undefined, "an answer without subject_kind is a service");
+// A passing scenario on the live version proves what it names, like a service test; one on an older version is stale.
+const screenEvidence = (code: string, live: boolean): Evidence => ({ ...ev(code, "passed", live), subject_kind: "screen", service: "journal-list", test: "sees-list" });
+same(evidenceStatus([screenEvidence("X", true)]), "passed", "a screen scenario that passed on the live version");
+same(evidenceStatus([screenEvidence("X", false)]), "stale", "or on an older version");
+same(evidenceStatus([screenEvidence("X", true), ev("X", "failed")]), "failed", "screen and service tests count together");
+// A step that was blocked (read only) did not pass; the one after it was not run.
+const blockedSteps = [{ step: 1, outcome: "passed" }, { step: 2, outcome: "blocked", what: "click 'Approve'" }, { step: 3, outcome: "skipped" }];
+same(failingSteps(blockedSteps).map((s) => s.step), [2], "a blocked step is listed, a skipped one is not");
+// Stored screen scenarios with no result are "Not run", apart from a service's scenario of the same name.
+const screenCatalog: CatalogEntry[] = [
+  { service: "ledger", subject_kind: "screen", test: "sees-list", kind: "scenario", file: "tests/sees-list.json", proves: ["AC-3"], live_version: 1 },
+  { service: "ledger", subject_kind: "screen", test: "fresh", kind: "scenario", file: "tests/fresh.json", proves: ["AC-4"], live_version: 1 },
+];
+same(notRunSuites({ suites: mixed, catalog: screenCatalog }).map((s) => `${s.subject_kind}:${s.service}/${s.test}`), ["screen:ledger/fresh"], "only the screen scenario without a result is not run");
+same(notRunEvidence({ suites: [], catalog: screenCatalog }).map((e) => `${e.subject_kind}:${e.code}`), ["screen:AC-3", "screen:AC-4"], "not run evidence keeps its kind");
+
 console.log(`${checked} checks, ${failed} failed`);
 process.exit(failed ? 1 : 0);

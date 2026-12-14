@@ -46,5 +46,4 @@ Tables `adm_menu`, `adm_menu_requirement` (`V13`), `MenuController.java`, `MenuT
 
 ## Not built
 
-Screens are built (`screens-design.md`, steps 1 to 4). Not yet: the browser add-on, `screen_preview`, `screen_test` and
-the test gate.
+Screens are built (`screens-design.md`, steps 1 to 6). Not yet: the admin Screens tab (step 7).
