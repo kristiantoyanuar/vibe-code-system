@@ -44,8 +44,17 @@ class RequirementTools {
             String release,
             @JsonProperty(required = false)
             @JsonPropertyDescription("UX, UI and design details for a functional requirement. Omitted or null fields "
-                    + "keep their values. Blank text clears an individual property. Changes make a new draft.")
-            Experience experience) {}
+                    + "keep their values. Blank text clears an individual property. Changes create a separate design draft.")
+            Experience experience,
+            @JsonProperty(required = false)
+            @JsonPropertyDescription("draft or agreed. Agree a saved design in a separate call after the user approves it")
+            String experienceStatus,
+            @JsonProperty(required = false)
+            @JsonPropertyDescription("Reject this save if the current requirement version differs. Use 0 for a new item")
+            Integer expectedVersion,
+            @JsonProperty(required = false)
+            @JsonPropertyDescription("Reject this save if the current experience version differs. Use 0 if there is no design")
+            Integer expectedExperienceVersion) {}
 
     record Experience(
             @JsonProperty(required = false) @JsonPropertyDescription("How the user completes the task") Ux ux,
@@ -73,9 +82,11 @@ class RequirementTools {
             @JsonProperty(required = false) @JsonPropertyDescription("Messages and focus after errors or dialogs") String feedbackFocus,
             @JsonProperty(required = false) @JsonPropertyDescription("Behavior at supported screen sizes") String responsiveBehavior,
             @JsonProperty(required = false)
-            @JsonPropertyDescription("Ordered screen component tree. Supply the complete tree to replace it, an empty "
-                    + "array to clear it, or omit it to keep it.")
-            List<RequirementComponent> componentTree) {}
+            @JsonPropertyDescription("Ordered screen component tree. Each node needs a unique text id and a text type. "
+                    + "Optional: label, binding, visibleWhen and enabledWhen (text), props and accessibility (JSON objects), "
+                    + "actions (text array), children (ordered nodes), content, visibility, states, interactions, "
+                    + "appearance, layout and repeat. An empty array clears the tree; omit it to keep it.")
+            List<Map<String, Object>> componentTree) {}
 
     record Design(
             @JsonProperty(required = false) @JsonPropertyDescription("Screen name and wireframe, prototype or draft reference")
@@ -113,8 +124,9 @@ class RequirementTools {
 
     @McpTool(name = "requirement_save",
             description = "Add or change requirements (including roles) and the links and permissions between them, all or nothing. "
-                    + "Every change is kept as a new version. Only fields that are given are changed. "
-                    + "Mark items agreed only after the user has agreed them.",
+                    + "Experience revisions are independent of requirement scope. Only fields that are given are changed. "
+                    + "Use expectedVersion and expectedExperienceVersion from requirement_get to guard against stale writes. "
+                    + "Agree scope and design separately after the user approves each.",
             annotations = @McpTool.McpAnnotations(
                     readOnlyHint = false, destructiveHint = false, idempotentHint = false, openWorldHint = false))
     String saveItems(
@@ -179,10 +191,22 @@ class RequirementTools {
         });
     }
 
+    @McpTool(name = "experience_validate",
+            description = "Validate an experience patch against an existing functional requirement without saving it.",
+            annotations = @McpTool.McpAnnotations(
+                    readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
+    String validateExperience(
+            @McpToolParam(description = "Functional requirement code") String code,
+            @McpToolParam(description = "UX, UI and design patch as accepted by requirement_save") Experience experience) {
+        return api.post(Map.of("experience", experience),
+                uri -> uri.path("/api/requirements/{code}/experience/validate").build(code));
+    }
+
     @McpTool(name = "requirement_get",
             description = "One requirement item with its current and last agreed version, links, version history "
-                    + "and timeline of every change to it and its links. Functional versions include experience "
-                    + "(UX requirements, UI requirements including any component tree, and design specifications). "
+                    + "and timeline of every change to it and its links. Functional requirements include the current "
+                    + "experience (UX, UI and design), experience_history with full revisions, and last_agreed_experience. "
+                    + "The timeline includes the old and new values of individual experience changes. "
                     + "For business and functional requirements, "
                     + "'needs' and 'needed_by' follow dependencies all the way. 'warnings' name prerequisites that have "
                     + "a lower priority or a later release.",

@@ -1,5 +1,7 @@
 package dev.superengineer.platform;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.MediaType;
@@ -14,6 +16,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/requirements")
 class RequirementController {
+
+    record ExperienceValidation(
+            @JsonDeserialize(using = RequirementExperience.PatchDeserializer.class) JsonNode experience) {}
 
     private final RequirementService requirements;
 
@@ -42,6 +47,11 @@ class RequirementController {
     List<Map<String, Object>> links(@RequestParam(required = false) String relation,
             @RequestParam(required = false) String module) {
         return requirements.links(relation, module);
+    }
+
+    @PostMapping(path = "/{code}/experience/validate", consumes = MediaType.APPLICATION_JSON_VALUE)
+    Map<String, Boolean> validateExperience(@PathVariable String code, @RequestBody ExperienceValidation request) {
+        return requirements.validateExperience(code, request.experience());
     }
 
     @GetMapping("/{code}")

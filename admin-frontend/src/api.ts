@@ -58,6 +58,12 @@ export type ComponentText = Record<string, string>;
 export type RequirementComponent = {
   id: string;
   type: string;
+  label?: string;
+  binding?: string;
+  actions?: string[];
+  visibleWhen?: string;
+  enabledWhen?: string;
+  props?: Record<string, unknown>;
   content?: ComponentText;
   children?: RequirementComponent[];
   visibility?: { when: string };
@@ -65,7 +71,7 @@ export type RequirementComponent = {
   interactions?: { trigger: string; when?: string; effect: string }[];
   appearance?: ComponentText;
   layout?: ComponentText;
-  accessibility?: ComponentText;
+  accessibility?: Record<string, unknown>;
   repeat?: { source: string; key: string };
 };
 export type RequirementExperience = Partial<Record<ExperienceSection, Record<string, string | RequirementComponent[]>>> & {

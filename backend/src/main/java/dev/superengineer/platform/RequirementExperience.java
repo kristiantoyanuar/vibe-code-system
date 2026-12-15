@@ -2,15 +2,20 @@ package dev.superengineer.platform;
 
 import static dev.superengineer.platform.ApiErrors.bad;
 
+import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationContext;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonDeserializer;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.io.IOException;
 import java.util.Map;
 import java.util.Set;
 
 final class RequirementExperience {
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final ObjectMapper JSON = new ObjectMapper().enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
     private static final Map<String, Set<String>> FIELDS = Map.of(
             "ux", Set.of("userGoal", "entryExit", "taskFlow", "exceptionsRecovery", "accessibilityContext"),
             "ui", Set.of("information", "inputsActions", "roleRecordState", "screenStates", "feedbackFocus",
@@ -19,6 +24,13 @@ final class RequirementExperience {
                     "stateVariants"));
 
     private RequirementExperience() {}
+
+    static final class PatchDeserializer extends JsonDeserializer<JsonNode> {
+        @Override
+        public JsonNode deserialize(JsonParser parser, DeserializationContext context) throws IOException {
+            return JSON.readTree(parser);
+        }
+    }
 
     static ObjectNode read(String value) {
         if (value == null) {
@@ -29,6 +41,12 @@ final class RequirementExperience {
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Stored requirement experience is invalid", e);
         }
+    }
+
+    static boolean same(ObjectNode left, ObjectNode right) {
+        return left.equals((before, after) -> before.isNumber() && after.isNumber()
+                ? before.decimalValue().compareTo(after.decimalValue())
+                : before.equals(after) ? 0 : 1, right);
     }
 
     static ObjectNode merge(ObjectNode previous, JsonNode patch, String type) {
@@ -65,12 +83,7 @@ final class RequirementExperience {
                     return;
                 }
                 if (key.equals("componentTree")) {
-                    JsonNode tree = RequirementComponentTree.validate(value);
-                    if (tree.isEmpty()) {
-                        values.remove(key);
-                    } else {
-                        values.set(key, tree);
-                    }
+                    values.set(key, RequirementComponentTree.validate(value));
                     return;
                 }
                 if (!value.isTextual()) {

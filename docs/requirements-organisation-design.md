@@ -134,6 +134,8 @@ submission while preserving any existing design details.
   "reason": "Define how preparers recover from an unbalanced journal",
   "items": [{
     "code": "FR-07",
+    "expectedVersion": 7,
+    "expectedExperienceVersion": 0,
     "experience": {
       "ux": { "exceptionsRecovery": "Keep all entered lines available to edit after a rejected submission." },
       "ui": { "feedbackFocus": "Display the imbalance amount and explain how to correct it." }
@@ -142,10 +144,21 @@ submission while preserving any existing design details.
 }
 ```
 
-Omitted or null properties keep their values. Blank text clears a property. Changes to these details create
-a draft version and follow the normal review rules. `requirement_get` returns the details for the current,
-last agreed and historical versions. The admin requirement drawer displays the current details and the timeline
-records each changed property. Keep observable acceptance criteria as separate items linked through `verifies`.
+Omitted or null experience section properties keep their values. Blank text clears a property. Experience
+changes create a separate design draft and leave the functional version, agreement and dependency review
+flags intact. Record any change to business behavior separately in the functional scope, rules, acceptance
+criteria or permissions. Keep observable acceptance criteria as separate items linked through `verifies`.
+
+`requirement_get` returns the current design in `experience`, alongside its `version`, `status` and
+`basedOnRequirementVersion`. Use `experience_history` to compare full revisions and `last_agreed_experience`
+to find the most recent independently approved design. The timeline includes individual field changes. The
+functional `history` and `last_agreed` continue to show the experience snapshot from each functional revision.
+Existing experience changes are imported as design drafts with their original reasons and timestamps.
+
+Use `experience_validate` with the requirement code and patch to check it before saving. When the user approves a
+saved draft, call `requirement_save` with `experienceStatus: "agreed"`. Include the versions read before editing or
+approving as `expectedVersion` and `expectedExperienceVersion`. Use experience version `0` when there is no design.
+These guards are optional for compatibility. A stale version rejects the entire save, including other items and links.
 
 **Screen component tree**
 
@@ -154,7 +167,10 @@ and a `type`. Use `children` for nesting, `content` for labels and data bindings
 for the condition that shows an item. A state names its condition and may specify feedback and appearance.
 An interaction has a trigger and observable effect, with an optional condition. `appearance` describes the
 item itself, `layout` describes how it arranges its children, and `accessibility` records details such as focus
-and announcements. A repeated item declares a collection `source` and stable item `key`.
+and announcements. A repeated item declares a collection `source` and stable item `key`. Nodes also accept
+`label`, `binding`, `visibleWhen` and `enabledWhen` as text, `actions` as an ordered text array, and `props`
+and `accessibility` as JSON objects. Unknown node properties are rejected with their location in the tree.
+Supported fields and empty arrays are preserved.
 
 ```json
 {

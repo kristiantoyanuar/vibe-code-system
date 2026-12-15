@@ -1,17 +1,17 @@
-import type { ComponentText, RequirementComponent } from "./api";
+import type { RequirementComponent } from "./api";
 
 const label = (key: string) => {
   const words = key.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
 
-function TextFields({ values }: { values: ComponentText }) {
+function TextFields({ values }: { values: Record<string, unknown> }) {
   return (
     <dl className="component-tree__fields">
       {Object.entries(values).map(([key, value]) => (
         <div key={key}>
           <dt>{label(key)}</dt>
-          <dd className="text">{value}</dd>
+          <dd className="text">{typeof value === "string" ? value : JSON.stringify(value)}</dd>
         </div>
       ))}
     </dl>
@@ -19,7 +19,14 @@ function TextFields({ values }: { values: ComponentText }) {
 }
 
 function Item({ node }: { node: RequirementComponent }) {
+  const fields = Object.fromEntries(
+    (["binding", "actions", "visibleWhen", "enabledWhen"] as const)
+      .filter(key => node[key] != null)
+      .map(key => [key, node[key]]),
+  );
   const groups = [
+    ["Component", Object.keys(fields).length ? fields : undefined],
+    ["Properties", node.props],
     ["Content", node.content],
     ["Visibility", node.visibility],
     ["Appearance", node.appearance],
@@ -28,10 +35,11 @@ function Item({ node }: { node: RequirementComponent }) {
     ["Repeat", node.repeat],
   ] as const;
   const hasDetails = groups.some(([, values]) => values) || node.states?.length || node.interactions?.length;
+  const name = node.label ?? node.content?.label;
   const title = (
     <>
-      <strong>{node.content?.label ?? node.id}</strong>{" "}
-      <span className="muted">{node.type}{node.content?.label && <> · <code>{node.id}</code></>}</span>
+      <strong>{name ?? node.id}</strong>{" "}
+      <span className="muted">{node.type}{name && <> · <code>{node.id}</code></>}</span>
     </>
   );
 

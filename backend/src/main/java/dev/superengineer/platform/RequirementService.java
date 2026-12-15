@@ -1,9 +1,11 @@
 package dev.superengineer.platform;
 
 import static dev.superengineer.platform.ApiErrors.bad;
+import static dev.superengineer.platform.ApiErrors.conflict;
 import static dev.superengineer.platform.ApiErrors.notFound;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -17,20 +19,24 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Requirements as items and links. Every change adds a version. New or reworded content is always a draft;
- * agreeing is a separate change, so nothing becomes agreed in the same step that writes it.
+ * Requirements as items and links, with independent experience revisions for functional requirements.
+ * New scope and new design are saved as drafts and agreed in a separate change.
  */
 @Service
 class RequirementService {
 
     record ItemChange(String ref, String code, String type, String title, String description, String status,
-            Boolean reviewed, String module, String priority, String release, JsonNode experience) {
+            Boolean reviewed, String module, String priority, String release,
+            @JsonDeserialize(using = RequirementExperience.PatchDeserializer.class) JsonNode experience,
+            String experienceStatus,
+            Integer expectedVersion, Integer expectedExperienceVersion) {
         ItemChange(String ref, String code, String type, String title, String description, String status,
                 Boolean reviewed, String module, String priority, String release) {
-            this(ref, code, type, title, description, status, reviewed, module, priority, release, null);
+            this(ref, code, type, title, description, status, reviewed, module, priority, release, null, null, null, null);
         }
     }
 
@@ -101,12 +107,24 @@ class RequirementService {
         checkStatus(change.status());
         Map<String, Object> current = change.code() == null ? null : findCurrent(change.code());
 
+        String type = current == null ? change.type() : (String) current.get("type");
+        boolean functional = "functional_requirement".equals(type);
+        if (!functional && (change.experienceStatus() != null || change.expectedExperienceVersion() != null)) {
+            throw bad("experience is only available on functional requirements");
+        }
+        int version = current == null ? 0 : (Integer) current.get("version");
+        checkVersion(change.code(), "requirement", change.expectedVersion(), version);
+        long id = current == null ? 0 : (Long) current.get("id");
+        ExperienceRevision previous = functional && current != null
+                ? currentExperience(id) : ExperienceRevision.EMPTY;
+        checkVersion(change.code(), "experience", change.expectedExperienceVersion(), previous.version());
+        ObjectNode experience = RequirementExperience.merge(previous.data(), change.experience(), type);
+        boolean designEdited = !RequirementExperience.same(experience, previous.data());
+        String designStatus = experienceStatus(change.experienceStatus(), previous, designEdited);
+
         String code;
-        long id;
-        int version;
         String outcome;
         if (current == null) {
-            String type = change.type();
             if (type == null || !(type.equals("role") || PREFIXES.containsKey(type))) {
                 throw bad("a new item needs a type: " + String.join(", ", PREFIXES.keySet()) + " or role");
             }
@@ -116,7 +134,6 @@ class RequirementService {
             if (change.status() != null && !change.status().equals("draft")) {
                 throw bad("a new item is a draft; agree it in a later save");
             }
-            ObjectNode experience = RequirementExperience.merge(RequirementExperience.read(null), change.experience(), type);
             code = newCode(type, change.code());
             id = jdbc.queryForObject("insert into req_item (code, type) values (?, ?) returning id",
                     Long.class, code, type);
@@ -125,19 +142,14 @@ class RequirementService {
             outcome = "created";
         } else {
             code = (String) current.get("code");
-            id = (Long) current.get("id");
-            if (change.type() != null && !change.type().equals(current.get("type"))) {
-                throw bad(code + " is a " + current.get("type") + "; the type of an item cannot change");
+            if (change.type() != null && !change.type().equals(type)) {
+                throw bad(code + " is a " + type + "; the type of an item cannot change");
             }
             String title = isBlank(change.title()) ? (String) current.get("title") : change.title();
             String description = change.description() == null
                     ? (String) current.get("description") : change.description();
-            ObjectNode previous = RequirementExperience.read((String) current.get("experience"));
-            ObjectNode experience = RequirementExperience.merge(previous, change.experience(), (String) current.get("type"));
-            boolean reworded = !title.equals(current.get("title")) || !description.equals(current.get("description"))
-                    || !experience.equals(previous);
+            boolean reworded = !title.equals(current.get("title")) || !description.equals(current.get("description"));
             String status = nextStatus(code, reworded, (String) current.get("status"), change.status());
-            version = (Integer) current.get("version");
             if (reworded || !status.equals(current.get("status"))) {
                 boolean wasAgreed = jdbc.queryForObject(
                         "select count(*) from req_item_version where item_id = ? and status = 'agreed'",
@@ -167,6 +179,18 @@ class RequirementService {
         if (change.ref() != null) {
             refs.put(change.ref(), code);
         }
+        int experienceVersion = previous.version();
+        if (designEdited || !Objects.equals(designStatus, previous.status())) {
+            jdbc.update("""
+                    insert into req_experience_version
+                        (item_id, version, based_on_requirement_version, status, experience, reason)
+                    values (?, ?, ?, ?, ?::jsonb, ?)""", id, ++experienceVersion,
+                    designEdited ? version : previous.basedOnRequirementVersion(), designStatus, experience.toString(),
+                    reason);
+            if (outcome.equals("unchanged")) {
+                outcome = "updated";
+            }
+        }
         Map<String, Object> result = new LinkedHashMap<>();
         if (change.ref() != null) {
             result.put("ref", change.ref());
@@ -175,7 +199,56 @@ class RequirementService {
         result.put("version", version);
         result.put("status", findCurrent(code).get("status"));
         result.put("change", outcome);
+        if (functional) {
+            result.put("experienceVersion", experienceVersion);
+            result.put("experienceStatus", designStatus);
+        }
         return result;
+    }
+
+    private static void checkVersion(String code, String kind, Integer expected, int actual) {
+        if (expected != null && expected != actual) {
+            throw conflict("%s %s version conflict: expected %d, current version is %d"
+                    .formatted(code == null ? "new item" : code, kind, expected, actual));
+        }
+    }
+
+    private static String experienceStatus(String requested, ExperienceRevision previous, boolean edited) {
+        if (requested != null && !Set.of("draft", "agreed").contains(requested)) {
+            throw bad("experienceStatus must be draft or agreed");
+        }
+        if ("agreed".equals(requested) && (edited || previous.version() == 0)) {
+            throw bad("save the design as a draft before agreeing it");
+        }
+        if ("draft".equals(requested) && !edited && previous.version() == 0) {
+            throw bad("save experience content to create a draft");
+        }
+        return edited ? "draft" : requested == null ? previous.status() : requested;
+    }
+
+    private record ExperienceRevision(int version, String status, int basedOnRequirementVersion, ObjectNode data) {
+        static final ExperienceRevision EMPTY = new ExperienceRevision(0, null, 0, RequirementExperience.read(null));
+    }
+
+    private ExperienceRevision currentExperience(long id) {
+        return jdbc.query("""
+                select version, status, based_on_requirement_version, experience::text
+                from req_experience_version where item_id = ? order by version desc limit 1""",
+                (row, index) -> new ExperienceRevision(row.getInt(1), row.getString(2), row.getInt(3),
+                        RequirementExperience.read(row.getString(4))), id)
+                .stream().findFirst().orElse(ExperienceRevision.EMPTY);
+    }
+
+    Map<String, Boolean> validateExperience(String code, JsonNode patch) {
+        Map<String, Object> current = findCurrent(code);
+        if (current == null) {
+            throw notFound("no such item: " + code);
+        }
+        if (patch == null || patch.isNull()) {
+            throw bad("experience is required");
+        }
+        RequirementExperience.merge(currentExperience((Long) current.get("id")).data(), patch, (String) current.get("type"));
+        return Map.of("valid", true);
     }
 
     private boolean moveToModule(long itemId, String code, String module) {
@@ -444,6 +517,7 @@ class RequirementService {
         return jdbc.queryForList(sql.toString(), args.toArray());
     }
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     Map<String, Object> get(String code) {
         Map<String, Object> current = findCurrent(code);
         if (current == null) {
@@ -451,6 +525,25 @@ class RequirementService {
         }
         long id = (Long) current.remove("id");
         current.put("experience", RequirementExperience.read((String) current.get("experience")));
+        if ("functional_requirement".equals(current.get("type"))) {
+            List<Map<String, Object>> experienceHistory = jdbc.queryForList("""
+                    select version, status, based_on_requirement_version as "basedOnRequirementVersion",
+                           reason, created_at::text as created_at, experience::text as experience
+                    from req_experience_version where item_id = ? order by version""", id);
+            experienceHistory.forEach(revision -> revision.put("experience",
+                    RequirementExperience.read((String) revision.get("experience"))));
+            current.put("experience_history", experienceHistory);
+            current.put("last_agreed_experience", experienceHistory.reversed().stream()
+                    .filter(revision -> "agreed".equals(revision.get("status"))).findFirst().orElse(null));
+            if (!experienceHistory.isEmpty()) {
+                Map<String, Object> latest = experienceHistory.getLast();
+                ObjectNode experience = ((ObjectNode) latest.get("experience")).deepCopy();
+                experience.put("version", (Integer) latest.get("version"));
+                experience.put("status", (String) latest.get("status"));
+                experience.put("basedOnRequirementVersion", (Integer) latest.get("basedOnRequirementVersion"));
+                current.put("experience", experience);
+            }
+        }
         current.put("created_at", current.get("created_at").toString());
         Object moduleId = current.remove("module_id");
         current.put("module", moduleId == null ? null
