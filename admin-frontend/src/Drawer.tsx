@@ -14,13 +14,13 @@ export function closeDetail(drop: string[] = [], keepPath = false) {
   location.hash = `#${keepPath ? [tab, ...rest].join("/") : tab}${params.size ? `?${params}` : ""}`;
 }
 
-type Props = { open: boolean; onClose: () => void; wide?: boolean; label: string; children: ReactNode };
+type Props = { open: boolean; onClose: () => void; wide?: boolean; className?: string; label: string; children: ReactNode };
 
 /**
  * The details of the chosen row, sliding in from the right over the list. The list stays usable beside it: another
  * row changes what the drawer shows. It closes with the button or the Escape key.
  */
-export function Drawer({ open, onClose, wide = false, label, children }: Props) {
+export function Drawer({ open, onClose, wide = false, className, label, children }: Props) {
   useEffect(() => {
     if (!open) return;
     const escape = (e: KeyboardEvent) => {
@@ -34,7 +34,7 @@ export function Drawer({ open, onClose, wide = false, label, children }: Props) 
 
   if (!open) return null;
   return (
-    <aside className={`drawer${wide ? " drawer--wide" : ""}`} aria-label={label}>
+    <aside className={["drawer", wide && "drawer--wide", className].filter(Boolean).join(" ")} aria-label={label}>
       <div className="drawer__bar">
         <Button kind="ghost" size="sm" hasIconOnly renderIcon={Close} iconDescription="Close details" tooltipPosition="left" onClick={onClose} />
       </div>

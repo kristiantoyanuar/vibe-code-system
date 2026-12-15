@@ -127,7 +127,8 @@ export function Tracker({ selected, params, refresh, lead }: Props) {
             </div>
           )}
         </div>
-        <Drawer open={!!selected} onClose={() => closeDetail()} label="Requirement">
+        <Drawer open={!!selected} onClose={() => closeDetail()} label="Requirement"
+          className={selected && items.get(selected)?.type === "functional_requirement" ? "drawer--requirement" : undefined}>
           {selected && <Detail key={selected} code={selected} refresh={refresh} href={href} items={items} modules={moduleList} />}
         </Drawer>
       </div>

@@ -1,7 +1,9 @@
+import { Tab, TabList, TabPanel, TabPanels, Tabs } from "@carbon/react";
 import { API, type Item, type ItemDetail, useApi } from "./api";
 import { ChangeList } from "./ChangeList";
 import { ImplementedBy } from "./Implementations";
 import { LifecycleStrip } from "./LifecycleStrip";
+import { ExperienceDetails } from "./RequirementExperience";
 import type { Module } from "./modules";
 import { Message, Status, TYPES, Warning } from "./ui";
 
@@ -16,7 +18,7 @@ const SECTIONS: [relation: string, end: "from" | "to", title: string][] = [
   ["refines", "to", "Functions"],
   ["constrains", "to", "Rules"],
   ["constrains", "from", "Constrains"],
-  ["verifies", "to", "Tests"],
+  ["verifies", "to", "Acceptance criteria"],
   ["verifies", "from", "Verifies"],
   ["blocks", "to", "Questions"],
   ["blocks", "from", "Blocks"],
@@ -77,7 +79,7 @@ export function Detail({ code, refresh, href, items, modules }: Props) {
   const titles = [...new Set(["Depends on", "Needed by", ...SECTIONS.map((s) => s[2]), "Open questions", "Answered questions"])]
     .filter((title) => title !== "Questions" && !(dependsOn && (title === "Depends on" || title === "Needed by")));
 
-  return (
+  const heading = (
     <>
       <h2>{item.code} {item.title}</h2>
       <p>
@@ -86,29 +88,79 @@ export function Detail({ code, refresh, href, items, modules }: Props) {
         {item.priority && <> · {item.priority}</>}
         {item.release && <> · release {item.release}</>}
       </p>
+    </>
+  );
+  const overview = (
+    <>
       <LifecycleStrip item={item} refresh={refresh} />
       {item.needs_review && <Warning title="Needs review:" text={item.review_reason} />}
       {item.warnings.map((warning) => <Warning key={warning} title={warning} />)}
-      <p className="text">{item.description || <span className="muted">No description.</span>}</p>
-
+      <p className="text requirement-detail__description">{item.description || <span className="muted">No description.</span>}</p>
+    </>
+  );
+  const related = (linkTitles: string[]) => (
+    <>
       {dependsOn && (
         <>
           {section("Depends on", indirect(item.needs)) ?? <><h3>Depends on</h3><p className="muted">Nothing.</p></>}
           {section("Needed by", indirect(item.needed_by)) ?? <><h3>Needed by</h3><p className="muted">Nothing.</p></>}
         </>
       )}
-      {titles.map((title) => section(title))}
+      {linkTitles.map((title) => section(title))}
       {dropped.length > 0 && (
         <details>
           <summary>Dropped links ({dropped.length})</summary>
           <ul>{dropped.map(row)}</ul>
         </details>
       )}
-
-      {item.type !== "role" && <ImplementedBy code={item.code} refresh={refresh} />}
-
+    </>
+  );
+  const timeline = (
+    <>
       <h3>Timeline</h3>
       <ChangeList changes={item.timeline} href={href} />
+    </>
+  );
+
+  if (item.type === "functional_requirement") {
+    return (
+      <div className="requirement-detail">
+        <header className="requirement-detail__header">{heading}</header>
+        <Tabs>
+          <TabList className="requirement-detail__tabs" aria-label="Requirement sections" size="sm" scrollIntoView>
+            <Tab>Overview</Tab>
+            <Tab>UX</Tab>
+            <Tab>UI</Tab>
+            <Tab>Design</Tab>
+            <Tab>Acceptance criteria</Tab>
+            <Tab>Related</Tab>
+            <Tab>Implementation</Tab>
+            <Tab>History</Tab>
+          </TabList>
+          <div className="requirement-detail__panels">
+            <TabPanels>
+              <TabPanel>{overview}</TabPanel>
+              <TabPanel><ExperienceDetails experience={item.experience} section="ux" /></TabPanel>
+              <TabPanel><ExperienceDetails experience={item.experience} section="ui" /></TabPanel>
+              <TabPanel><ExperienceDetails experience={item.experience} section="design" /></TabPanel>
+              <TabPanel>{section("Acceptance criteria") ?? <p className="muted">No acceptance criteria recorded.</p>}</TabPanel>
+              <TabPanel>{related(titles.filter((title) => title !== "Acceptance criteria"))}</TabPanel>
+              <TabPanel><ImplementedBy code={item.code} refresh={refresh} /></TabPanel>
+              <TabPanel>{timeline}</TabPanel>
+            </TabPanels>
+          </div>
+        </Tabs>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      {heading}
+      {overview}
+      {related(titles)}
+      {item.type !== "role" && <ImplementedBy code={item.code} refresh={refresh} />}
+      {timeline}
     </>
   );
 }

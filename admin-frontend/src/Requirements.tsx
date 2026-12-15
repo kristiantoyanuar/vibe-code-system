@@ -145,7 +145,7 @@ export function Requirements({ selected, params, refresh, lead }: Props) {
 
   const columns = [
     ["code", "Requirement"], ["priority", "Priority"], ["release", "Release"], ["status", "Status"], ["built", "Built"],
-    ["needs", "Needs"], ["questions", "Open Q"], ["tests", "Tests"], ["roles", "Roles"],
+    ["needs", "Needs"], ["questions", "Open Q"], ["tests", "Criteria"], ["roles", "Roles"],
   ];
 
   const rows = (nodes: Node[], depth: number): React.ReactNode[] =>
@@ -278,7 +278,8 @@ export function Requirements({ selected, params, refresh, lead }: Props) {
             </Table>
           )}
         </div>
-        <Drawer open={!!selected} onClose={() => closeDetail()} label="Requirement">
+        <Drawer open={!!selected} onClose={() => closeDetail()} label="Requirement"
+          className={selected && items.get(selected)?.type === "functional_requirement" ? "drawer--requirement" : undefined}>
           {selected && <Detail key={selected} code={selected} refresh={refresh} href={href} items={items} modules={modules.data ?? []} />}
         </Drawer>
       </div>

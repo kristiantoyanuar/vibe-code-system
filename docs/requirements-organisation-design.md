@@ -123,6 +123,63 @@ Database: new migrations with the two relation rules, a no-self-dependency check
 
 ## 7. Admin page
 
+**UX, UI and design**
+
+Functional requirements can capture an optional `experience` object through `requirement_save`. Its `ux`, `ui`
+and `design` sections contain optional text properties. For example, this updates flow and feedback for journal
+submission while preserving any existing design details.
+
+```json
+{
+  "reason": "Define how preparers recover from an unbalanced journal",
+  "items": [{
+    "code": "FR-07",
+    "experience": {
+      "ux": { "exceptionsRecovery": "Keep all entered lines available to edit after a rejected submission." },
+      "ui": { "feedbackFocus": "Display the imbalance amount and explain how to correct it." }
+    }
+  }]
+}
+```
+
+Omitted or null properties keep their values. Blank text clears a property. Changes to these details create
+a draft version and follow the normal review rules. `requirement_get` returns the details for the current,
+last agreed and historical versions. The admin requirement drawer displays the current details and the timeline
+records each changed property. Keep observable acceptance criteria as separate items linked through `verifies`.
+
+**Screen component tree**
+
+Use `experience.ui.componentTree` to record an ordered screen hierarchy. Every item has a unique stable `id`
+and a `type`. Use `children` for nesting, `content` for labels and data bindings, and `visibility.when`
+for the condition that shows an item. A state names its condition and may specify feedback and appearance.
+An interaction has a trigger and observable effect, with an optional condition. `appearance` describes the
+item itself, `layout` describes how it arranges its children, and `accessibility` records details such as focus
+and announcements. A repeated item declares a collection `source` and stable item `key`.
+
+```json
+{
+  "componentTree": [{
+    "id": "invoice-detail",
+    "type": "page",
+    "content": { "label": "Invoice detail" },
+    "children": [{
+      "id": "record-payment",
+      "type": "button",
+      "content": { "label": "Record payment" },
+      "visibility": { "when": "Invoice has an outstanding balance and the user can record payments." },
+      "states": [{ "name": "disabled", "when": "Payment submission is in progress." }],
+      "appearance": { "variant": "primary", "size": "medium", "width": "fit-content" },
+      "interactions": [{ "trigger": "activate", "effect": "Open the Record payment dialog for this invoice." }],
+      "accessibility": { "focusOnOpen": "Payment amount field" }
+    }]
+  }]
+}
+```
+
+Send the complete tree to replace it and keep existing component IDs when revising it. Omit the tree to
+preserve it or send an empty array to clear it. Other UI text properties follow their existing patch rules.
+The requirement drawer shows component details in expandable rows, and tree edits appear in its timeline.
+
 **Tree (default)**
 - The structure of section 2, with expand and collapse, and "open to" modules, business, functions or everything.
 - Inside each module you can arrange by business requirement (default), priority, release or status. Module stays highest.

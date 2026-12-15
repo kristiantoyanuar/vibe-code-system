@@ -3,6 +3,8 @@ package dev.superengineer.platform;
 import static dev.superengineer.platform.ApiErrors.bad;
 import static dev.superengineer.platform.ApiErrors.notFound;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -25,7 +27,12 @@ import org.springframework.transaction.annotation.Transactional;
 class RequirementService {
 
     record ItemChange(String ref, String code, String type, String title, String description, String status,
-            Boolean reviewed, String module, String priority, String release) {}
+            Boolean reviewed, String module, String priority, String release, JsonNode experience) {
+        ItemChange(String ref, String code, String type, String title, String description, String status,
+                Boolean reviewed, String module, String priority, String release) {
+            this(ref, code, type, title, description, status, reviewed, module, priority, release, null);
+        }
+    }
 
     record LinkChange(String from, String relation, String to, String condition, String status, Boolean reviewed) {}
 
@@ -109,11 +116,12 @@ class RequirementService {
             if (change.status() != null && !change.status().equals("draft")) {
                 throw bad("a new item is a draft; agree it in a later save");
             }
+            ObjectNode experience = RequirementExperience.merge(RequirementExperience.read(null), change.experience(), type);
             code = newCode(type, change.code());
             id = jdbc.queryForObject("insert into req_item (code, type) values (?, ?) returning id",
                     Long.class, code, type);
             version = 1;
-            insertItemVersion(id, version, change.title(), orEmpty(change.description()), "draft", reason);
+            insertItemVersion(id, version, change.title(), orEmpty(change.description()), "draft", reason, experience);
             outcome = "created";
         } else {
             code = (String) current.get("code");
@@ -124,14 +132,17 @@ class RequirementService {
             String title = isBlank(change.title()) ? (String) current.get("title") : change.title();
             String description = change.description() == null
                     ? (String) current.get("description") : change.description();
-            boolean reworded = !title.equals(current.get("title")) || !description.equals(current.get("description"));
+            ObjectNode previous = RequirementExperience.read((String) current.get("experience"));
+            ObjectNode experience = RequirementExperience.merge(previous, change.experience(), (String) current.get("type"));
+            boolean reworded = !title.equals(current.get("title")) || !description.equals(current.get("description"))
+                    || !experience.equals(previous);
             String status = nextStatus(code, reworded, (String) current.get("status"), change.status());
             version = (Integer) current.get("version");
             if (reworded || !status.equals(current.get("status"))) {
                 boolean wasAgreed = jdbc.queryForObject(
                         "select count(*) from req_item_version where item_id = ? and status = 'agreed'",
                         Integer.class, id) > 0;
-                insertItemVersion(id, ++version, title, description, status, reason);
+                insertItemVersion(id, ++version, title, description, status, reason, experience);
                 if (wasAgreed && (reworded || status.equals("dropped"))) {
                     changedAgreedItems.put(id, code);
                 }
@@ -439,6 +450,7 @@ class RequirementService {
             throw notFound("no such item: " + code);
         }
         long id = (Long) current.remove("id");
+        current.put("experience", RequirementExperience.read((String) current.get("experience")));
         current.put("created_at", current.get("created_at").toString());
         Object moduleId = current.remove("module_id");
         current.put("module", moduleId == null ? null
@@ -448,8 +460,11 @@ class RequirementService {
                 : jdbc.queryForObject("select code from req_release where id = ?", String.class, releaseId));
         current.put("warnings", planWarnings(id, code));
         List<Map<String, Object>> history = jdbc.queryForList("""
-                select version, title, description, status, reason, created_at::text as created_at
+                select version, title, description, status, reason, created_at::text as created_at,
+                       experience::text as experience
                 from req_item_version where item_id = ? order by version""", id);
+        history.forEach(version -> version.put("experience",
+                RequirementExperience.read((String) version.get("experience"))));
         current.put("last_agreed", history.reversed().stream()
                 .filter(version -> "agreed".equals(version.get("status"))).findFirst().orElse(null));
         current.put("links", jdbc.queryForList("""
@@ -533,10 +548,11 @@ class RequirementService {
     }
 
     private void insertItemVersion(long id, int version, String title, String description, String status,
-            String reason) {
+            String reason, ObjectNode experience) {
         jdbc.update("""
-                insert into req_item_version (item_id, version, title, description, status, reason)
-                values (?, ?, ?, ?, ?, ?)""", id, version, title, description, status, reason);
+                insert into req_item_version (item_id, version, title, description, status, reason, experience)
+                values (?, ?, ?, ?, ?, ?, ?::jsonb)""", id, version, title, description, status, reason,
+                experience.toString());
     }
 
     private void insertLinkVersion(long id, int version, String condition, String status, String reason) {

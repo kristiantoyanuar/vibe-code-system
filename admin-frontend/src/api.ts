@@ -53,8 +53,28 @@ export type Link = {
   review_reason: string;
 };
 
+export type ExperienceSection = "ux" | "ui" | "design";
+export type ComponentText = Record<string, string>;
+export type RequirementComponent = {
+  id: string;
+  type: string;
+  content?: ComponentText;
+  children?: RequirementComponent[];
+  visibility?: { when: string };
+  states?: { name: string; when: string; feedback?: string; appearance?: ComponentText }[];
+  interactions?: { trigger: string; when?: string; effect: string }[];
+  appearance?: ComponentText;
+  layout?: ComponentText;
+  accessibility?: ComponentText;
+  repeat?: { source: string; key: string };
+};
+export type RequirementExperience = Partial<Record<ExperienceSection, Record<string, string | RequirementComponent[]>>> & {
+  ui?: { componentTree?: RequirementComponent[] };
+};
+
 export type ItemDetail = Item & {
   description: string;
+  experience?: RequirementExperience;
   links: (Link & { other_title: string })[];
   timeline: Change[];
   warnings: string[];

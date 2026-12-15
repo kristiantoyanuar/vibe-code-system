@@ -55,7 +55,7 @@ export function LifecycleStrip({ item, refresh }: { item: Item; refresh: number 
         {current.length === 0 ? "nothing in use is linked" : current.slice(0, 3).map((link) => (
           <div key={`${link.kind} ${link.name} ${link.version}`}><a href={place(link)}>{label(link)}</a></div>
         ))}
-        {current.length > 3 && <div className="muted">+{current.length - 3} more below</div>}
+        {current.length > 3 && <div className="muted">+{current.length - 3} more</div>}
       </Step>
       <span className="step__arrow" aria-hidden="true">→</span>
       <Step title="Tested" kind={test === "passed" ? "done" : test === "failed" ? "bad" : test === "stale" ? "warn" : "todo"} state={LABELS[test]}>

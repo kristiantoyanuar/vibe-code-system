@@ -2,6 +2,8 @@ import { Table, TableBody, TableCell, TableRow } from "@carbon/react";
 import { useState } from "react";
 import type { Change } from "./api";
 import { FileDiff } from "./FileDiff";
+import { experienceChangeLabel } from "./RequirementExperience";
+import { ComponentTreeSnapshot } from "./RequirementComponentTree";
 import { when } from "./ui";
 
 /** A link is named "FR-08 depends_on FR-07"; each code in it opens that requirement. */
@@ -43,13 +45,18 @@ export function ChangeList({ changes, href }: { changes: Change[]; href: (code: 
                 {change.entries.map((entry, n) => (
                   <TableRow key={n}>
                     <TableCell><Name entry={entry} href={href} /></TableCell>
-                    <TableCell>{entry.field.replace("_", " ")}</TableCell>
-                    <TableCell className="text">
+                    <TableCell>{entry.field.startsWith("experience.")
+                      ? experienceChangeLabel(entry.field) : entry.field.replace("_", " ")}</TableCell>
+                    {entry.field === "experience.ui.componentTree" ? <TableCell>
+                      <ComponentTreeSnapshot value={entry.old_value} label="Previous tree" />
+                      <ComponentTreeSnapshot value={entry.new_value} label="Updated tree" />
+                      {entry.new_value === null && <span className="muted">Tree cleared</span>}
+                    </TableCell> : <TableCell className="text">
                       {entry.old_value !== null && <del>{entry.old_value}</del>}
                       {entry.old_value !== null && " → "}
                       {entry.new_value ?? <span className="muted">none</span>}
                       {entry.entry !== null && <Differences entry={entry.entry} />}
-                    </TableCell>
+                    </TableCell>}
                   </TableRow>
                 ))}
               </TableBody>

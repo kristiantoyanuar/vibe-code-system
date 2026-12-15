@@ -41,7 +41,53 @@ class RequirementTools {
             String priority,
             @JsonProperty(required = false)
             @JsonPropertyDescription("Release code. Empty removes it; leave out to keep. Same types as priority")
-            String release) {}
+            String release,
+            @JsonProperty(required = false)
+            @JsonPropertyDescription("UX, UI and design details for a functional requirement. Omitted or null fields "
+                    + "keep their values. Blank text clears an individual property. Changes make a new draft.")
+            Experience experience) {}
+
+    record Experience(
+            @JsonProperty(required = false) @JsonPropertyDescription("How the user completes the task") Ux ux,
+            @JsonProperty(required = false) @JsonPropertyDescription("What the interface shows and does") Ui ui,
+            @JsonProperty(required = false) @JsonPropertyDescription("How the chosen screen is laid out and styled")
+            Design design) {}
+
+    record Ux(
+            @JsonProperty(required = false) @JsonPropertyDescription("Actor, goal and preconditions") String userGoal,
+            @JsonProperty(required = false) @JsonPropertyDescription("Entry points and outcomes after completion or cancellation")
+            String entryExit,
+            @JsonProperty(required = false) @JsonPropertyDescription("Steps, decisions and handoffs") String taskFlow,
+            @JsonProperty(required = false) @JsonPropertyDescription("Failures, retry and which edits are preserved")
+            String exceptionsRecovery,
+            @JsonProperty(required = false) @JsonPropertyDescription("Accessibility, devices, languages and locales")
+            String accessibilityContext) {}
+
+    record Ui(
+            @JsonProperty(required = false) @JsonPropertyDescription("Fields, totals, statuses, units and labels") String information,
+            @JsonProperty(required = false) @JsonPropertyDescription("Inputs, actions, defaults, validation and confirmations")
+            String inputsActions,
+            @JsonProperty(required = false) @JsonPropertyDescription("Visibility and availability by role and record state")
+            String roleRecordState,
+            @JsonProperty(required = false) @JsonPropertyDescription("Loading, empty, success and failure states") String screenStates,
+            @JsonProperty(required = false) @JsonPropertyDescription("Messages and focus after errors or dialogs") String feedbackFocus,
+            @JsonProperty(required = false) @JsonPropertyDescription("Behavior at supported screen sizes") String responsiveBehavior,
+            @JsonProperty(required = false)
+            @JsonPropertyDescription("Ordered screen component tree. Supply the complete tree to replace it, an empty "
+                    + "array to clear it, or omit it to keep it.")
+            List<RequirementComponent> componentTree) {}
+
+    record Design(
+            @JsonProperty(required = false) @JsonPropertyDescription("Screen name and wireframe, prototype or draft reference")
+            String screenReference,
+            @JsonProperty(required = false) @JsonPropertyDescription("Placement and order of content and actions")
+            String layoutHierarchy,
+            @JsonProperty(required = false) @JsonPropertyDescription("Carbon components, patterns and any deviations")
+            String componentsPatterns,
+            @JsonProperty(required = false) @JsonPropertyDescription("Typography, spacing, color, icons and theme tokens")
+            String visualStyling,
+            @JsonProperty(required = false) @JsonPropertyDescription("Design variants for states that change the layout or interaction")
+            String stateVariants) {}
 
     record LinkChange(
             @JsonPropertyDescription("Item code or ref") String from,
@@ -135,7 +181,9 @@ class RequirementTools {
 
     @McpTool(name = "requirement_get",
             description = "One requirement item with its current and last agreed version, links, version history "
-                    + "and timeline of every change to it and its links. For business and functional requirements, "
+                    + "and timeline of every change to it and its links. Functional versions include experience "
+                    + "(UX requirements, UI requirements including any component tree, and design specifications). "
+                    + "For business and functional requirements, "
                     + "'needs' and 'needed_by' follow dependencies all the way. 'warnings' name prerequisites that have "
                     + "a lower priority or a later release.",
             annotations = @McpTool.McpAnnotations(
