@@ -6,7 +6,8 @@
 # See docs/installer.md. Safe to run again: it rebuilds and restarts.
 #
 # Input (environment): SRC (this repository), SITE_ADDRESS and TLS_MODE (empty: not public),
-# INSTALL_PASSWORD_HASH (empty: keep the current password settings, or none on a first install).
+# INSTALL_PASSWORD_HASH (empty: keep the current password settings, or none on a first install),
+# WITH_BROWSER (yes by default, no to skip the browser installation step).
 set -euo pipefail
 umask 022
 
@@ -14,7 +15,7 @@ SRC="${SRC:?SRC is the repository directory}"
 SITE_ADDRESS="${SITE_ADDRESS:-}"
 TLS_MODE="${TLS_MODE:-domain}"
 INSTALL_PASSWORD_HASH="${INSTALL_PASSWORD_HASH:-}"
-WITH_BROWSER="${WITH_BROWSER:-no}"
+WITH_BROWSER="${WITH_BROWSER:-yes}"
 APP=/opt/platform
 CODE=/var/lib/code
 LOGS=/var/log/super-engineer
@@ -362,39 +363,42 @@ fi
 svc_enable super-engineer-platform super-engineer-mcp
 svc_restart super-engineer-platform super-engineer-mcp
 
-# ---------------------------------------------------------------- 6b. the browser add-on, only with --with-browser
-# NOT RUN on any real machine yet (docs/installer.md). Chromium and the screen runner (docs/screens-design.md, step 5b):
-# the runner is one more service, on 127.0.0.1:8090, and the platform is told where it is. Without the flag a run does
-# not touch it, so an installed add-on stays.
+# ---------------------------------------------------------------- 6b. the browser add-on, unless skipped
+# The runner is one more service on 127.0.0.1:8090. A skipped run keeps any previously installed runner.
 if [ "$WITH_BROWSER" = yes ]; then
   say "Installing the browser add-on (Chromium, Node, the screen runner)"
   . /etc/os-release
   if [ "$FAMILY" = alpine ]; then
-    apk add -q chromium nodejs npm font-liberation
+    apk add -q chromium font-liberation
     BROWSER_BIN=/usr/bin/chromium
+    NODE_BIN=$(command -v node)
   elif [ "${ID:-}" = ubuntu ]; then
     # The Ubuntu package "chromium" is a snap stub, which does not run as a service: use the browser Playwright
     # downloads, with its libraries, into a folder the runner's user can read.
-    apt-get install -y -qq nodejs npm fonts-liberation >/dev/null
+    apt-get install -y -qq fonts-liberation >/dev/null
     BROWSER_BIN=""
   else
-    apt-get install -y -qq chromium nodejs npm fonts-liberation >/dev/null
+    apt-get install -y -qq chromium fonts-liberation >/dev/null
     BROWSER_BIN=/usr/bin/chromium
   fi
+  # The downloaded build copy of Node is removed on exit. The runner needs the installed copy.
+  if [ "$FAMILY" = debian ]; then NODE_BIN="$APP/node/bin/node"; fi
+  svc_stop super-engineer-browser
   rm -rf "$APP/screen-runner" && install -d -m 755 "$APP/screen-runner"
   cp "$SRC/screen-runner/package.json" "$SRC/screen-runner/package-lock.json" "$SRC/screen-runner/.npmrc" \
      "$SRC/screen-runner/runner.mjs" "$APP/screen-runner/"
   ( cd "$APP/screen-runner" && npm ci --omit=dev --no-audit --no-fund >/dev/null )
   if [ -z "$BROWSER_BIN" ]; then
-    ( cd "$APP/screen-runner" && PLAYWRIGHT_BROWSERS_PATH="$APP/screen-runner/browsers" \
-        node node_modules/playwright-core/cli.js install --with-deps chromium >/dev/null )
+    BROWSER_BIN=$(cd "$APP/screen-runner" && export PLAYWRIGHT_BROWSERS_PATH="$APP/screen-runner/browsers" && \
+        "$NODE_BIN" node_modules/playwright-core/cli.js install --with-deps chromium >/dev/null && \
+        "$NODE_BIN" --input-type=module -e 'import { chromium } from "playwright-core"; console.log(chromium.executablePath());')
+    [ -x "$BROWSER_BIN" ] || die "Playwright did not install Chromium at $BROWSER_BIN."
   fi
   chmod -R a+rX "$APP/screen-runner"
   install -d -m 755 /etc/super-engineer
   touch /etc/super-engineer/platform.env
   grep -q '^BROWSER_URL=' /etc/super-engineer/platform.env \
     || echo 'BROWSER_URL=http://127.0.0.1:8090' >> /etc/super-engineer/platform.env
-  NODE_BIN=$(command -v node)
   if [ "$FAMILY" = debian ]; then
     cat > /etc/systemd/system/super-engineer-browser.service <<E
 [Unit]
@@ -405,7 +409,7 @@ After=super-engineer-platform.service nginx.service
 User=superengineer
 WorkingDirectory=$APP/screen-runner
 Environment=RUNNER_SITE=http://127.0.0.1:8400
-${BROWSER_BIN:+Environment=CHROMIUM_PATH=$BROWSER_BIN}
+Environment=CHROMIUM_PATH=$BROWSER_BIN
 Environment=PLAYWRIGHT_BROWSERS_PATH=$APP/screen-runner/browsers
 Environment=HOME=/tmp
 ExecStart=$NODE_BIN $APP/screen-runner/runner.mjs

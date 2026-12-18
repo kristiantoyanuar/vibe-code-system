@@ -6,6 +6,7 @@
 #
 # (with sudo in front of bash, if you are not root). Missing tools (curl, git, openssl) are installed for you; only
 # bash and curl are needed to start: on a bare Alpine, apk add bash curl first.
+# Chromium is installed by default for previews and browser tests. Pass --without-browser to skip it for this run.
 # See docs/installer.md.
 #
 # It asks for the public address, MCP auth mode, install password and first ADMIN user.
@@ -24,11 +25,12 @@ DIR="${INSTALL_DIR:-$HOME/vibe-code-system}"
 BOX_URL="${BOX_URL:-http://127.0.0.1:8400}"
 MARK=/etc/super-engineer/installed
 MCP_AUTH_FILE=/etc/super-engineer/mcp-oauth.env
-WITH_BROWSER=no
+WITH_BROWSER=yes
 for arg in "$@"; do
   case "$arg" in
     --native) ;;   # the only way now; kept so that old command lines still work
-    --with-browser) WITH_BROWSER=yes ;;   # the browser add-on for screen previews (docs/installer.md; not run yet)
+    --with-browser) WITH_BROWSER=yes ;;   # retained for existing command lines
+    --without-browser) WITH_BROWSER=no ;;
     *) echo "Unknown option: $arg" >&2; exit 1 ;;
   esac
 done

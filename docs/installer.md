@@ -16,6 +16,13 @@ curl -fsSL https://raw.githubusercontent.com/kristiantoyanuar/vibe-code-system/m
 ```
 
 Put `sudo` in front of `bash` if you are not root. On a remote machine run it inside `tmux`.
+The installer includes Chromium for screen previews and browser tests. To skip browser setup for this run:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/kristiantoyanuar/vibe-code-system/main/install.sh | bash -s -- --without-browser
+```
+
+The existing `--with-browser` flag is still accepted. Skipping setup leaves any previously installed browser runner in place.
 
 It asks three things:
 
@@ -115,18 +122,18 @@ password, and the old `pg_hba.conf` had no line for it. Alpine's default rules l
 a password, so the migration tools would have failed there. The new block above has the line. Most
 likely trouble: the PGDG repository script, the Node tarball, the Caddy package and the service sandbox settings.
 
-## Browser add-on (optional, step 5b, 13 December 2026)
+## Browser runner
 
-For `screen_preview` (and later `screen_test`): Chromium and a small runner (`screen-runner/`, Node with
-`playwright-core`) that opens the box's own address as a test user. Off by default; `/api/health` says
-`"browser": "off"`, and the MCP tool says "no browser is installed here".
+For `screen_preview` and `screen_test`, the native installer sets up Chromium and a small runner
+(`screen-runner/`, Node with `playwright-core`) that opens the box's own address as a test user.
+`/api/health` reports `"browser": "UP"` when the runner is available.
 
 | Where | How | Result |
 | --- | --- | --- |
 | Docker | `docker compose stop box`, then `docker compose --profile browser up -d --build --wait box-browser` | **Run** (arm64): image 1.58 GB against 895 MB, one picture about 1 s |
-| Debian 13 | `install.sh --with-browser`: apt `chromium`, `nodejs`, `npm`, a systemd unit | Packages and runner tried in a **throwaway `debian:13` container** only; the script **has not been run** |
-| Ubuntu 22.04/24.04 | the same flag; `chromium` is a snap stub, so Playwright's download is used | **Not run**, not even in a container |
-| Alpine 3.21 | the same flag; apk `chromium` (Chromium 136), `nodejs`, an OpenRC script | Packages and runner worked in a **throwaway `alpine:3.21` container** (first try failed once, cause not found); the script **has not been run**; a container is not a real machine |
+| Debian 13 | Native default. Uses apt Chromium and a systemd unit. | Packages and runner tried in a **throwaway `debian:13` container** only; the script **has not been run** |
+| Ubuntu 22.04/24.04 | Native default. Uses Playwright's Chromium download and a systemd unit. | **Not run**, not even in a container |
+| Alpine 3.21 | Native default. Uses apk Chromium and an OpenRC script. | Packages and runner worked in a **throwaway `alpine:3.21` container** (first try failed once, cause not found); the script **has not been run**; a container is not a real machine |
 
 The runner listens on 127.0.0.1:8090 only, opens only `http://127.0.0.1:8400` (80 inside Docker), sends nothing but GETs,
 and runs one job of at most 60 seconds at a time. The platform finds it through `BROWSER_URL`.

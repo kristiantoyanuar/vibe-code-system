@@ -33,6 +33,8 @@ curl -fsSL https://raw.githubusercontent.com/kristiantoyanuar/vibe-code-system/m
 - **Not root?** Put `sudo` in front of `bash`. **Already root, or no `sudo` installed** (Alpine, minimal images)?
   Leave it out, as above.
 - **Bare Alpine:** run `apk add --no-cache bash curl` first. The installer adds the rest.
+- Chromium is installed by default for screen previews and browser tests. Pass `--without-browser` to skip
+  browser setup for that run.
 - Run it inside `tmux` on a remote machine, so a dropped connection does not stop the install
   (`apt-get install -y tmux` or `apk add tmux`).
 

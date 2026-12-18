@@ -336,7 +336,8 @@ only to the add-on target. The runner:
   OpenRC and systemd units manage when the add-on is on.
 
 **Switch.** Docker: `docker compose --profile browser up -d --build`, or an `.env` flag that selects the target.
-`install.sh --with-browser`. `/api/health` reports `browser: "off" | "UP" | "DOWN"`. Off means `screen_test` and
+The native installer includes the browser runner by default. Pass `--without-browser` to skip setup.
+`/api/health` reports `browser: "off" | "UP" | "DOWN"`. Off means `screen_test` and
 `screen_preview` answer "no browser is installed here" and `screen_deploy` needs `skip_tests` with a reason, as in the
 design above.
 
@@ -438,7 +439,7 @@ What was built:
 | Docker: stages `runner`, `box-browser` and a last stage `box` in `box/Dockerfile`; compose service `box-browser`, profile `browser` | `box/Dockerfile`, `compose.yaml`, `box/start-browser.sh` |
 | `/api/health` field `browser`: `off`, `UP` or `DOWN` | `HealthController` |
 | MCP `screen_preview` (screen, version, role, params): an image and a note, or plainly "No browser is installed here" | `ScreenTools` |
-| `install.sh --with-browser` and a section in `native-install.sh`. **Not run** | |
+| Native installer with default browser support and a `--without-browser` option. **Not run end to end** | `install.sh`, `box/native-install.sh` |
 | Check: `TestSessionCheck` in `box/check.sh` | |
 
 Run end to end (Docker, a throwaway project `sespike` on port 8499, a sample service and table screen): draft as CLERK
