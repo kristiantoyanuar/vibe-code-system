@@ -1,0 +1,23 @@
+[package]
+name = "mcp-server"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+
+[dependencies]
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
+base64 = "0.23.1"
+jsonwebtoken = { version = "12.0.0", default-features = false, features = ["rust_crypto"] }
+percent-encoding = "2.3.2"
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider"] }
+rmcp = { version = "3.16.0", default-features = false, features = ["server", "transport-streamable-http-server"] }
+rustls = { version = "0.23.49", default-features = false, features = ["ring", "std"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["arbitrary_precision", "preserve_order"] }
+tokio = { version = "1.55.0", features = ["macros", "rt", "net", "process", "time"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
