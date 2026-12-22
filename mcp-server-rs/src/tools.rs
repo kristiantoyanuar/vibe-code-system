@@ -1,5 +1,6 @@
 //! What each tool asks the main application.
 
+use crate::access::Level;
 use crate::api::{MainApi, path, query, text};
 use crate::health::Health;
 use crate::{args, screens};
@@ -15,6 +16,30 @@ use std::sync::Arc;
 
 const DEFINITIONS: &str = include_str!("../reference/tools.json");
 const INSTRUCTIONS: &str = include_str!("../reference/instructions.txt");
+
+/// The tools of a read-only sign-in. A tool not named here is closed to it. Left out although some are
+/// marked read only: migration_check runs the SQL given, service_check and screen_check build on the box,
+/// screen_preview drives a browser as any role.
+const READ: &[&str] = &[
+    "server_health", "requirement_list", "requirement_link_list", "requirement_get", "experience_validate",
+    "change_list", "implementation_list", "module_list", "release_list", "role_list", "user_list", "menu_list",
+    "process_list", "process_get", "process_versions", "db_schema", "migration_list", "service_list",
+    "service_get", "service_logs", "screen_list", "screen_get",
+];
+
+/// The level the guard attached to the HTTP request. Without one nothing is allowed.
+fn level(context: &RequestContext<RoleServer>) -> Result<Level, ErrorData> {
+    context
+        .extensions
+        .get::<axum::http::request::Parts>()
+        .and_then(|request| request.extensions.get::<Level>())
+        .copied()
+        .ok_or_else(|| ErrorData::internal_error("the request has no access level", None))
+}
+
+fn allows(level: Level, tool: &str) -> bool {
+    level == Level::Full || READ.contains(&tool)
+}
 
 #[derive(Clone)]
 pub struct Server {
@@ -239,23 +264,43 @@ impl ServerHandler for Server {
     async fn list_tools(
         &self,
         _request: Option<PaginatedRequestParams>,
-        _context: RequestContext<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, ErrorData> {
-        Ok(ListToolsResult::with_all_items(self.tools.as_ref().clone()))
+        let level = level(&context)?;
+        let allowed = self.tools.iter().filter(|t| allows(level, &t.name)).cloned().collect();
+        Ok(ListToolsResult::with_all_items(allowed))
     }
 
     async fn call_tool(
         &self,
         request: CallToolRequestParams,
-        _context: RequestContext<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
         let Some(tool) = self.tools.iter().find(|t| t.name == request.name) else {
             return Err(ErrorData::invalid_params(format!("Unknown tool: {}", request.name), None));
         };
+        if !allows(level(&context)?, &tool.name) {
+            let refusal = format!("This sign-in has read-only access: {} needs full access.", tool.name);
+            return Ok(CallToolResult::error(vec![ContentBlock::text(refusal)]).into());
+        }
         let result = match args::prepare(&tool.input_schema, request.arguments.unwrap_or_default()) {
             Ok(prepared) => self.run(&tool.name, &prepared).await,
             Err(message) => Err(message),
         };
         Ok(result.unwrap_or_else(|message| CallToolResult::error(vec![ContentBlock::text(message)])).into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_read_tool_exists_once() {
+        let tools: Vec<Tool> = serde_json::from_str(DEFINITIONS).unwrap();
+        assert_eq!(READ.len(), 22);
+        for name in READ {
+            assert_eq!(tools.iter().filter(|t| t.name == *name).count(), 1, "{name}");
+        }
     }
 }

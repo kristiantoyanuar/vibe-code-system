@@ -1,6 +1,10 @@
-//! Protects the whole MCP transport before anything is dispatched. The rules are those of the Java
-//! server's `McpOAuth`: an RS256 token for this server, from the configured issuer, not expired,
-//! not an AI agent's, held by an operator, with the scope `mcp:operate`.
+//! Protects the whole MCP transport before anything is dispatched. There is no open mode.
+//!
+//! Two kinds of bearer token pass (docs/mcp-access-design.md). An access token made in the admin app
+//! is sent to the main application, which decides. An OAuth token is first verified here (RS256, for
+//! this server, from the configured issuer, not expired, not an AI agent's, with `mcp:operate`), and
+//! then the main application decides for its subject. With an external issuer the allow list decides
+//! instead, and access tokens do not work. Nothing is remembered, so a change applies at once.
 
 use axum::body::Body;
 use axum::extract::{Request, State};
@@ -19,10 +23,19 @@ const SCOPE: &str = "mcp:operate";
 const METADATA: &str = "/.well-known/oauth-protected-resource";
 const METADATA_MCP: &str = "/.well-known/oauth-protected-resource/mcp";
 const APP: &str = "http://127.0.0.1:8080";
+/// How an access token begins. A JWT never does.
+const TOKEN_PREFIX: &str = "semcp_";
 /// Keys are fetched again after this, so a removed key stops working.
 const KEYS_FRESH: Duration = Duration::from_secs(300);
 /// A token naming an unknown key fetches again, but not more often than this.
 const KEYS_RETRY: Duration = Duration::from_secs(30);
+
+/// What a request that was let through may do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Level {
+    Read,
+    Full,
+}
 
 /// Who may use the server.
 enum Operators {
@@ -46,8 +59,8 @@ struct Keys {
     keys: Vec<Value>,
 }
 
-pub struct OAuth {
-    /// None when no issuer is configured.
+pub struct Access {
+    /// None when no issuer is configured: only access tokens then.
     config: Option<Config>,
     http: reqwest::Client,
     keys: Mutex<Keys>,
@@ -140,7 +153,7 @@ fn check_claims(header: &Value, claims: &Value, issuer: &str, resource: &str, no
         && claims["sub_profile"] != "ai_agent"
 }
 
-impl OAuth {
+impl Access {
     pub fn from_env() -> Result<Self, Box<dyn std::error::Error>> {
         let config = configure(|name| std::env::var(name).unwrap_or_default())?;
         let http = reqwest::Client::builder()
@@ -210,27 +223,43 @@ impl OAuth {
         signed.then_some(claims)
     }
 
-    async fn operator(&self, config: &Config, subject: &str) -> StatusCode {
-        match &config.operators {
-            Operators::Listed(ids) if ids.contains(subject) => StatusCode::NO_CONTENT,
-            Operators::Listed(_) => StatusCode::FORBIDDEN,
-            Operators::BoxAccounts => {
-                let mut args = serde_json::Map::new();
-                args.insert("subject".into(), subject.into());
-                let path = crate::api::query("/api/internal/mcp-operator".into(), &args, &["subject"]);
-                match self.http.get(format!("{APP}{path}")).send().await.map(|r| r.status()) {
-                    Ok(status @ (StatusCode::NO_CONTENT | StatusCode::FORBIDDEN)) => status,
-                    _ => StatusCode::SERVICE_UNAVAILABLE,
-                }
-            }
+    /// Asks the main application about an access token or a verified OAuth subject.
+    async fn decide(&self, question: Value) -> Result<Level, StatusCode> {
+        let unavailable = StatusCode::SERVICE_UNAVAILABLE;
+        let response = self
+            .http
+            .post(format!("{APP}/api/internal/mcp-access"))
+            .header("content-type", "application/json")
+            .body(question.to_string())
+            .send()
+            .await
+            .map_err(|_| unavailable)?;
+        match response.status() {
+            StatusCode::OK => {}
+            status @ (StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) => return Err(status),
+            _ => return Err(unavailable),
+        }
+        let answer: Value = serde_json::from_str(&response.text().await.map_err(|_| unavailable)?)
+            .map_err(|_| unavailable)?;
+        match answer["level"].as_str() {
+            Some("read") => Ok(Level::Read),
+            Some("full") => Ok(Level::Full),
+            _ => Err(unavailable),
         }
     }
 
-    /// None lets the request through.
-    async fn refuse(&self, config: &Config, request: &HeaderMap) -> Option<Response> {
+    async fn authorize(&self, request: &HeaderMap) -> Result<Level, Response> {
+        let challenge = self.config.as_ref().map_or("Bearer", |c| c.challenge.as_str());
         let deny = |status: StatusCode, error: &str| {
-            let challenge = format!("{}{error}", config.challenge);
-            Some((status, [(header::WWW_AUTHENTICATE, challenge)]).into_response())
+            // Without a challenge of its own, "Bearer" takes its first parameter after a space, not a comma.
+            let error = if challenge == "Bearer" { error.replacen(", ", " ", 1) } else { error.to_string() };
+            (status, [(header::WWW_AUTHENTICATE, format!("{challenge}{error}"))]).into_response()
+        };
+        let invalid = || deny(StatusCode::UNAUTHORIZED, ", error=\"invalid_token\"");
+        let answered = |decision: Result<Level, StatusCode>| match decision {
+            Ok(level) => Ok(level),
+            Err(StatusCode::UNAUTHORIZED) => Err(invalid()),
+            Err(status) => Err(status.into_response()),
         };
         let mut headers = request.get_all(header::AUTHORIZATION).iter();
         let authorization = match (headers.next(), headers.next()) {
@@ -242,23 +271,40 @@ impl OAuth {
             .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("Bearer "))
             .map(|(_, token)| token.trim())
         else {
-            return deny(StatusCode::UNAUTHORIZED, "");
+            return Err(deny(StatusCode::UNAUTHORIZED, ""));
         };
-        let Some(claims) = self.verify(config, token).await else {
-            return deny(StatusCode::UNAUTHORIZED, ", error=\"invalid_token\"");
-        };
-        // Who the subject is comes before what the token allows, as in the Java server.
-        let operator = self.operator(config, claims["sub"].as_str().unwrap_or_default()).await;
-        if operator != StatusCode::NO_CONTENT {
-            return Some(operator.into_response());
+
+        let external = self.config.as_ref().is_some_and(|c| matches!(c.operators, Operators::Listed(_)));
+        if token.starts_with(TOKEN_PREFIX) && !external {
+            // Real ones are 49 characters.
+            if token.len() > 100 {
+                return Err(invalid());
+            }
+            return answered(self.decide(json!({ "token": token })).await);
         }
-        let scoped = claims["scope"].as_str().is_some_and(|s| s.split(' ').any(|s| s == SCOPE));
-        if scoped { None } else { deny(StatusCode::FORBIDDEN, ", error=\"insufficient_scope\"") }
+
+        let Some(config) = &self.config else { return Err(invalid()) };
+        let Some(claims) = self.verify(config, token).await else { return Err(invalid()) };
+        let subject = claims["sub"].as_str().unwrap_or_default();
+        // Who the subject is comes before what the token allows.
+        let level = match &config.operators {
+            Operators::Listed(ids) if ids.contains(subject) => Level::Full,
+            Operators::Listed(_) => return Err(StatusCode::FORBIDDEN.into_response()),
+            Operators::BoxAccounts => {
+                let question = json!({ "subject": subject, "client": claims["mcp_client"].as_str() });
+                answered(self.decide(question).await)?
+            }
+        };
+        if claims["scope"].as_str().is_some_and(|s| s.split(' ').any(|s| s == SCOPE)) {
+            Ok(level)
+        } else {
+            Err(deny(StatusCode::FORBIDDEN, ", error=\"insufficient_scope\""))
+        }
     }
 }
 
-pub async fn metadata(State(oauth): State<Arc<OAuth>>) -> Response {
-    let Some(config) = &oauth.config else {
+pub async fn metadata(State(access): State<Arc<Access>>) -> Response {
+    let Some(config) = &access.config else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let body = json!({
@@ -270,35 +316,26 @@ pub async fn metadata(State(oauth): State<Arc<OAuth>>) -> Response {
     ([(header::CONTENT_TYPE, "application/json")], body.to_string()).into_response()
 }
 
-pub async fn guard(State(oauth): State<Arc<OAuth>>, request: Request<Body>, next: Next) -> Response {
-    match &oauth.config {
-        None => {
-            // The proxy must never serve an unguarded route if its OAuth mode is enabled first.
-            if request.headers().get("x-mcp-oauth").is_some_and(|v| v == "on") {
-                return StatusCode::SERVICE_UNAVAILABLE.into_response();
-            }
-        }
-        Some(config) => {
-            let path = request.uri().path();
-            if path != METADATA && path != METADATA_MCP {
-                // Only the headers are held while checking: the body is not read before the token is accepted.
-                let headers = request.headers().clone();
-                if let Some(refusal) = oauth.refuse(config, &headers).await {
-                    return refusal;
-                }
-            }
-        }
+pub async fn guard(State(access): State<Arc<Access>>, mut request: Request<Body>, next: Next) -> Response {
+    let path = request.uri().path();
+    if path != METADATA && path != METADATA_MCP {
+        // Only the headers are held while checking: the body is not read before the token is accepted.
+        let headers = request.headers().clone();
+        match access.authorize(&headers).await {
+            Ok(level) => request.extensions_mut().insert(level),
+            Err(refusal) => return refusal,
+        };
     }
     next.run(request).await
 }
 
-pub fn routes(oauth: Arc<OAuth>, app: axum::Router) -> axum::Router {
+pub fn routes(access: Arc<Access>, app: axum::Router) -> axum::Router {
     use axum::routing::get;
     let well_known = axum::Router::new()
         .route(METADATA, get(metadata))
         .route(METADATA_MCP, get(metadata))
-        .with_state(oauth.clone());
-    app.merge(well_known).layer(axum::middleware::from_fn_with_state(oauth, guard))
+        .with_state(access.clone());
+    app.merge(well_known).layer(axum::middleware::from_fn_with_state(access, guard))
 }
 
 #[cfg(test)]
