@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs PostgreSQL, the Java app, the MCP server and nginx. If any one of them exits, the container stops.
+# Runs PostgreSQL, the Java app, the MCP server (Rust) and nginx. If any one of them exits, the container stops.
 set -euo pipefail
 
 # The install password: INSTALL_PASSWORD_HASH is an nginx-readable hash ($apr1$...). Empty means no password, as on a
@@ -38,7 +38,7 @@ done
 gosu nobody java -XX:MaxRAMPercentage=40 -jar /opt/platform/app/platform.jar &
 java_pid=$!
 
-gosu nobody java -Xmx128m -jar /opt/platform/mcp-server.jar &
+gosu nobody /opt/platform/mcp-server &
 mcp_pid=$!
 
 nginx -g 'daemon off;' &

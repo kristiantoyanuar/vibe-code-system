@@ -175,10 +175,33 @@ pg_isready -q -h 127.0.0.1 -p 5432 || die "PostgreSQL does not answer."
 as_pg psql -tAc "select 1 from pg_roles where rolname='platform'" | grep -q 1 || as_pg createuser --superuser platform
 as_pg psql -tAc "select 1 from pg_database where datname='platform'" | grep -q 1 || as_pg createdb -O platform platform
 
+# ---------------------------------------------------------------- the MCP server's compiler
+# The MCP server is in Rust. The systems' own Rust packages are too old on some of them, so one pinned version is
+# downloaded for the build and removed after it. Same version as box/Dockerfile.
+RUST_VERSION=1.92.0
+
+# Builds mcp-server-rs under $1 (on disk, not /tmp, which can be in memory) and leaves the program at $1/mcp-server.
+build_mcp_server() {
+  _dir=$1
+  if [ "$FAMILY" = alpine ]; then apk add -q gcc musl-dev; _libc=musl
+  else apt-get install -y -qq gcc libc6-dev >/dev/null; _libc=gnu; fi
+  _url="https://static.rust-lang.org/rustup/dist/$(uname -m)-unknown-linux-$_libc/rustup-init"
+  curl -fsSL "$_url" -o "$_dir/rustup-init"
+  _sum=$(curl -fsSL "$_url.sha256" | awk '{print $1}')
+  echo "$_sum  $_dir/rustup-init" | sha256sum -c - >/dev/null 2>&1 || die "The Rust download does not match its checksum."
+  chmod 700 "$_dir/rustup-init"
+  RUSTUP_HOME="$_dir/rustup" CARGO_HOME="$_dir/cargo" "$_dir/rustup-init" -y -q --no-modify-path \
+    --profile minimal --default-toolchain "$RUST_VERSION" >/dev/null
+  RUSTUP_HOME="$_dir/rustup" CARGO_HOME="$_dir/cargo" CARGO_TARGET_DIR="$_dir/target" \
+    "$_dir/cargo/bin/cargo" build --quiet --release --locked --manifest-path "$SRC/mcp-server-rs/Cargo.toml"
+  cp "$_dir/target/release/mcp-server" "$_dir/mcp-server"
+}
+
 # ---------------------------------------------------------------- 3. build
 say "Building the box and installing the React screen compiler. This takes several minutes."
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+rust_work=$(mktemp -d -p /var/tmp)
+trap 'rm -rf "$work" "$rust_work"' EXIT
 if [ "$FAMILY" = debian ]; then
   apt-get install -y -qq maven >/dev/null
   sums="https://nodejs.org/dist/latest-v24.x/SHASUMS256.txt"
@@ -198,7 +221,7 @@ echo "Java: $("$JAVA_HOME/bin/java" -version 2>&1 | head -1)   Node: $(node -v) 
 
 cd "$SRC"
 mvn -B -q -f backend/pom.xml package -DskipTests
-mvn -B -q -f mcp-server/pom.xml package -DskipTests
+build_mcp_server "$rust_work"
 rm -rf "$work/app" && "$JAVA_HOME/bin/java" -Djarmode=tools -jar backend/target/platform.jar extract --destination "$work/app"
 for web in frontend admin-frontend; do
   (cd "$web" && npm ci --no-audit --no-fund >/dev/null && npm run build >/dev/null)
@@ -218,7 +241,9 @@ svc_stop super-engineer-mcp super-engineer-platform
 rm -rf "$APP/app" "$APP/screen-builder" "$APP/node" /srv/frontend /srv/admin
 install -d -m 755 "$APP" /srv
 cp -r "$work/app" "$APP/app"
-cp mcp-server/target/mcp-server.jar "$APP/mcp-server.jar"
+install -m 755 "$rust_work/mcp-server" "$APP/mcp-server"
+# The Java MCP server of an earlier install.
+rm -f "$APP/mcp-server.jar"
 cp -r frontend/dist /srv/frontend
 cp -r admin-frontend/dist /srv/admin
 cp -r screen-builder "$APP/screen-builder"
@@ -250,7 +275,7 @@ if [ -n "$INSTALL_PASSWORD_HASH" ]; then
 elif [ ! -f /etc/nginx/install-auth.conf ]; then
   echo 'auth_basic off;' > /etc/nginx/install-auth.conf
 fi
-# Both the proxy and the Java service read this file so they switch modes together.
+# Both the proxy and the MCP service read this file so they switch modes together.
 (
   unset MCP_BOX_OAUTH_ISSUER MCP_BOX_OAUTH_KEY_FILE
   unset MCP_OAUTH_ISSUER MCP_OAUTH_RESOURCE MCP_OAUTH_JWKS_URI MCP_OAUTH_OPERATORS
@@ -265,7 +290,7 @@ nginx -t 2>&1 | tail -1
 svc_enable nginx
 svc_restart nginx
 
-# ---------------------------------------------------------------- 6. the two Java apps
+# ---------------------------------------------------------------- 6. the two apps
 say "Services"
 install -d -m 755 /etc/super-engineer
 if [ "$FAMILY" = debian ]; then
@@ -295,18 +320,17 @@ WantedBy=multi-user.target
 E
   cat > /etc/systemd/system/super-engineer-mcp.service <<E
 [Unit]
-Description=Super Engineer MCP server (Java)
+Description=Super Engineer MCP server (Rust)
 After=super-engineer-platform.service
 Wants=super-engineer-platform.service
 
 [Service]
 User=superengineer
 WorkingDirectory=$CODE
-Environment="JAVA_OPTS=-XX:+UseSerialGC -Xmx128m"
 Environment="FRONTEND_URL=http://127.0.0.1:8400/"
 EnvironmentFile=-/etc/super-engineer/mcp.env
 EnvironmentFile=-/etc/super-engineer/mcp-oauth.env
-ExecStart=$JAVA_HOME/bin/java \$JAVA_OPTS -jar $APP/mcp-server.jar
+ExecStart=$APP/mcp-server
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true
@@ -320,7 +344,6 @@ E
 else
   # OpenRC. Settings that an administrator may change are in /etc/conf.d/<service>, kept if they already exist.
   [ -f /etc/conf.d/super-engineer-platform ] || echo 'JAVA_OPTS="-XX:+UseSerialGC -Xmx512m"' > /etc/conf.d/super-engineer-platform
-  [ -f /etc/conf.d/super-engineer-mcp ] || echo 'JAVA_OPTS="-XX:+UseSerialGC -Xmx128m"' > /etc/conf.d/super-engineer-mcp
   cat > /etc/init.d/super-engineer-platform <<E
 #!/sbin/openrc-run
 description="Super Engineer platform (Java)"
@@ -341,9 +364,9 @@ start_pre() {
 E
   cat > /etc/init.d/super-engineer-mcp <<E
 #!/sbin/openrc-run
-description="Super Engineer MCP server (Java)"
+description="Super Engineer MCP server (Rust)"
 export FRONTEND_URL="http://127.0.0.1:8400/"
-command="$JAVA_HOME/bin/java"
+command="$APP/mcp-server"
 command_user="superengineer:superengineer"
 directory="$CODE"
 supervisor="supervise-daemon"
@@ -355,7 +378,6 @@ start_pre() {
   set -a
   if [ -f /etc/super-engineer/mcp-oauth.env ]; then . /etc/super-engineer/mcp-oauth.env; fi
   set +a
-  command_args="\${JAVA_OPTS} -jar $APP/mcp-server.jar"
 }
 E
   chmod 755 /etc/init.d/super-engineer-platform /etc/init.d/super-engineer-mcp

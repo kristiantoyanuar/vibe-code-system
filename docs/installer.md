@@ -46,9 +46,10 @@ do next. A random password is printed once and is not stored in plain text.
 | Logs | `journalctl -u <service>` | `/var/log/super-engineer/*.log` (not rotated) |
 | Public address | Caddy from its apt repository | Caddy from apk, started by its own OpenRC script `super-engineer-caddy` |
 
-Both: the build tools are removed after the build; nginx listens on `127.0.0.1:8400` only; the Java apps run with
-`-XX:+UseSerialGC` and `-Xmx512m` (platform) and `-Xmx128m` (MCP), changed in `/etc/super-engineer/platform.env` and
-`mcp.env` (Alpine: `/etc/conf.d/super-engineer-platform` and `-mcp`). PostgreSQL has small settings (64 MB shared
+Both: the build tools are removed after the build; nginx listens on `127.0.0.1:8400` only; the main app (Java) runs with
+`-XX:+UseSerialGC -Xmx512m`, changed in `/etc/super-engineer/platform.env` (Alpine:
+`/etc/conf.d/super-engineer-platform`). The MCP server (Rust) is compiled with a pinned Rust version, downloaded from
+`static.rust-lang.org` for the build and removed after it. PostgreSQL has small settings (64 MB shared
 buffers) and trusts logins from 127.0.0.1, so use a machine that holds only the box. The `pg_hba.conf` lines are a block
 between two marker comments at the top of the file, **rewritten on every run** of the installer (so a box installed earlier
 gets the new lines too): `host all platform` (the platform user on every database: an import creates, restores into and

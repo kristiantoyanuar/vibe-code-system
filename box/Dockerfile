@@ -33,10 +33,12 @@ RUN --mount=type=cache,target=/root/.m2 mvn -B -q package -DskipTests
 # Libraries as separate files, so that the compiler can read them when a service is compiled.
 RUN java -Djarmode=tools -jar target/platform.jar extract --destination /out
 
-FROM maven:3.9-eclipse-temurin-21 AS mcp
+# The MCP server, in Rust. The same Debian release as the box's base image, and the Rust version of native-install.sh.
+FROM rust:1.92-trixie AS mcp
 WORKDIR /src
-COPY mcp-server/ ./
-RUN --mount=type=cache,target=/root/.m2 mvn -B -q package -DskipTests
+COPY mcp-server-rs/ ./
+RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/target \
+    CARGO_TARGET_DIR=/target cargo build --release --locked && cp /target/release/mcp-server /mcp-server
 
 # The box itself. Two images are made from it (docs/screens-design.md, step 5b): "box", the normal one and the last
 # stage, so that a build with no target gives it; and "box-browser", the same plus the browser add-on. A build of "box"
@@ -51,7 +53,7 @@ ENV PATH="/opt/java/bin:${PATH}" \
     POSTGRES_USER=platform \
     POSTGRES_HOST_AUTH_METHOD=trust
 COPY --from=backend /out /opt/platform/app
-COPY --from=mcp /src/target/mcp-server.jar /opt/platform/mcp-server.jar
+COPY --from=mcp /mcp-server /opt/platform/mcp-server
 COPY --from=frontend /src/dist /srv/frontend
 COPY --from=admin /src/dist /srv/admin
 COPY --from=screen-builder /usr/local/bin/node /usr/local/bin/node

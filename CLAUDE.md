@@ -4,7 +4,7 @@ AI-native platform for creating, running and evolving business applications thro
 MCP is the interface, BPMN is the behaviour backbone, React renders metadata-driven UI.
 
 Status (2026-11-26): one Docker box with Java 21, Spring Boot 3.5, jBPM 10.2.0, PostgreSQL 17, nginx and a
-React app (shell with sign-in and role-based menu, Carbon Design System, 2026-11-28), plus a separate MCP server. The box holds one application. Tools cover health, versioned requirement items
+React app (shell with sign-in and role-based menu, Carbon Design System, 2026-11-28), plus a separate MCP server (Rust since 2026-12-22). The box holds one application. Tools cover health, versioned requirement items
 and links (`req_*` tables), and BPMN documents. The data model is the real tables in
 schema `app` (the data model document feature was removed on 2026-11-27). Tool names are area first, then action
 (`requirement_list`, `process_save`). The main app owns the
@@ -41,8 +41,10 @@ and the data model, so check recent changes before restarting the box.
 - Run: `docker compose up -d --build --wait`, then http://127.0.0.1:8400. New machine, no Docker (user decision 2026-12-09; Ubuntu,
   Debian 13 or Alpine 3.21+): `curl -fsSL https://raw.githubusercontent.com/kristiantoyanuar/vibe-code-system/main/install.sh | bash`
   as root (`docs/installer.md`). Verified on a real Alpine machine (2026-12-09); Ubuntu and Debian not yet run.
-- Layout: `box/` (Dockerfile, nginx, start script), `backend/` (main app), `mcp-server/` (separate Java project,
-  `/mcp`), `frontend/` (main app UI, `/`, Carbon; side menu from `/api/menu`), `admin-frontend/` (read-only admin UI, `/admin/`, separate on purpose; also Carbon, always light with a dark header and side menu)
+- Layout: `box/` (Dockerfile, nginx, start script), `backend/` (main app), `mcp-server-rs/` (MCP server, Rust, `/mcp`;
+  user decision 2026-12-22 to use little memory). Add or change a tool there: its definition in `reference/tools.json`,
+  what it calls in `src/tools.rs`. `mcp-server/` is the earlier Java one, not built into the box any more, kept for
+  `compare-with-java.py`; do not add tools to it, `frontend/` (main app UI, `/`, Carbon; side menu from `/api/menu`), `admin-frontend/` (read-only admin UI, `/admin/`, separate on purpose; also Carbon, always light with a dark header and side menu)
 - Application tables are in schema `app`, changed only through the MCP migration tools (user decision; see
   `docs/db-migration-design.md`). Never run that SQL on the application's own or the superuser connection.
 - Application Java code is in **services**, written through the `service_*` MCP tools, stored in the database and

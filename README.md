@@ -38,7 +38,7 @@ curl -fsSL https://raw.githubusercontent.com/kristiantoyanuar/vibe-code-system/m
 - Run it inside `tmux` on a remote machine, so a dropped connection does not stop the install
   (`apt-get install -y tmux` or `apk add tmux`).
 
-It installs on the machine itself: PostgreSQL 17, Java 21, nginx and the two Java apps as services (systemd, or OpenRC
+It installs on the machine itself: PostgreSQL 17, Java 21, nginx, and the Java main app and the Rust MCP server as services (systemd, or OpenRC
 on Alpine), and Caddy for a public `/mcp`. It builds the code there and removes the build tools afterwards. There is
 no Docker. It has been run end to end on a real **Alpine Linux** machine (December 2026). Ubuntu and Debian
 are written for but **not yet run on a real machine**: if a step fails there, copy its last lines when you
@@ -166,9 +166,10 @@ sudo systemctl start super-engineer-platform super-engineer-mcp  # start again
 On Alpine (OpenRC): `tail -f /var/log/super-engineer/*.log`, `rc-service super-engineer-platform stop`,
 `rc-service super-engineer-platform start`; the same for `super-engineer-mcp`.
 
-A Java app that exits is restarted after 5 seconds. Memory is capped with `-Xmx` (platform 512 MB, MCP 128 MB). To
-change it, set `JAVA_OPTS="-XX:+UseSerialGC -Xmx768m"` in `/etc/super-engineer/platform.env` (or `mcp.env`) on
-Ubuntu/Debian, or in `/etc/conf.d/super-engineer-platform` (or `-mcp`) on Alpine, and restart. The data is in
+An app that exits is restarted after 5 seconds. The main app's memory is capped with `-Xmx` (512 MB); the MCP server
+needs only a few MB and has no setting. To change the cap, set `JAVA_OPTS="-XX:+UseSerialGC -Xmx768m"` in
+`/etc/super-engineer/platform.env` on Ubuntu/Debian, or in `/etc/conf.d/super-engineer-platform` on Alpine, and
+restart. The data is in
 PostgreSQL 17 on the machine, the Git copy in `/var/lib/code`. Alpine's logs are not rotated: trim
 `/var/log/super-engineer/` now and then.
 
@@ -260,7 +261,8 @@ and the plan [`PLAN.md`](PLAN.md).
 
 ## For contributors
 
-The code is in `backend/` (platform app), `mcp-server/` (MCP server, a separate Java project), `frontend/` (main
+The code is in `backend/` (platform app), `mcp-server-rs/` (MCP server, Rust; `mcp-server/` is the earlier
+Java one, kept to compare against), `frontend/` (main
 app) and `admin-frontend/` (admin app); both frontends use IBM Carbon. `box/` holds the Dockerfile, nginx and start
 script, and `caddy/` the public HTTPS front.
 
