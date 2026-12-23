@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Sends the same good and bad OAuth tokens to the Java and the Rust server and compares the refusals.
 
+Meant to differ: without an issuer Java serves anyone and Rust serves only access tokens (check-access.py).
+
 A fake main app on 127.0.0.1:8080 serves the signing keys and the operator check. Needs openssl.
 Keys made here are thrown away. Build both servers first (see compare-with-java.py).
 """
@@ -36,7 +38,18 @@ def token(claims=None, header=None, key=good_key, drop=()):
                                check=True, capture_output=True).stdout
     return f"{message}.{b64(signature)}"
 
+OPERATORS = {"admin": 200, "a&b=c d": 200, "broken": 500}
+
 class Fake(BaseHTTPRequestHandler):
+    def do_POST(self):
+        # What the Rust server asks; Java asks the GET below.
+        question = json.loads(self.rfile.read(int(self.headers["content-length"])))
+        status = OPERATORS.get(question.get("subject"), 403)
+        data = json.dumps({"level": "full", "username": "u"}).encode() if status == 200 else b""
+        self.send_response(status)
+        self.send_header("content-length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
     def do_GET(self):
         url = urllib.parse.urlsplit(self.path)
         if url.path == "/mcp-oauth/jwks":
@@ -154,11 +167,14 @@ def main():
         ("path that only looks public", {"method": "GET", "path": "/.well-known/oauth-protected-resource/mcp/x"}),
     ]
     differences = []
-    def compare(group, settings, cases):
+    def compare(group, settings, cases, meant={}):
         answers = run(settings, cases)
         for (label, _), java, rust in zip(cases, answers["java"], answers["rust"]):
-            print(f"  {group:9} {label:30} {java[0]}" + ("" if java == rust else f"   DIFFERS: rust {rust[0]}"))
-            if java != rust:
+            expected = meant.get(label)
+            note = "" if java == rust else (f"   as meant: rust {rust[0]}" if rust[0] == expected
+                                            else f"   DIFFERS: rust {rust[0]}")
+            print(f"  {group:9} {label:30} {java[0]}{note}")
+            if (rust[0] != expected) if expected else (java != rust):
                 differences.append((label, java, rust))
         return len(cases)
 
@@ -167,7 +183,7 @@ def main():
         ("no OAuth configured", {}),
         ("proxy expects OAuth", {"extra": [("X-Mcp-OAuth", "on")]}),
         ("metadata when off", {"method": "GET", "path": "/.well-known/oauth-protected-resource"}),
-    ])
+    ], meant={"no OAuth configured": 401, "proxy expects OAuth": 401})
 
     external = {"MCP_OAUTH_ISSUER": "https://auth.example.com", "MCP_OAUTH_RESOURCE": RESOURCE,
                 "MCP_OAUTH_JWKS_URI": "https://127.0.0.1:1/jwks", "MCP_OAUTH_OPERATORS": "admin"}

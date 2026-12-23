@@ -130,7 +130,7 @@ class BoxOAuth {
 
     @Bean
     @Order(2)
-    SecurityFilterChain boxOAuthLogin(HttpSecurity http, AuthController signIn, BoxOAuthAccounts accounts)
+    SecurityFilterChain boxOAuthLogin(HttpSecurity http, AuthController signIn, McpAccess access)
             throws Exception {
         HttpSessionRequestCache cache = new HttpSessionRequestCache();
         http.securityMatcher(PathPatternRequestMatcher.withDefaults().matcher(LOGIN))
@@ -140,17 +140,17 @@ class BoxOAuth {
                     public Authentication authenticate(Authentication credentials) {
                         try {
                             long id = signIn.authenticate(credentials.getName(), (String) credentials.getCredentials());
-                            String operator = accounts.findSubject(id);
+                            String operator = access.subjectFor(id);
                             if (operator != null) {
                                 return UsernamePasswordAuthenticationToken.authenticated(operator, null,
-                                        AuthorityUtils.createAuthorityList("ROLE_ADMIN"));
+                                        AuthorityUtils.createAuthorityList("ROLE_MCP"));
                             }
                         } catch (ResponseStatusException invalid) {
                             if (invalid.getStatusCode().value() != 401) {
                                 throw invalid;
                             }
                         }
-                        throw new BadCredentialsException("An active administrator account is required");
+                        throw new BadCredentialsException("An account with MCP access is required");
                     }
 
                     @Override
@@ -181,8 +181,8 @@ class BoxOAuth {
     }
 
     @Bean
-    RegisteredClientRepository boxOAuthClients(ObjectMapper json) {
-        return new OpenAiOAuthClients(json);
+    RegisteredClientRepository boxOAuthClients(ObjectMapper json, McpAccess access) {
+        return new OAuthClients(json, access);
     }
 
     @Bean
@@ -233,13 +233,15 @@ class BoxOAuth {
     }
 
     @Bean
-    OAuth2TokenCustomizer<JwtEncodingContext> boxOAuthAudience(BoxOAuthAccounts accounts) {
+    OAuth2TokenCustomizer<JwtEncodingContext> boxOAuthAudience(McpAccess access) {
         return context -> {
             if (OAuth2TokenType.ACCESS_TOKEN.equals(context.getTokenType())) {
-                if (!accounts.isOperator(context.getPrincipal().getName())) {
+                String client = OAuthClients.shortId(context.getRegisteredClient().getClientId());
+                if (client == null || !access.mayUseOAuth(context.getPrincipal().getName(), client)) {
                     throw new OAuth2AuthenticationException("access_denied");
                 }
-                context.getClaims().audience(List.of(resource)).claim("scope", SCOPE);
+                // The MCP server sends it back with the subject, so that switching the client off stops its tokens.
+                context.getClaims().audience(List.of(resource)).claim("scope", SCOPE).claim("mcp_client", client);
             }
         };
     }
@@ -318,7 +320,7 @@ class BoxOAuth {
             response.setHeader("Referrer-Policy", "no-referrer");
             CsrfToken csrf = (CsrfToken) request.getAttribute(CsrfToken.class.getName());
             String error = request.getParameter("error") == null ? "" :
-                    "<p>Sign-in failed. Use an active box administrator account with a current password.</p>";
+                    "<p>Sign-in failed. Use an active box account that has MCP access, with a current password.</p>";
             return """
                     <!doctype html><html lang="en"><meta charset="utf-8">
                     <meta name="viewport" content="width=device-width, initial-scale=1">

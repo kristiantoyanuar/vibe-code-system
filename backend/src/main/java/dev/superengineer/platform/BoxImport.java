@@ -53,6 +53,10 @@ import org.springframework.web.server.ResponseStatusException;
 @Component
 class BoxImport {
 
+    /** MCP access tokens go with the sessions. A file from before they existed has no table for them. */
+    private static final String FORGET_MCP_TOKENS = "do $$ begin if to_regclass('adm_mcp_token') is not null then "
+            + "delete from adm_mcp_token; end if; end $$";
+
     static final String PHRASE = "replace this box";
     static final String ENTRY_DUMP = "database.dump";
     static final String ENTRY_MANIFEST = "manifest.json";
@@ -408,6 +412,7 @@ class BoxImport {
             // Sessions of another box mean nothing here, whatever the file holds.
             try (Statement statement = copy.createStatement()) {
                 statement.execute("delete from sec_session");
+                statement.execute(FORGET_MCP_TOKENS);
             }
             compare(file, BoxManifest.of(copy), "the restored copy");
         }
@@ -721,6 +726,7 @@ class BoxImport {
     private void reload(List<String> warnings, boolean signOut) {
         if (signOut) {
             jdbc.update("delete from sec_session");
+            jdbc.execute(FORGET_MCP_TOKENS);
         }
         processes.reloadAll();
         services.loadAll();

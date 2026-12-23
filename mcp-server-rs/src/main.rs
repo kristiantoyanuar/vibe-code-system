@@ -3,10 +3,10 @@
 //! Tool names, descriptions and input schemas are the ones recorded from the Java server
 //! (`reference/tools.json`). `tools.rs` says what each one asks the main application.
 
+mod access;
 mod api;
 mod args;
 mod health;
-mod oauth;
 mod screens;
 mod tools;
 
@@ -23,7 +23,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let server = tools::Server::new()?;
-    let oauth = Arc::new(oauth::OAuth::from_env()?);
+    let access = Arc::new(access::Access::from_env()?);
 
     // No sessions: the server never sends anything on its own, so nothing has to be kept between
     // requests, and a restart does not disconnect clients.
@@ -39,6 +39,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Only nginx, on the same machine, talks to this server.
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
     let app = axum::Router::new().route_service("/mcp", mcp);
-    axum::serve(listener, oauth::routes(oauth, app)).await?;
+    axum::serve(listener, access::routes(access, app)).await?;
     Ok(())
 }

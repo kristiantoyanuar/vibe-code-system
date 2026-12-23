@@ -23,6 +23,13 @@ class Fake(BaseHTTPRequestHandler):
             raw = self.rfile.read(length)
         # Decimals are compared as written.
         body = json.loads(raw, parse_float=decimal.Decimal) if raw else None
+        if self.path == "/api/internal/mcp-access":
+            # The Rust server asking who this is; Java has no such question.
+            data = json.dumps({"level": "full", "username": "c"}).encode()
+            self.send_response(200)
+            self.send_header("content-length", str(len(data)))
+            self.end_headers()
+            return self.wfile.write(data)
         seen.append((self.command, self.path, body))
         answer = mode["answer"]
         if answer is None:
@@ -47,7 +54,8 @@ class Fake(BaseHTTPRequestHandler):
 def post(port, body):
     request = urllib.request.Request(f"http://127.0.0.1:{port}/mcp", json.dumps(body).replace('"EXACT"', "12345678901234567.890123").encode(),
         {"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
-         "MCP-Protocol-Version": "2025-11-25", **sessions.get(port, {})})
+         "MCP-Protocol-Version": "2025-11-25", **({"Authorization": "Bearer semcp_compare"} if port == 18082 else {}),
+         **sessions.get(port, {})})
     try:
         response = urllib.request.urlopen(request, timeout=30)
     except urllib.error.HTTPError as e:

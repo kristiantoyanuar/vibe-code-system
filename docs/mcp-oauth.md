@@ -1,6 +1,6 @@
 # OAuth for the MCP server
 
-A box can host its own OAuth provider. The platform backend handles discovery, sign-in, consent and token issuance. The separate MCP server verifies tokens before running tools. Box OAuth grants full MCP access only to active `ADMIN` users who have changed their temporary password. The MCP server checks that the account still qualifies on each request.
+A box can host its own OAuth provider. The platform backend handles discovery, sign-in, consent and token issuance. The separate MCP server verifies tokens before running tools. Who may sign in, with which applications and whether they get full or read-only access is set in the admin app (`mcp-access-design.md`). By default active `ADMIN` users who have changed their temporary password have full access and nobody else has any. The MCP server checks on each request. The Java MCP server knows no read-only level and accepts full access only.
 
 ## Install a box with OAuth
 
@@ -10,13 +10,17 @@ A fresh private install defaults to `basic`. On an upgrade, **keep** preserves t
 
 For Docker Compose, set `MCP_BOX_OAUTH_ISSUER=https://box.example.com` in `.env`, configure the same `SITE_ADDRESS` for Caddy and run the public profile. Compose retains the signing key in the `mcp-oauth` volume. Native signing keys are stored separately from the database export.
 
+## Connect Claude
+
+Switch **Claude Code** or **Claude** on in the box's MCP access settings; both start off. Then add the public HTTPS `/mcp` URL (for Claude Code: `claude mcp add --transport http box https://box.example.com/mcp`, then `/mcp` to sign in). Not yet tried with the real clients.
+
 ## Connect an OpenAI client
 
 1. Add the public HTTPS `/mcp` URL in ChatGPT or Codex. Use Client ID Metadata Documents (CIMD) if the client prompts for the registration mode.
-2. When the box opens in your browser, sign in with an existing box `ADMIN` account and approve the `mcp:operate` scope. It allows all MCP tools, including deploying code and changing the database.
+2. When the box opens in your browser, sign in with a box account that has MCP access and approve the `mcp:operate` scope. With full access it allows all MCP tools, including deploying code and changing the database; a read-only user gets the reading tools only.
 3. Verify access with `server_health`. A locked, disabled or demoted administrator loses access on subsequent MCP requests.
 
-The box supports the stable ChatGPT client metadata document and Codex's published native client document. It checks redirect URIs, requires authorization code with S256 PKCE, and binds the token to the exact MCP URL. The clients use public token exchange with no shared client secret. Access tokens expire after 30 days and the client must authorize again after expiry.
+The box knows the client metadata documents of ChatGPT, Codex, Claude Code and Claude. It checks redirect URIs, requires authorization code with S256 PKCE, and binds the token to the exact MCP URL. The clients use public token exchange with no shared client secret. Access tokens expire after 30 days and the client must authorize again after expiry.
 
 For diagnostics, fetch `/.well-known/oauth-authorization-server` and `/.well-known/oauth-protected-resource/mcp` on the box's HTTPS address. An unauthenticated request to `/mcp` should return a `401` with a Bearer challenge. For a public plugin submission, include the OAuth endpoints and registration mode in the submission. [OpenAI authentication guide](https://developers.openai.com/plugins/build/auth) · [Submission requirements](https://developers.openai.com/plugins/deploy/submission#configure-authentication-for-submission)
 
