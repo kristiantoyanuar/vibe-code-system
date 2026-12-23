@@ -41,6 +41,14 @@ and the data model, so check recent changes before restarting the box.
 - Run: `docker compose up -d --build --wait`, then http://127.0.0.1:8400. New machine, no Docker (user decision 2026-12-09; Ubuntu,
   Debian 13 or Alpine 3.21+): `curl -fsSL https://raw.githubusercontent.com/kristiantoyanuar/vibe-code-system/main/install.sh | bash`
   as root (`docs/installer.md`). Verified on a real Alpine machine (2026-12-09); Ubuntu and Debian not yet run.
+- Publish a version (only when the user asks; build on the Mac, the public box is too small to compile quickly):
+  1. Run `box/check.sh` (and `box/prebuilt-check.sh` after changing the installer's download), commit, merge into `main`.
+  2. `git push origin main`.
+  3. `box/build-release.sh --publish`: builds the pushed commit and makes the public GitHub release `build-<commit>`
+     (needs `zig` and `cargo-zigbuild`; x86_64 Linux only; uncommitted changes are left out).
+  4. On the box, as root: back up (`su postgres -c pg_dumpall > /root/before-upgrade.sql`), then run the `curl` line
+     above. It uses the release of the commit it checks out; with none, it compiles on the box, which is very slow.
+  Every new commit on `main` needs its own release, a documentation-only one too. `docs/installer.md`.
 - Layout: `box/` (Dockerfile, nginx, start script), `backend/` (main app), `mcp-server-rs/` (MCP server, Rust, `/mcp`;
   user decision 2026-12-22 to use little memory). Add or change a tool there: its definition in `reference/tools.json`,
   what it calls in `src/tools.rs`. `mcp-server/` is the earlier Java one, not built into the box any more, kept for
