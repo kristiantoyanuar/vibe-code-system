@@ -46,6 +46,11 @@ class McpAccess {
     /** A user as far as MCP access goes. {@code setting} is what an ADMIN chose, or null. */
     private record Account(long id, String username, boolean admin, boolean usable, String setting, String createdAt) {
 
+        /** The creation time keeps a token from passing to another box's user of the same number. */
+        String subject() {
+            return id + ":" + createdAt;
+        }
+
         String level() {
             if (!usable) {
                 return "none";
@@ -113,13 +118,6 @@ class McpAccess {
 
     /** The MCP server has already verified the JWT the subject and client came from. */
     Grant bySubject(String subject, String client) {
-        int separator = subject.indexOf(':');
-        long id;
-        try {
-            id = Long.parseLong(subject.substring(0, Math.max(separator, 0)));
-        } catch (NumberFormatException invalid) {
-            throw forbidden("unknown user");
-        }
         Settings settings = settings();
         if (!settings.oauthSignIn()) {
             throw forbidden("OAuth sign-in is switched off");
@@ -129,12 +127,48 @@ class McpAccess {
         if (!clientOn) {
             throw forbidden("this application is switched off");
         }
-        Account account = account(id);
-        // The creation time in the subject keeps a token from passing to another box's user of the same number.
-        if (account == null || !subject.equals(account.id() + ":" + account.createdAt())) {
+        Account account = bySubject(subject);
+        if (account == null) {
             throw forbidden("unknown user");
         }
         return grant(account);
+    }
+
+    // For box OAuth, which issues the tokens.
+
+    boolean oauthClientOn(String client) {
+        Settings settings = settings();
+        return settings.oauthSignIn() && settings.oauthClients().contains(client);
+    }
+
+    /** The OAuth subject of a user who may use MCP, or null. */
+    String subjectFor(long userId) {
+        Account account = account(userId);
+        return account == null || account.level().equals("none") ? null : account.subject();
+    }
+
+    boolean mayUseOAuth(String subject, String client) {
+        Account account = bySubject(subject);
+        return oauthClientOn(client) && account != null && !account.level().equals("none");
+    }
+
+    boolean hasFullAccess(String subject) {
+        Account account = bySubject(subject);
+        return settings().oauthSignIn() && account != null && account.level().equals("full");
+    }
+
+    /** The user a subject names, or null. */
+    private Account bySubject(String subject) {
+        int separator = subject.indexOf(':');
+        if (separator <= 0) {
+            return null;
+        }
+        try {
+            Account account = account(Long.parseLong(subject.substring(0, separator)));
+            return account != null && subject.equals(account.subject()) ? account : null;
+        } catch (NumberFormatException invalid) {
+            return null;
+        }
     }
 
     private Grant grant(Account account) {

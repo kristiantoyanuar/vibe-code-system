@@ -11,7 +11,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
@@ -21,27 +23,51 @@ import org.springframework.security.oauth2.server.authorization.client.Registere
 import org.springframework.security.oauth2.server.authorization.settings.ClientSettings;
 import org.springframework.security.oauth2.server.authorization.settings.TokenSettings;
 
-/** Only fetch the two known OpenAI client metadata documents. Redirects must also match the local policy. */
-final class OpenAiOAuthClients implements RegisteredClientRepository {
-    private static final Logger LOG = LoggerFactory.getLogger(OpenAiOAuthClients.class);
-    private static final Map<String, List<String>> CALLBACKS = Map.of(
-            "https://chatgpt.com/oauth/client.json", List.of("https://chatgpt.com/connector_platform_oauth_redirect"),
-            "https://chatgpt.com/oauth/codex/client.json", List.of("http://127.0.0.1/callback", "http://localhost/callback"));
+/**
+ * The OAuth clients the box knows (docs/mcp-access-design.md). Only their metadata documents are fetched, redirects
+ * must also match the local list, and each is offered only while an ADMIN has it switched on.
+ */
+final class OAuthClients implements RegisteredClientRepository {
+    private static final Logger LOG = LoggerFactory.getLogger(OAuthClients.class);
+
+    /** {@code id} is the one in {@link McpAccess#CLIENTS}. */
+    private record Known(String id, String document, List<String> callbacks) {}
+
+    private static final List<String> LOOPBACK = List.of("http://127.0.0.1/callback", "http://localhost/callback");
+    private static final List<Known> KNOWN = List.of(
+            new Known("chatgpt", "https://chatgpt.com/oauth/client.json",
+                    List.of("https://chatgpt.com/connector_platform_oauth_redirect")),
+            new Known("codex", "https://chatgpt.com/oauth/codex/client.json", LOOPBACK),
+            new Known("claude-code", "https://claude.ai/oauth/claude-code-client-metadata", LOOPBACK),
+            new Known("claude", "https://claude.ai/oauth/mcp-oauth-client-metadata",
+                    List.of("https://claude.ai/api/mcp/auth_callback")));
 
     private record Cached(RegisteredClient client, Instant expires) {}
 
-    private final Map<String, Cached> cache = new ConcurrentHashMap<>();
-    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3))
-            .followRedirects(HttpClient.Redirect.NEVER).build();
-    private final ObjectMapper json;
+    /** Gets a metadata document, or null. A test replaces it, so that it needs no internet. */
+    static Function<String, byte[]> documents = OAuthClients::download;
 
-    OpenAiOAuthClients(ObjectMapper json) {
+    private final Map<String, Cached> cache = new ConcurrentHashMap<>();
+    private final ObjectMapper json;
+    private final McpAccess access;
+
+    OAuthClients(ObjectMapper json, McpAccess access) {
         this.json = json;
+        this.access = access;
+    }
+
+    /** The short id of a client, by the address it calls itself. */
+    static String shortId(String clientId) {
+        return known(clientId).map(Known::id).orElse(null);
+    }
+
+    private static Optional<Known> known(String clientId) {
+        return KNOWN.stream().filter(k -> k.document().equals(clientId)).findFirst();
     }
 
     @Override
     public RegisteredClient findByClientId(String id) {
-        if (id == null || !CALLBACKS.containsKey(id)) {
+        if (id == null || known(id).isEmpty() || !access.oauthClientOn(shortId(id))) {
             return null;
         }
         return cache.compute(id, (key, previous) ->
@@ -60,37 +86,50 @@ final class OpenAiOAuthClients implements RegisteredClientRepository {
 
     private Cached fetch(String id) {
         try {
-            var response = http.send(HttpRequest.newBuilder(URI.create(id)).timeout(Duration.ofSeconds(5))
-                    .header("Accept", "application/json").GET().build(), HttpResponse.BodyHandlers.ofByteArray());
-            if (response.statusCode() == 200 && response.body().length <= 65536) {
-                RegisteredClient client = read(id, json.readTree(response.body()));
+            byte[] document = documents.apply(id);
+            if (document != null) {
+                RegisteredClient client = read(id, json.readTree(document));
                 if (client != null) {
                     return new Cached(client, Instant.now().plusSeconds(300));
                 }
             }
-            LOG.warn("OpenAI OAuth client metadata was unavailable or invalid for {}", id);
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
         } catch (IOException failure) {
-            LOG.warn("Could not load OpenAI OAuth client metadata for {}", id, failure);
+            LOG.warn("Could not read the OAuth client metadata for {}", id, failure);
         }
+        LOG.warn("OAuth client metadata was unavailable or invalid for {}", id);
         return new Cached(null, Instant.now().plusSeconds(15));
     }
 
+    private static byte[] download(String address) {
+        try {
+            HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3))
+                    .followRedirects(HttpClient.Redirect.NEVER).build();
+            var response = http.send(HttpRequest.newBuilder(URI.create(address)).timeout(Duration.ofSeconds(5))
+                    .header("Accept", "application/json").GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+            return response.statusCode() == 200 && response.body().length <= 65536 ? response.body() : null;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return null;
+        } catch (IOException failure) {
+            LOG.warn("Could not load {}", address, failure);
+            return null;
+        }
+    }
+
     static RegisteredClient read(String id, JsonNode document) {
-        List<String> allowed = CALLBACKS.get(id);
-        if (allowed == null || document == null || !id.equals(document.path("client_id").asText())
+        Known known = known(id).orElse(null);
+        if (known == null || document == null || !id.equals(document.path("client_id").asText())
                 || !has(document.path("grant_types"), "authorization_code")
                 || !has(document.path("response_types"), "code")
                 || !supportsPublicClient(document)) {
             return null;
         }
-        List<String> redirects = allowed.stream().filter(uri -> has(document.path("redirect_uris"), uri)).toList();
+        List<String> redirects = known.callbacks().stream().filter(uri -> has(document.path("redirect_uris"), uri)).toList();
         if (redirects.isEmpty()) {
             return null;
         }
         return RegisteredClient.withId(id).clientId(id)
-                .clientName(id.endsWith("/codex/client.json") ? "Codex" : "ChatGPT")
+                .clientName(McpAccess.CLIENTS.get(known.id()))
                 .clientAuthenticationMethod(ClientAuthenticationMethod.NONE)
                 .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
                 .redirectUris(uris -> uris.addAll(redirects))

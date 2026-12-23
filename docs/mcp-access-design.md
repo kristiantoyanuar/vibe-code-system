@@ -1,6 +1,6 @@
 # MCP access, controlled in the admin app
 
-Design, 2026-12-22. Steps 1 and 2 of the build steps are built; the rest is not. Decisions marked **user** were agreed that day.
+Design, 2026-12-22. Steps 1 to 3 of the build steps are built; the rest is not. Decisions marked **user** were agreed that day.
 
 ## Goal
 
