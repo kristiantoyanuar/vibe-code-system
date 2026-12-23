@@ -83,6 +83,18 @@ machine that already has an install (see below). Set `MCP_AUTH=oauth` to enable 
 or Basic Auth on a new box. An interactive public install defaults to OAuth and derives its settings from the
 site address. See [MCP OAuth](mcp-oauth.md).
 
+## Building on your own computer
+
+A small server takes very long to compile the MCP server. `box/build-release.sh` builds the box on a Mac (x86_64
+Linux only) and `--publish` makes the GitHub release `build-<commit>` with the archive and its checksum. Commit and
+push first: only committed code goes in.
+
+The installer downloads the release of the commit it has checked out and skips Maven, Rust and the web builds. With
+no release, on another CPU, or with local changes in the checkout, it builds on the machine as before. `PREBUILT=no`
+always builds there; `PREBUILT=<archive>` uses a copied file (with its `.sha256` beside it). Node and Java are still
+installed on the machine: the screen compiler needs them. The checksum catches a broken download; it does not prove
+who made the archive.
+
 ## Running it again
 
 If `/etc/super-engineer/installed` exists, the installer keeps the settings and the data, updates the code with

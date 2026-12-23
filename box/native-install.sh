@@ -198,12 +198,20 @@ build_mcp_server() {
 }
 
 # ---------------------------------------------------------------- 3. build
-say "Building the box and installing the React screen compiler. This takes several minutes."
 work=$(mktemp -d)
 rust_work=$(mktemp -d -p /var/tmp)
 trap 'rm -rf "$work" "$rust_work"' EXIT
+# A build made elsewhere (box/build-release.sh), if there is one for this code.
+. "$SRC/box/prebuilt.sh"
+if prebuilt_fetch "$SRC" "$rust_work"; then
+  PRE="$rust_work/unpacked"
+  say "Using the prebuilt box (commit $(cut -c1-12 "$PRE/COMMIT")); installing the React screen compiler."
+else
+  PRE=""
+  say "Building the box and installing the React screen compiler. This takes several minutes."
+fi
 if [ "$FAMILY" = debian ]; then
-  apt-get install -y -qq maven >/dev/null
+  [ -n "$PRE" ] || apt-get install -y -qq maven >/dev/null
   sums="https://nodejs.org/dist/latest-v24.x/SHASUMS256.txt"
   node_file=$(curl -fsSL "$sums" | grep "linux-$node_arch.tar.xz" | awk '{print $2}')
   [ -n "$node_file" ] || die "Could not find Node 24 for $node_arch."
@@ -214,18 +222,24 @@ if [ "$FAMILY" = debian ]; then
   export PATH="$work/node/bin:$PATH"
 else
   # Alpine's own Node (the current release it ships), because Node's official builds are not for musl.
-  apk add -q maven nodejs npm
+  apk add -q nodejs npm
+  [ -n "$PRE" ] || apk add -q maven
 fi
 export IBM_TELEMETRY_DISABLED=true NODE_OPTIONS=--max-old-space-size=768 JAVA_HOME
-echo "Java: $("$JAVA_HOME/bin/java" -version 2>&1 | head -1)   Node: $(node -v)   Maven: $(mvn -v 2>/dev/null | head -1)"
+echo "Java: $("$JAVA_HOME/bin/java" -version 2>&1 | head -1)   Node: $(node -v)"
 
 cd "$SRC"
-mvn -B -q -f backend/pom.xml package -DskipTests
-build_mcp_server "$rust_work"
-rm -rf "$work/app" && "$JAVA_HOME/bin/java" -Djarmode=tools -jar backend/target/platform.jar extract --destination "$work/app"
-for web in frontend admin-frontend; do
-  (cd "$web" && npm ci --no-audit --no-fund >/dev/null && npm run build >/dev/null)
-done
+if [ -n "$PRE" ]; then
+  app_build="$PRE/app" mcp_build="$PRE/mcp-server" web_build="$PRE/frontend" admin_build="$PRE/admin-frontend"
+else
+  mvn -B -q -f backend/pom.xml package -DskipTests
+  build_mcp_server "$rust_work"
+  rm -rf "$work/app" && "$JAVA_HOME/bin/java" -Djarmode=tools -jar backend/target/platform.jar extract --destination "$work/app"
+  for web in frontend admin-frontend; do
+    (cd "$web" && npm ci --no-audit --no-fund >/dev/null && npm run build >/dev/null)
+  done
+  app_build="$work/app" mcp_build="$rust_work/mcp-server" web_build=frontend/dist admin_build=admin-frontend/dist
+fi
 (cd screen-builder && npm ci --ignore-scripts --no-audit --no-fund >/dev/null)
 
 # ---------------------------------------------------------------- 4. files
@@ -240,12 +254,12 @@ install -d -o superengineer -g superengineer -m 755 "$CODE" "$LOGS"
 svc_stop super-engineer-mcp super-engineer-platform
 rm -rf "$APP/app" "$APP/screen-builder" "$APP/node" /srv/frontend /srv/admin
 install -d -m 755 "$APP" /srv
-cp -r "$work/app" "$APP/app"
-install -m 755 "$rust_work/mcp-server" "$APP/mcp-server"
+cp -r "$app_build" "$APP/app"
+install -m 755 "$mcp_build" "$APP/mcp-server"
 # The Java MCP server of an earlier install.
 rm -f "$APP/mcp-server.jar"
-cp -r frontend/dist /srv/frontend
-cp -r admin-frontend/dist /srv/admin
+cp -r "$web_build" /srv/frontend
+cp -r "$admin_build" /srv/admin
 cp -r screen-builder "$APP/screen-builder"
 if [ "$FAMILY" = debian ]; then
   cp -r "$work/node" "$APP/node"
