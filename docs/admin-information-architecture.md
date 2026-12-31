@@ -1,6 +1,7 @@
 # Admin app: menu and pages, with Tests and Documentation
 
-31 December 2026. Status: **proposed, for review. Nothing here is built.**
+31 December 2026. Status: **steps 1 to 7 built on branch `admin-information-architecture`, for review** (see
+[What was built](#10-what-was-built)). Sections 1 to 9 are the proposal as written before building.
 
 The admin app follows the life of the product from requirement to build, activity and settings. Two parts are weak:
 testing is hidden inside Requirements, and there is no documentation of the product. This document sets out the menu,
@@ -199,3 +200,25 @@ Steps 1 to 3 add value with no database change. Each step ends with its check (`
 
 Editing requirements or guide pages in the browser, baselines, Word export, service logs and process runs in the admin
 app, and tests that commit (quality plan section 4).
+
+## 10. What was built
+
+All seven steps of section 7, with the recommendations of section 8: Test and Docs are sections, a missing guide page is
+a warning on a release, and MCP access is changed from its page.
+
+- Tables: `V26` (test catalog), `V27` (suites and runs), `V28` (guide pages).
+- MCP tools: `test_case_list`, `test_case_get`, `test_run_list`, `test_run_get`, `test_status`, `test_suite_list`,
+  `test_suite_get`, `test_suite_save`, `test_suite_publish`, `test_run_start`, `doc_list`, `doc_get`, `doc_save`,
+  `doc_remove`.
+- Guide pages are Markdown, versioned, in the change record and in the Git copy under `guide/`. A page records the
+  version of each requirement it explains; a newer version or a dropped requirement makes it out of date.
+- Release notes are the newest 200 changes to the release's requirements and to the links onto them.
+
+Not built:
+
+- The user guide is **not shown in the main app** (section 8, question 1). That needs a new public path and a decision
+  on who sees which page.
+- From [quality-management-plan.md](quality-management-plan.md): runs of a draft or of a chosen older version,
+  cataloging draft cases, mapping a renamed test to its old case, archiving a case, editing a case's criterion links,
+  section 3 (release readiness evidence and completion evidence) and section 4 (sandbox).
+- Suite runs of screen scenarios are checked with a stand-in browser runner only, not with Chromium.
