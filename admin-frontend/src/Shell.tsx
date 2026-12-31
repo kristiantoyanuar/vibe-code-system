@@ -1,4 +1,4 @@
-import { Book, Catalog, Collaborate, Help, TaskView, PlayOutline, Flag, Archive, Branch, Code, Dashboard, Screen, Checkmark, Home, DataBase, Flow, ListChecked, Locked, Logout, RecentlyViewed, Renew, UserMultiple } from "@carbon/icons-react";
+import { Book, Catalog, Collaborate, Help, List, Password, TaskView, PlayOutline, Flag, Archive, Branch, Code, Dashboard, Screen, Checkmark, Home, DataBase, Flow, ListChecked, Locked, Logout, RecentlyViewed, Renew, UserMultiple } from "@carbon/icons-react";
 import {
   Content,
   Header,
@@ -33,8 +33,10 @@ export const TABS = {
   processes: { title: "Processes", icon: Flow },
   services: { title: "Services", icon: Code },
   screens: { title: "Screens", icon: Screen },
+  menus: { title: "Menus", icon: List },
   changes: { title: "Changes", icon: RecentlyViewed },
   git: { title: "Git", icon: Branch },
+  access: { title: "MCP access", icon: Password },
   box: { title: "Box", icon: Archive },
 };
 
@@ -50,11 +52,11 @@ const inViews = (tab: Tab) => VIEWS.some((v) => v.tab === tab);
 /** The menu's sections, in the order a product owner asks: what is wanted, how it is built, what happened, who and where. */
 export const GROUPS: { title: string; tabs: Tab[] }[] = [
   { title: "Product", tabs: ["overview", "requirements", "permissions", "releases"] },
-  { title: "Build", tabs: ["datamodel", "processes", "services", "screens"] },
+  { title: "Build", tabs: ["datamodel", "processes", "services", "screens", "menus"] },
   { title: "Test", tabs: ["quality", "cases", "suites", "runs"] },
   { title: "Docs", tabs: ["specification", "guide", "reference"] },
   { title: "Activity", tabs: ["changes", "git"] },
-  { title: "Settings", tabs: ["users", "box"] },
+  { title: "Settings", tabs: ["users", "access", "box"] },
 ];
 
 type Props = { current: Tab; user: Me; onRefresh: () => void; onSignOut: () => void; children: ReactNode };

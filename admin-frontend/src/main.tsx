@@ -5,6 +5,8 @@ import { Box } from "./Box";
 import { Cases } from "./Cases";
 import { Runs } from "./Runs";
 import { Suites } from "./Suites";
+import { McpAccess } from "./McpAccess";
+import { Menus } from "./Menus";
 import { Centered } from "./Centered";
 import { Changes } from "./Changes";
 import { Documents } from "./Documents";
@@ -75,6 +77,8 @@ function Tabs({ user, problem, onSignOut }: { user: Me; problem: string; onSignO
       {current === "processes" && <Documents selected={selected} refresh={refresh} />}
       {current === "screens" && <Screens selected={selected} params={params} refresh={refresh} />}
       {current === "services" && <Services selected={selected} params={params} refresh={refresh} />}
+      {current === "menus" && <Menus refresh={refresh} />}
+      {current === "access" && <McpAccess refresh={refresh} />}
       {current === "changes" && <Changes params={params} refresh={refresh} />}
       {current === "box" && <Box refresh={refresh} />}
       {current === "git" && <GitTab selected={selected} params={params} refresh={refresh} />}
