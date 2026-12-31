@@ -244,13 +244,28 @@ fi
 
 # ---------------------------------------------------------------- 4. files
 say "Putting the files in place"
-if [ "$FAMILY" = alpine ]; then
-  getent group superengineer >/dev/null || addgroup -S superengineer
-  id superengineer >/dev/null 2>&1 || adduser -S -D -H -h "$CODE" -s /sbin/nologin -G superengineer superengineer
-else
-  id superengineer >/dev/null 2>&1 || useradd --system --home-dir "$CODE" --shell /usr/sbin/nologin superengineer
-fi
+# A user for each program (docs/database-passwords-design.md, step A): a process can read the environment and the
+# files of another one of the same user, and only the main app is to hold what it is given.
+system_user() { # system_user name home
+  if [ "$FAMILY" = alpine ]; then
+    getent group "$1" >/dev/null || addgroup -S "$1"
+    id "$1" >/dev/null 2>&1 || adduser -S -D -H -h "$2" -s /sbin/nologin -G "$1" "$1"
+  else
+    id "$1" >/dev/null 2>&1 || useradd --system --user-group --home-dir "$2" --shell /usr/sbin/nologin "$1"
+  fi
+}
+system_user superengineer "$CODE"
+system_user se-mcp /nonexistent
+system_user se-browser /var/lib/se-browser
 install -d -o superengineer -g superengineer -m 755 "$CODE" "$LOGS"
+# Chromium writes here; nobody else needs to.
+install -d -o se-browser -g se-browser -m 700 /var/lib/se-browser
+# OpenRC's logs, one owner each (systemd keeps its own).
+if [ "$FAMILY" = alpine ]; then
+  for log in mcp:se-mcp browser:se-browser; do
+    touch "$LOGS/${log%:*}.log" && chown "${log#*:}:${log#*:}" "$LOGS/${log%:*}.log"
+  done
+fi
 # The settings of the SSH tools (docs/ssh-tools-design.md). Empty, and the tools are off.
 install -d -m 755 /etc/super-engineer
 install -d -o root -g superengineer -m 750 /etc/super-engineer/ssh
@@ -362,7 +377,7 @@ After=super-engineer-platform.service
 Wants=super-engineer-platform.service
 
 [Service]
-User=superengineer
+User=se-mcp
 WorkingDirectory=$CODE
 Environment="FRONTEND_URL=http://127.0.0.1:8400/"
 EnvironmentFile=-/etc/super-engineer/mcp.env
@@ -404,7 +419,7 @@ E
 description="Super Engineer MCP server (Rust)"
 export FRONTEND_URL="http://127.0.0.1:8400/"
 command="$APP/mcp-server"
-command_user="superengineer:superengineer"
+command_user="se-mcp:se-mcp"
 directory="$CODE"
 supervisor="supervise-daemon"
 respawn_delay=5
@@ -465,12 +480,12 @@ Description=Super Engineer browser add-on (screen runner)
 After=super-engineer-platform.service nginx.service
 
 [Service]
-User=superengineer
+User=se-browser
 WorkingDirectory=$APP/screen-runner
 Environment=RUNNER_SITE=http://127.0.0.1:8400
 Environment=CHROMIUM_PATH=$BROWSER_BIN
 Environment=PLAYWRIGHT_BROWSERS_PATH=$APP/screen-runner/browsers
-Environment=HOME=/tmp
+Environment=HOME=/var/lib/se-browser
 ExecStart=$NODE_BIN $APP/screen-runner/runner.mjs
 Restart=on-failure
 RestartSec=5
@@ -488,10 +503,10 @@ E
 description="Super Engineer browser add-on (screen runner)"
 export RUNNER_SITE="http://127.0.0.1:8400"
 export CHROMIUM_PATH="$BROWSER_BIN"
-export HOME=/tmp
+export HOME=/var/lib/se-browser
 command="$NODE_BIN"
 command_args="$APP/screen-runner/runner.mjs"
-command_user="superengineer:superengineer"
+command_user="se-browser:se-browser"
 directory="$APP/screen-runner"
 supervisor="supervise-daemon"
 respawn_delay=5
@@ -506,6 +521,16 @@ E
   fi
   svc_enable super-engineer-browser
   svc_restart super-engineer-platform super-engineer-browser
+else
+  # The runner of an earlier install is kept; it must not stay the main app's user.
+  old=/etc/systemd/system/super-engineer-browser.service
+  [ "$FAMILY" = alpine ] && old=/etc/init.d/super-engineer-browser
+  if [ -f "$old" ]; then
+    sed -i -e 's/^User=superengineer$/User=se-browser/' -e 's/"superengineer:superengineer"/"se-browser:se-browser"/' \
+      -e 's#HOME=/tmp$#HOME=/var/lib/se-browser#' "$old"
+    [ "$FAMILY" = debian ] && systemctl daemon-reload
+    svc_restart super-engineer-browser
+  fi
 fi
 
 # ---------------------------------------------------------------- 7. Caddy, only when there is a public address

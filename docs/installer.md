@@ -42,7 +42,7 @@ do next. A random password is printed once and is not stored in plain text.
 | --- | --- | --- |
 | Packages | apt: nginx, git, `openjdk-21-jdk-headless`, PostgreSQL 17 from the PGDG repository | apk: nginx, `openjdk21-jdk`, `postgresql17`, libcap-utils |
 | Build | Maven (apt) and Node 24 (downloaded, checksum checked) | Maven and Node from apk |
-| Services | systemd units `super-engineer-platform` and `super-engineer-mcp`, run by the user `superengineer` | OpenRC scripts of the same names, run by `superengineer` under `supervise-daemon` |
+| Services | systemd units `super-engineer-platform` (user `superengineer`), `super-engineer-mcp` (`se-mcp`) and, with the browser add-on, `super-engineer-browser` (`se-browser`) | OpenRC scripts of the same names and users, under `supervise-daemon` |
 | Logs | `journalctl -u <service>` | `/var/log/super-engineer/*.log` (not rotated) |
 | Public address | Caddy from its apt repository | Caddy from apk, started by its own OpenRC script `super-engineer-caddy` |
 
