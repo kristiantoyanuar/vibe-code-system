@@ -50,6 +50,14 @@
   }
 }
 
+// A header entry's screen. The bar is 3rem high; what opens from a control may hang below it.
+.header-screen {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  padding: 0 $spacing-02;
+}
+
 .account {
   display: flex;
   flex-direction: column;

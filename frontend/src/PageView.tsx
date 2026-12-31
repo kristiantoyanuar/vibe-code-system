@@ -52,7 +52,7 @@ export function PageView({ name, params, draft = false }: { name: string; params
     return (
       <div {...mark}>
         {current?.bundle ? (
-          <ReactScreen key={JSON.stringify(params)} page={page} bundle={current.bundle} params={params} />
+          <ReactScreen key={JSON.stringify(params)} name={name} page={page} bundle={current.bundle} params={params} />
         ) : (
           <InlineNotification kind="error" lowContrast hideCloseButton title="The React screen bundle is missing" />
         )}

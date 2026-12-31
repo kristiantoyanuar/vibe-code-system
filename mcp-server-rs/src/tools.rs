@@ -145,7 +145,11 @@ impl Server {
             "menu_list" => api.get("/api/menus".into()).await,
             "menu_save" => {
                 let names = ["code", "title", "section", "screen", "requirements", "position", "reason"];
-                api.post("/api/menus", pick(a, &names)).await
+                let mut body = pick(a, &names);
+                if !arg("place").is_null() {
+                    body["place"] = arg("place").clone();
+                }
+                api.post("/api/menus", body).await
             }
             "menu_remove" => api.post(at("/api/menus/{}/remove", &["code"])?, pick(a, &["reason"])).await,
 
@@ -213,12 +217,19 @@ impl Server {
             "service_remove" => api.post(at("/api/services/{}/remove", &["name"])?, pick(a, &["reason"])).await,
 
             "screen_list" => api.get("/api/screens".into()).await,
-            "screen_get" => api.get(versioned("/api/screens/{}")?).await,
+            "screen_get" => {
+                let target = at("/api/screens/{}", &["name"])?;
+                api.get(query(target, a, &["version", "path", "files"])).await
+            }
             "screen_save" => {
                 api.put(at("/api/screens/{}/draft", &["name"])?, pick(a, &["definition", "reason"])).await
             }
             "screen_file_save" => {
-                api.put(at("/api/screens/{}/files", &["name"])?, pick(a, &["path", "content", "reason"])).await
+                let mut body = pick(a, &["path", "content", "reason"]);
+                if !arg("files").is_null() {
+                    body["files"] = arg("files").clone();
+                }
+                api.put(at("/api/screens/{}/files", &["name"])?, body).await
             }
             "screen_check" => api.post(at("/api/screens/{}/check", &["name"])?, json!({})).await,
             "screen_deploy" => {

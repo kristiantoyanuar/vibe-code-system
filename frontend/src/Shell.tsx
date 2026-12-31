@@ -18,13 +18,22 @@ import {
 } from "@carbon/react";
 import { useEffect, useState, type ReactNode } from "react";
 import type { Me, MenuEntry } from "./api";
+import { HeaderScreen } from "./HeaderScreen";
 import { pages } from "./pages";
 import { SideMenu } from "./SideMenu";
 
-type Props = { user: Me; hash: string; menu: MenuEntry[]; onSignOut: () => void; children: ReactNode };
+type Props = {
+  user: Me;
+  hash: string;
+  menu: MenuEntry[];
+  /** The screens shown in the header. */
+  headerScreens: string[];
+  onSignOut: () => void;
+  children: ReactNode;
+};
 
 /** The frame around every page of a signed-in user. */
-export function Shell({ user, hash, menu, onSignOut, children }: Props) {
+export function Shell({ user, hash, menu, headerScreens, onSignOut, children }: Props) {
   const [userMenu, setUserMenu] = useState(false);
   // Not Carbon's HeaderContainer: it rebuilds everything inside on each change, which empties the page's fields.
   const [isSideNavExpanded, setSideNavExpanded] = useState(false);
@@ -54,6 +63,9 @@ export function Shell({ user, hash, menu, onSignOut, children }: Props) {
             Super Engineer
           </HeaderName>
           <HeaderGlobalBar>
+            {headerScreens.map((name) => (
+              <HeaderScreen key={name} name={name} />
+            ))}
             <span className="header-user">{user.displayName}</span>
             <HeaderGlobalAction
               aria-label="Your account"
