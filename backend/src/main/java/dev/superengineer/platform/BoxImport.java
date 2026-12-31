@@ -347,7 +347,12 @@ class BoxImport {
             databases.create(admin, databases.staged());
             oid = databases.oid(admin, databases.staged());
         }
-        // Owners and grants are kept (no --no-owner, no --no-acl); the platform user is a superuser.
+        // Owners and grants are kept (no --no-owner, no --no-acl). The platform user is not a superuser, and pg_restore
+        // gives the engine's tables to app_runtime before it restores that login's right to the schema: give it first.
+        try (Connection staged = databases.connect(databases.staged());
+                var statement = staged.createStatement()) {
+            statement.execute("grant usage, create on schema public to app_runtime");
+        }
         List<String> command = List.of(environment.getProperty("import.pg-restore", "pg_restore"), "--no-password",
                 "--exit-on-error", "--single-transaction", "--host=" + databases.host(), "--port=" + databases.port(),
                 "--username=" + databases.user(), "--dbname=" + databases.staged(), dump.toString());

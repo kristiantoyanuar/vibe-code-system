@@ -49,7 +49,7 @@ Status: **Open**, **Fixed**, **Accepted** (the user decided to live with it). "C
 |---|---|---|---|---|
 | S1 | Critical | Public screen paths let anyone change screens | tried on a box | Fixed |
 | S2 | High | No limit on tries of the install password | tried in containers | Fixed for native installs; not on a box yet |
-| S3 | High | PostgreSQL trusts all local logins, superuser included | code reading | Fixed for native installs (steps A, B of `database-passwords-design.md`); C open; not on a box yet |
+| S3 | High | PostgreSQL trusts all local logins, superuser included | code reading | Fixed for native installs (`database-passwords-design.md`); not on a box yet |
 | S4 | High | A full-access AI client can be steered by text it reads | design | Open |
 | S5 | High | Releases and installer rest on one GitHub account | code reading | Open |
 | S6 | Medium | The SSH key is on the box | design | Open |

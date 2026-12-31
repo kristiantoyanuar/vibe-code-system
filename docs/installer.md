@@ -57,6 +57,7 @@ a box installed earlier changes over at its upgrade): `scram-sha-256` for every 
 system user `postgres` on the local socket (`su postgres -c psql`, `pg_dumpall` before an upgrade). A database login
 made by hand keeps working if it has a password. The old unmarked three-line form is removed when found; nothing else
 in the file is touched, and a begin marker without its end marker stops the installer rather than deleting the rest.
+`platform` is not a superuser (`box/db-roles.sql`).
 **To change a password:** edit `db.env` and run the installer again (letters and digits only).
 On Ubuntu/Debian a new machine's own
 automatic update may hold the package manager; the installer waits up to 10 minutes for it.

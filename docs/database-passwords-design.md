@@ -1,7 +1,7 @@
 # Database passwords (finding S3)
 
-Design, 31 December 2026, approved (A, B, C; native installs first). Steps A and B are built for native
-installs. C is not built. See `security-baseline.md`.
+Design, 31 December 2026, approved (A, B, C; native installs first). Steps A, B and C are built for native
+installs; the Docker box still has a superuser `platform` and no passwords. See `security-baseline.md`.
 
 ## Today
 
@@ -58,19 +58,22 @@ block is written while the old app still runs, which would cut it off during the
 
 ## Step C: `platform` stops being a superuser
 
-`platform` keeps `CREATEDB` (import makes and renames databases), owns the platform's database and tables, and becomes
-a member of `app_runtime` and `app_builder` (to grant, change owners and restore). The installer, as `postgres`, does
-what needs a superuser. `DatabaseSetup` no longer creates roles when they exist.
+`box/db-roles.sql`, run as `postgres` by the installer: `platform` is `NOSUPERUSER CREATEDB CREATEROLE` and a member of
+`app_runtime` and `app_builder` with the right to manage them (`CREATEROLE` reaches only roles it was given that right
+on). It keeps owning the database, so imports and migrations work as before.
 
-Risk: an import or a platform migration that needs a superuser would now fail. `BoxImportCheck`, `DatabaseCheck` and
-an import of a real export on a throwaway box must pass with the demoted user before this is installed.
+One change was needed: an import now grants `app_runtime` its right to schema `public` in the staged database before
+`pg_restore`, which gives it tables first.
+
+A platform migration that needs a superuser would now fail at start: `box/check.sh` runs every database check with
+the same roles, so it fails there first.
 
 ## Developer machine and checks
 
-With no password set, everything works as today (`trust` in the throwaway databases). One more run in `box/check.sh`
-uses a database with `scram-sha-256` and a non-superuser `platform`.
+A developer's Docker box works as before. `box/check.sh` sets every throwaway database up with `box/db-roles.sql`, and
+one more run (`PasswordCheck`) asks for passwords.
 
-Docker: passwords are made at the first start and kept in a volume; `start.sh` rewrites `pg_hba.conf` for data made
+Docker (not built): passwords are made at the first start and kept in a volume; `start.sh` rewrites `pg_hba.conf` for data made
 before this.
 
 ## Order

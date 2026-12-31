@@ -33,11 +33,18 @@ net="se-check-$$"
 db="$net-db"
 trap 'docker rm -f -v "$db" >/dev/null 2>&1; docker network rm "$net" >/dev/null 2>&1 || true' EXIT
 docker network create "$net" >/dev/null
+# A throwaway database whose logins are those of an installed box (box/db-roles.sql): the superuser is "postgres",
+# and "platform" owns the database "platform" without being one.
+start_db() { # start_db docker-options...
+  docker run -d --name "$db" --network "$net" "$@" -e POSTGRES_PASSWORD=check-postgres \
+    -v "$PWD/box/db-roles.sql:/docker-entrypoint-initdb.d/1-roles.sql:ro" \
+    -v "$PWD/box/check-database.sql:/docker-entrypoint-initdb.d/2-database.sql:ro" postgres:17 >/dev/null
+  # Over TCP it answers only once the set-up above is done.
+  for _ in $(seq 60); do docker exec "$db" pg_isready -q -h 127.0.0.1 -U platform -d platform && break; sleep 1; done
+}
 for check in RegistryCheck DatabaseCheck RequirementExperienceCheck ServiceCheck AuthCheck UserApiCheck AdminSignInCheck PublicPortCheck McpAccessCheck McpOAuthCheck SshCheck BoxExportCheck BoxImportCheck MenuCheck ScreenCheck ScreenTestCheck TestSessionCheck GitCheck TestCoverageCheck; do
   docker rm -f -v "$db" >/dev/null 2>&1 || true
-  docker run -d --name "$db" --network "$net" -e POSTGRES_USER=platform -e POSTGRES_DB=platform \
-    -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17 >/dev/null
-  for _ in $(seq 60); do docker exec "$db" pg_isready -q -h 127.0.0.1 -U platform && break; sleep 1; done
+  start_db -e POSTGRES_HOST_AUTH_METHOD=trust
   for phase in first restarted; do
     echo "== $check $phase"
     docker run --rm --network "$net" se-check java -cp 'target/classes:target/test-classes:run/BOOT-INF/lib/*' \
@@ -50,10 +57,9 @@ done
 # The same application on a database that asks for passwords, as an installed box does. The second builder password
 # has a quote in it, and replaces the first: a password is changed by a restart.
 docker rm -f -v "$db" >/dev/null 2>&1 || true
-docker run -d --name "$db" --network "$net" -e POSTGRES_USER=platform -e POSTGRES_DB=platform \
-  -e POSTGRES_PASSWORD=check-platform -e POSTGRES_HOST_AUTH_METHOD=scram-sha-256 \
-  -e POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256 postgres:17 >/dev/null
-for _ in $(seq 60); do docker exec "$db" pg_isready -q -h 127.0.0.1 -U platform && break; sleep 1; done
+start_db -e POSTGRES_HOST_AUTH_METHOD=scram-sha-256 -e POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256
+# The installer sets this one; the application sets the other two.
+echo "alter role platform password 'check-platform'" | docker exec -i "$db" psql -q -U postgres -v ON_ERROR_STOP=1
 for phase in "first check-builder" "restarted check-'quoted'"; do
   echo "== PasswordCheck ${phase%% *}"
   docker run --rm --network "$net" -e DB_PLATFORM_PASSWORD=check-platform -e DB_RUNTIME_PASSWORD=check-runtime \

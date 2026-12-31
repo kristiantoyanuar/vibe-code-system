@@ -175,7 +175,7 @@ svc_enable "$PG_SERVICE"
 svc_restart "$PG_SERVICE"
 for _ in $(seq 30); do pg_isready -q -h 127.0.0.1 -p 5432 && break; sleep 1; done
 pg_isready -q -h 127.0.0.1 -p 5432 || die "PostgreSQL does not answer."
-as_pg psql -tAc "select 1 from pg_roles where rolname='platform'" | grep -q 1 || as_pg createuser --superuser platform
+as_pg psql -tAc "select 1 from pg_roles where rolname='platform'" | grep -q 1 || as_pg createuser platform
 as_pg psql -tAc "select 1 from pg_database where datname='platform'" | grep -q 1 || as_pg createdb -O platform platform
 
 # ---------------------------------------------------------------- the MCP server's compiler
@@ -283,6 +283,8 @@ for name in DB_PLATFORM_PASSWORD DB_RUNTIME_PASSWORD DB_BUILDER_PASSWORD; do
 done
 # shellcheck disable=SC1090
 . "$DB_ENV"
+# The logins and what they may do; "platform" stops being a superuser here (also on a box installed before).
+as_pg psql -q -v ON_ERROR_STOP=1 >/dev/null < "$SRC/box/db-roles.sql" || die "Could not set up the database logins."
 # On stdin, not on a command line. The other two logins get theirs from the app when it starts.
 printf "alter role platform password '%s';\n" "$DB_PLATFORM_PASSWORD" | as_pg psql -q -v ON_ERROR_STOP=1 >/dev/null \
   || die "Could not set the database password."
