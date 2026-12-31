@@ -87,7 +87,7 @@ export function Releases({ selected, refresh }: Props) {
         ))}
       </div>
       <p><b>Blocking:</b> <Blockers summary={summary} /></p>
-      <p><a href={`#quality?release=${selected}`}>Coverage of this release</a></p>
+      <p><a href={`#quality?release=${selected}`}>Coverage of this release</a> · <a href={`#specification?release=${selected}`}>Specification of this release</a></p>
       {summary.questions.length > 0 && (
         <>
           <h3>Open questions</h3>

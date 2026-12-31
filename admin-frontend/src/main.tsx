@@ -12,6 +12,8 @@ import { Overview } from "./Overview";
 import { Permissions } from "./Permissions";
 import { Quality } from "./Quality";
 import { Releases } from "./Releases";
+import { TechnicalReference } from "./Reference";
+import { Specification } from "./Specification";
 import { Screens } from "./Screens";
 import { Requirements } from "./Requirements";
 import { RequirementViews } from "./RequirementViews";
@@ -57,6 +59,8 @@ function Tabs({ user, problem, onSignOut }: { user: Me; problem: string; onSignO
       {current === "tracker" && <Tracker selected={selected} params={params} refresh={refresh} lead={lead} />}
       {current === "quality" && <Quality selected={selected} params={params} refresh={refresh} />}
       {current === "permissions" && <Permissions selected={selected} params={params} refresh={refresh} />}
+      {current === "specification" && <Specification params={params} refresh={refresh} />}
+      {current === "reference" && <TechnicalReference refresh={refresh} />}
       {current === "releases" && <Releases selected={selected} refresh={refresh} />}
       {current === "users" && <Users refresh={refresh} />}
       {current === "datamodel" && <DataModel selected={selected} params={params} refresh={refresh} />}

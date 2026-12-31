@@ -15,6 +15,8 @@ if command -v node >/dev/null; then
   node admin-frontend/checks/screens.check.ts 2>&1 | grep -E '^FAILED| checks, ' || { echo "screens.check.ts failed"; exit 1; }
   echo "== releases.check.ts"
   node admin-frontend/checks/releases.check.ts 2>&1 | grep -E '^FAILED| checks, ' || { echo "releases.check.ts failed"; exit 1; }
+  echo "== specification.check.ts"
+  node admin-frontend/checks/specification.check.ts 2>&1 | grep -E '^FAILED| checks, ' || { echo "specification.check.ts failed"; exit 1; }
 else
   echo "== coverage.check.ts skipped: node not found"
 fi
