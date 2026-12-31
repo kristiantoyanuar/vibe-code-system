@@ -206,8 +206,8 @@ app, and tests that commit (quality plan section 4).
 All seven steps of section 7, with the recommendations of section 8: Test and Docs are sections, a missing guide page is
 a warning on a release, and MCP access is changed from its page.
 
-- Tables: `V27` (test catalog), `V28` (suites and runs), `V29` (guide pages). `V26` is left to branch `tool-changes`,
-  which should be merged first: once a box has `V29`, Flyway refuses a later `V26`.
+- Tables: `V27` (test catalog), `V28` (suites and runs), `V29` (guide pages). `V26` is the menu header's
+  (`tool-changes`).
 - MCP tools: `test_case_list`, `test_case_get`, `test_run_list`, `test_run_get`, `test_status`, `test_suite_list`,
   `test_suite_get`, `test_suite_save`, `test_suite_publish`, `test_run_start`, `doc_list`, `doc_get`, `doc_save`,
   `doc_remove`.

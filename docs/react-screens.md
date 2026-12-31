@@ -20,7 +20,10 @@ Use `screen_save` to create a project or replace several files together. The `de
 }
 ```
 
-- `screen_file_save` replaces one file by relative path. Omit `content` to remove it. `screen_get` reads the source and scenarios of the draft or a numbered version.
+- For an existing React draft, `screen_save` without `files` keeps them. Send all the settings: a left out `apis`, `opens` or `params` is removed.
+- `screen_file_save` replaces one file by relative path. Omit `content` to remove it. With `files` (a map of path to content, `null` to remove) it changes several at once, all or none.
+- `screen_get` reads the source and scenarios of the draft or a numbered version. `files: false` leaves the contents out and lists `fileNames` with their sizes; `path` answers that one file as `file`.
+- A screen can also be shown in the header: `menu_save` with `place: "header"` (`menus.md`). Each screen's stylesheet reaches its own content only.
 - `screen_check` verifies the declared routes and destinations, then bundles the code. The build reports syntax and import errors. The compiler transpiles TypeScript, so a project can run a separate type check during local development.
 - `screen_preview` renders a compiled draft or the live version as a selected role. `screen_test` runs saved scenarios. Both use the optional browser add-on. React scenarios inspect the mounted screen and can click buttons or table rows. The runner blocks writes at the network layer.
 - `screen_deploy` builds the current draft, runs the gate against that bundle, then stores the source and bundle and switches the live version in one transaction. A failed build or gate keeps serving the previous version. `dry_run` builds and reports what would be tested.

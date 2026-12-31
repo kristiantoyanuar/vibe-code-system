@@ -403,6 +403,63 @@ final class ScreenCheck {
                 "updated");
 
         gitCopy();
+        projectEdits();
+    }
+
+    /** Small changes to a React draft: settings without files, several files, and reading less. */
+    private static void projectEdits() throws Exception {
+        String screen = "/api/screens/project";
+        String code = "export default () => <h1>One</h1>";
+        Map<String, Object> project = Map.of("kind", "react", "title", "Project",
+                "apis", List.of("GET /api/s/journal/entries"),
+                "files", Map.of("Screen.tsx", code, "style.css", "h1 { color: blue; }"));
+        Map<String, Object> settings = Map.of("kind", "react", "title", "Renamed",
+                "apis", List.of("GET /api/s/journal/entries/{id}"));
+        expect(put(screen + "/draft", Map.of("definition", settings, "reason", "no files yet")), 400,
+                "files: provide 1 to 100");
+        expect(put(screen + "/draft", Map.of("definition", project, "reason", "a project")), 200, "created");
+
+        expect(put(screen + "/draft", Map.of("definition", settings, "reason", "settings")), 200, "entries/{id}");
+        JsonNode saved = json.readTree(get(screen, null).body()).path("definition");
+        check(saved.path("title").asText().equals("Renamed") && saved.path("files").size() == 2
+                && saved.path("files").path("Screen.tsx").asText().equals(code), "the files are kept: " + saved);
+        // As text too; a setting left out is removed, and an empty files is not the same as none.
+        expect(put(screen + "/draft", Map.of("definition", "{\"kind\":\"react\",\"title\":\"Text\"}",
+                "reason", "as text")), 200, "\"apis\":[]");
+        check(json.readTree(get(screen, null).body()).path("definition").path("files").size() == 2, "kept from text");
+        expect(put(screen + "/draft", Map.of("definition", Map.of("kind", "react", "title", "x", "files", Map.of()),
+                "reason", "empty")), 400, "files: provide 1 to 100");
+
+        Map<String, Object> changes = new java.util.LinkedHashMap<>();
+        changes.put("style.css", null);
+        changes.put("Screen.tsx", code.replace("One", "Two"));
+        changes.put("part.ts", "export const part = 1");
+        expect(put(screen + "/files", Map.of("files", changes, "reason", "several")), 200, "updated");
+        saved = json.readTree(get(screen, null).body()).path("definition").path("files");
+        check(saved.size() == 2 && saved.has("part.ts") && !saved.has("style.css")
+                && saved.path("Screen.tsx").asText().contains("Two"), "added, replaced and removed: " + saved);
+        String before = get(screen, null).body();
+        expect(put(screen + "/files", Map.of("files", Map.of("part.ts", "2", "../bad.ts", "3"), "reason", "one bad")),
+                400, "unsupported path");
+        expect(put(screen + "/files", Map.of("files", Map.of("part.ts", 5), "reason", "a number")), 400,
+                "content must be a string");
+        expect(put(screen + "/files", Map.of("files", Map.of(), "reason", "nothing")), 400, "files is an object");
+        expect(put(screen + "/files", Map.of("files", changes, "path", "part.ts", "reason", "both")), 400,
+                "give path");
+        expect(put(screen + "/files", Map.of("reason", "neither")), 400, "give path");
+        check(before.equals(get(screen, null).body()), "a refused change leaves the draft as it was");
+        expect(put(screen + "/files", Map.of("path", "part.ts", "reason", "one, as before")), 200, "updated");
+
+        HttpResponse<String> bare = get(screen + "?files=false", null);
+        expect(bare, 200, "\"fileNames\":{\"Screen.tsx\":" + code.length() + "}");
+        check(!json.readTree(bare.body()).path("definition").has("files") && !bare.body().contains("<h1>"),
+                "no contents: " + bare.body());
+        JsonNode one = json.readTree(get(screen + "?path=Screen.tsx", null).body());
+        check(one.path("file").path("content").asText().contains("Two") && !one.path("definition").has("files"),
+                "one file: " + one);
+        expect(get(screen + "?path=part.ts", null), 404, "no file 'part.ts'");
+        expect(get("/api/screens/journal-list?path=Screen.tsx", null), 400, "not a React project");
+        expect(get("/api/screens/journal-list?files=false", null), 200, "\"kind\":\"table\"");
     }
 
     private static void restarted(ConfigurableApplicationContext app) throws Exception {

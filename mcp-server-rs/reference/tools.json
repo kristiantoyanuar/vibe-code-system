@@ -356,7 +356,7 @@
   {
     "name": "menu_save",
     "title": "menu_save",
-    "description": "Add a menu entry, or change one. It names requirements: users with a role that has an agreed 'can' link to one of them see it. The requirements' module is its group, and a section is a heading inside the group. It is used at once. With a screen (a deployed screen, see screen_list) the entry opens it; without one it opens a placeholder page. It does not count as implementing a requirement. Do this only after the user agrees.",
+    "description": "Add a menu entry, or change one. It names requirements: users with a role that has an agreed 'can' link to one of them see it. The requirements' module is its group, and a section is a heading inside the group. It is used at once. With a screen (a deployed screen, see screen_list) the entry opens it; without one it opens a placeholder page. With place=header the entry is not in the side menu: its screen, which must be a React screen, is shown in the top bar on every page, for the roles that see the entry (at most 3). A header screen must be small (the bar is 3rem high), runs for its users on every page, is left out of screen tests and previews of other screens, and shows a new version after a reload. It does not count as implementing a requirement. Do this only after the user agrees.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -387,6 +387,14 @@
           "type": "integer",
           "format": "int32",
           "description": "Order within its group, lowest first; a new entry goes last if left out"
+        },
+        "place": {
+          "type": "string",
+          "enum": [
+            "side",
+            "header"
+          ],
+          "description": "side (the side menu, the default for a new entry) or header (the screen is shown in the top bar); left out keeps it"
         },
         "reason": {
           "type": "string",
@@ -1125,7 +1133,7 @@
   {
     "name": "screen_file_save",
     "title": "screen_file_save",
-    "description": "Add, replace or remove a file in an existing React screen draft. Use screen_save with kind react and all files to create a project or update several files atomically.",
+    "description": "Add, replace or remove files in an existing React screen draft: one with path and content, or several with files, all or none. Settings (apis, opens, title, params) are changed with screen_save without files.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1141,6 +1149,10 @@
           "type": "string",
           "description": "Complete file content, or omit to remove the file"
         },
+        "files": {
+          "type": "object",
+          "description": "Several files instead of path and content: a map of path to complete content, null to remove that file"
+        },
         "reason": {
           "type": "string",
           "description": "Why, in words that will make sense later; the change record keeps it"
@@ -1148,7 +1160,6 @@
       },
       "required": [
         "name",
-        "path",
         "reason"
       ]
     },
@@ -1163,7 +1174,7 @@
   {
     "name": "screen_get",
     "title": "screen_get",
-    "description": "One screen: the page and project files of its draft (or a deployed version) and its history. Use screen_deploy with from_version to publish an earlier version again.",
+    "description": "One screen: the page and project files of its draft (or a deployed version) and its history. A React project can be large: use files=false to get its settings and fileNames without contents, or path to get one file (answered as file). Use screen_deploy with from_version to publish an earlier version again.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1175,6 +1186,14 @@
           "type": "integer",
           "format": "int32",
           "description": "Deployed version to read"
+        },
+        "path": {
+          "type": "string",
+          "description": "Read only this file of a React project; the other contents are left out"
+        },
+        "files": {
+          "type": "boolean",
+          "description": "false leaves a React project's file contents out and lists fileNames with their sizes"
         }
       },
       "required": [
@@ -1275,7 +1294,7 @@
   {
     "name": "screen_save",
     "title": "screen_save",
-    "description": "Create a screen or replace its draft with the whole page. The format is checked and a mistake is refused with the key named; nothing is stored then. Nothing is shown to users until screen_deploy. To upload a React project, provide {kind:'react',title,files,apis?,opens?,params?}. files maps paths to complete text (base64 for images and fonts). Screen.tsx must export the default component, which receives {params, request(method,path,body?), open(screen,params?)}. Declare allowed service routes in apis and navigation destinations in opens. For npm dependencies upload package.json and a registry-only package-lock.json together. For a declarative screen, use one JSON object with kind (table, form or detail) and title. Unknown keys are refused. An API is written 'METHOD /api/s/<service>/<path>' and must exist in a live or draft service; {id} in an address is filled from the screen's parameters. Text is plain: no HTML, no script, no addresses outside the box; up to 200 characters, titles 80, labels 60. A page is up to 64 KiB. Formats: text, number, date, datetime, money, tag, boolean. table: source {api: GET}, columns [{field, title, format?}], filters? [{field, title?, type: select|text, options (select)}] (sent as query parameters), rowAction? {open: <screen>, param?: id} (the row's field 'param' is passed to that screen), actions? [{label, open}] (buttons), pageSize? 5-100. The API answers a list of objects, or an object with a 'rows' list. form: load? {api: GET} (fills the fields), fields [{name, label, type: text|textarea|number|date|select|checkbox, required?, options (select), help?, max?}], submit {api: POST|PUT|PATCH, label?, open?} (the values are sent as a JSON object; open is the screen shown afterwards). detail: source {api: GET}, fields [{field, title, format?}], actions? [{label, api: POST|PUT|PATCH|DELETE?, confirm?, open?, style?: primary|secondary|danger}]. Example: {\"kind\":\"table\",\"title\":\"Journals\",\"source\":{\"api\":\"GET /api/s/journal/entries\"},\"columns\":[{\"field\":\"number\",\"title\":\"No.\"},{\"field\":\"status\",\"title\":\"Status\",\"format\":\"tag\"}],\"rowAction\":{\"open\":\"journal-detail\",\"param\":\"id\"}}",
+    "description": "Create a screen or replace its draft with the whole page. The format is checked and a mistake is refused with the key named; nothing is stored then. Nothing is shown to users until screen_deploy. To upload a React project, provide {kind:'react',title,files,apis?,opens?,params?}. For an existing React draft, leave out files to keep them and change only the settings; send all the settings, since a left out apis, opens or params is removed. files maps paths to complete text (base64 for images and fonts). Screen.tsx must export the default component, which receives {params, request(method,path,body?), open(screen,params?)}. Declare allowed service routes in apis and navigation destinations in opens. For npm dependencies upload package.json and a registry-only package-lock.json together. For a declarative screen, use one JSON object with kind (table, form or detail) and title. Unknown keys are refused. An API is written 'METHOD /api/s/<service>/<path>' and must exist in a live or draft service; {id} in an address is filled from the screen's parameters. Text is plain: no HTML, no script, no addresses outside the box; up to 200 characters, titles 80, labels 60. A page is up to 64 KiB. Formats: text, number, date, datetime, money, tag, boolean. table: source {api: GET}, columns [{field, title, format?}], filters? [{field, title?, type: select|text, options (select)}] (sent as query parameters), rowAction? {open: <screen>, param?: id} (the row's field 'param' is passed to that screen), actions? [{label, open}] (buttons), pageSize? 5-100. The API answers a list of objects, or an object with a 'rows' list. form: load? {api: GET} (fills the fields), fields [{name, label, type: text|textarea|number|date|select|checkbox, required?, options (select), help?, max?}], submit {api: POST|PUT|PATCH, label?, open?} (the values are sent as a JSON object; open is the screen shown afterwards). detail: source {api: GET}, fields [{field, title, format?}], actions? [{label, api: POST|PUT|PATCH|DELETE?, confirm?, open?, style?: primary|secondary|danger}]. Example: {\"kind\":\"table\",\"title\":\"Journals\",\"source\":{\"api\":\"GET /api/s/journal/entries\"},\"columns\":[{\"field\":\"number\",\"title\":\"No.\"},{\"field\":\"status\",\"title\":\"Status\",\"format\":\"tag\"}],\"rowAction\":{\"open\":\"journal-detail\",\"param\":\"id\"}}",
     "inputSchema": {
       "type": "object",
       "properties": {

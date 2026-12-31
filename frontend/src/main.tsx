@@ -50,7 +50,19 @@ function App() {
   }, [load]);
 
   const code = menuCodeAt(hash);
-  const entry = entries?.find((found) => found.code === code);
+  const sideEntries = useMemo(() => entries?.filter((found) => found.place !== "header") ?? [], [entries]);
+  // A test sign-in (screen_preview, screen_test) sees the screen under test alone, without the header's screens.
+  const headerScreens = useMemo(
+    () =>
+      user?.username.startsWith("test.")
+        ? []
+        : [...new Set((entries ?? [])
+            .filter((found) => found.place === "header")
+            .sort((a, b) => a.position - b.position)
+            .flatMap((found) => (found.screen ? [found.screen] : [])))],
+    [entries, user],
+  );
+  const entry = sideEntries.find((found) => found.code === code);
   const opened = useMemo(() => screenAt(hash), [hash]);
   const page = pageAt(hash);
   const title = opened ? "Screen" : code === undefined ? page.title : (entry?.title ?? "Not available");
@@ -100,7 +112,7 @@ function App() {
   }
 
   return (
-    <Shell user={user} hash={code === undefined && !opened ? page.hash : hash} menu={entries ?? []} onSignOut={leave}>
+    <Shell user={user} hash={code === undefined && !opened ? page.hash : hash} menu={sideEntries} headerScreens={headerScreens} onSignOut={leave}>
       {alert}
       {opened ? (
         <PageView key={hash} name={opened.name} params={opened.params} draft={opened.draft} />

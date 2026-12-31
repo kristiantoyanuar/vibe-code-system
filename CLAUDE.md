@@ -42,6 +42,9 @@ SSH tools (`docs/ssh-tools-design.md`, 2026-12-31, awaits review): `ssh_run`, `s
 `ssh_job_list`, `ssh_job_get`, `ssh_job_output`, `ssh_job_stop` on one remote server (user decision), full MCP access only;
 jobs run detached there, records in `adm_ssh_job` (`V25`), scripts in `backend/src/main/resources/ssh/`; off until the
 three files are in `/etc/super-engineer/ssh`. Not yet run against the user's server.
+Tool changes (`docs/tool-changes-design.md`, branch `tool-changes`, 2026-12-31, awaits review): `screen_save` without
+`files` keeps them, `screen_file_save` takes `files`, `screen_get` has `path` and `files`; `menu_save` has `place`
+(`header` shows the screen in the top bar; `V26`).
 Ahead of step 2: `docs/requirements-organisation-design.md` (change record, `depends_on`, priority and
 release and the admin tree with a Changes tab done 2026-11-27). The user has another agent working on GL content
 and the data model, so check recent changes before restarting the box.
