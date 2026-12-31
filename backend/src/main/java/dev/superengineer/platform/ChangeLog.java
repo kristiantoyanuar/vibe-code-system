@@ -22,14 +22,14 @@ class ChangeLog {
             select c.id, c.reason, c.created_at::text as created_at,
                    e.entity, e.field,
                    -- A service's file can be long: only its size is listed. The whole of it is read by entry number.
-                   case when e.entity in ('service', 'screen') and e.field like '%.%' then e.id end as entry,
-                   case when e.entity in ('service', 'screen') and e.field like '%.%' and e.old_value is not null
+                   case when e.entity in ('service', 'screen', 'doc') and e.field like '%.%' then e.id end as entry,
+                   case when e.entity in ('service', 'screen', 'doc') and e.field like '%.%' and e.old_value is not null
                         then (length(rtrim(e.old_value, E'\\n')) - length(replace(rtrim(e.old_value, E'\\n'), E'\\n', ''))
                               + 1) || ' lines' else e.old_value end as old_value,
-                   case when e.entity in ('service', 'screen') and e.field like '%.%' and e.new_value is not null
+                   case when e.entity in ('service', 'screen', 'doc') and e.field like '%.%' and e.new_value is not null
                         then (length(rtrim(e.new_value, E'\\n')) - length(replace(rtrim(e.new_value, E'\\n'), E'\\n', ''))
                               + 1) || ' lines' else e.new_value end as new_value,
-                   coalesce(i.code, f.code || ' ' || l.relation || ' ' || t.code, m.code, r.code, e.service, e.menu, e.screen) as code
+                   coalesce(i.code, f.code || ' ' || l.relation || ' ' || t.code, m.code, r.code, e.service, e.menu, e.screen, e.doc) as code
             from req_change c
             join req_change_entry e on e.change_id = c.id
             left join req_item i on i.id = e.item_id
@@ -61,10 +61,27 @@ class ChangeLog {
                 itemId, itemId, itemId));
     }
 
+    /** The changes of these items and of the links on them, newest first: a release's notes. */
+    List<Map<String, Object>> of(List<Long> items, int limit) {
+        if (items.isEmpty()) {
+            return List.of();
+        }
+        String marks = String.join(", ", items.stream().map(id -> "?").toList());
+        String where = "where e.field <> 'review_flag' and (e.item_id in (" + marks + ") or l.to_item in (" + marks + "))";
+        String ids = "select distinct id from (" + ENTRIES + where + ") matching order by id desc limit ?";
+        List<Object> twice = new ArrayList<>(items);
+        twice.addAll(items);
+        List<Object> all = new ArrayList<>(twice);
+        all.addAll(twice);
+        all.add(limit);
+        return changes(jdbc.queryForList(
+                ENTRIES + where + " and c.id in (" + ids + ") order by c.id desc, e.id", all.toArray()));
+    }
+
     /** One entry with its whole old and new value. */
     Map<String, Object> entry(long id) {
         return jdbc.queryForList("""
-                select e.entity, coalesce(e.service, e.screen, '') as service, e.field, e.old_value, e.new_value
+                select e.entity, coalesce(e.service, e.screen, e.doc, '') as service, e.field, e.old_value, e.new_value
                 from req_change_entry e where e.id = ?""", id)
                 .stream().findFirst().orElseThrow(() -> notFound("no such entry"));
     }
@@ -81,10 +98,11 @@ class ChangeLog {
         if (kind != null && !kind.isBlank()) {
             where.append(switch (kind) {
                 case "services" -> " and e.entity = 'service'";
-                case "requirements" -> " and e.entity not in ('service', 'menu', 'screen')";
+                case "requirements" -> " and e.entity not in ('service', 'menu', 'screen', 'doc')";
                 case "menus" -> " and e.entity = 'menu'";
                 case "screens" -> " and e.entity = 'screen'";
-                default -> throw bad("kind is requirements, services, menus or screens");
+                case "guide" -> " and e.entity = 'doc'";
+                default -> throw bad("kind is requirements, services, menus, screens or guide");
             });
         }
         if (code != null && !code.isBlank()) {

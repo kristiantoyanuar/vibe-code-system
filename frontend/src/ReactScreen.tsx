@@ -48,7 +48,16 @@ function navigationParams(value: unknown): Record<string, string> | undefined {
   return Object.fromEntries(entries);
 }
 
-export function ReactScreen({ page, bundle, params }: { page: ReactManifest; bundle: ScreenBundle; params: Params }) {
+type Props = {
+  name: string;
+  page: ReactManifest;
+  bundle: ScreenBundle;
+  params: Params;
+  /** Shown in the header: nothing while it loads or when it fails, and not marked as the page's screen. */
+  inHeader?: boolean;
+};
+
+export function ReactScreen({ name, page, bundle, params, inHeader = false }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [problem, setProblem] = useState("");
@@ -62,6 +71,7 @@ export function ReactScreen({ page, bundle, params }: { page: ReactManifest; bun
 
     function failed(error: unknown) {
       if (!active) return;
+      if (inHeader) console.error(`Header screen ${name}:`, error);
       setProblem((error instanceof Error ? error.message : String(error)).slice(0, 500));
       setStatus("error");
     }
@@ -108,14 +118,32 @@ export function ReactScreen({ page, bundle, params }: { page: ReactManifest; bun
       // Dispose the project's React root after the host finishes its current commit.
       if (unmount) queueMicrotask(unmount);
     };
-  }, [bundle, page, params]);
+  }, [bundle, page, params, name, inHeader]);
+
+  // Each screen's stylesheet reaches its own content only, also when the header shows another screen.
+  const content = (
+    <>
+      <div className="react-screen__content" data-screen-css={name} ref={container} />
+      {bundle.runtime === "inline" && bundle.css && (
+        <style>{`@scope (.react-screen__content[data-screen-css="${name}"]) { ${bundle.css} }`}</style>
+      )}
+    </>
+  );
+
+  // The browser add-on's runner looks for data-react-screen: a header screen must not answer to it.
+  if (inHeader) {
+    return (
+      <section className="header-screen" data-header-screen={name} aria-label={page.title} hidden={status === "error"}>
+        {content}
+      </section>
+    );
+  }
 
   return (
     <section data-react-screen={status} aria-label={page.title}>
       {status === "loading" && <Loading description="Loading" withOverlay={false} />}
       {status === "error" && <InlineNotification kind="error" lowContrast hideCloseButton title={problem} />}
-      <div className="react-screen__content" ref={container} />
-      {bundle.runtime === "inline" && bundle.css && <style>{`@scope (.react-screen__content) { ${bundle.css} }`}</style>}
+      {content}
     </section>
   );
 }

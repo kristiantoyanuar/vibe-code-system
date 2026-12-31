@@ -1,6 +1,6 @@
 # Changes to existing MCP tools
 
-31 December 2026. **Proposal. Nothing is built.**
+31 December 2026. **Both steps are built on branch `tool-changes` and await review. Not released or installed.**
 
 ## Why
 
@@ -43,7 +43,9 @@ All changes are applied to the draft and checked once. If the result is refused,
 | --- | --- |
 | neither | As now |
 | `files: false` | The settings without `definition.files`, plus `fileNames` with each file's size |
-| `path` | As `files: false`, plus that one file's content |
+| `path` | As `files: false`, plus that one file as `file: {path, content}` |
+
+The one file is kept out of `definition` so that sending the definition back cannot drop the other files.
 
 Both work with `version`. `path` for a file that does not exist, or for a screen that is not React, is refused.
 
@@ -56,8 +58,8 @@ An answer with `files: false` can be edited and sent back to `screen_save`, whic
 - `ScreenController.java`: `get`, `save`, `saveFile` and the `ProjectFile` record.
 - `ScreenCheck.java`: the cases below.
 - `docs/react-screens.md`.
-- `mcp-server-rs/compare-with-java.py` compares with the old Java server, which does not get these inputs. Check
-  whether it needs to allow for the difference.
+- `mcp-server-rs/compare-with-java.py`: the four changed tools are left out of the tool list comparison; their old
+  calls are still compared.
 
 No database change.
 
@@ -95,12 +97,27 @@ Rules:
 The application's builder makes it with the existing tools:
 
 1. A small React screen with `GET` and `PUT /api/s/access/language` in `apis`.
-2. On load it reads the user's language. If it differs from `localStorage` `vf-lang`, it writes it and reloads the page.
+2. On load it reads the user's language. If it is `en` or `id` and differs from `localStorage` `vf-lang`, it writes it
+   and reloads the page. Without the `en` or `id` check, a user with no saved language could reload for ever.
 3. On a change it saves with `PUT`, writes `vf-lang` and reloads.
 4. `menu_save` with `place: "header"`.
 
 Converted screens keep reading `vf-lang`. They do not need the language routes, except a screen that sets the company
 default. A reload loses whatever was typed and not saved.
+
+## Found while building
+
+- Screen stylesheets were all scoped to one class, so two screens on a page would have styled each other. Each is now
+  scoped to its screen's name.
+- The test runner finds the screen under test by `data-react-screen`. A header screen does not carry it, and a test
+  sign-in (`test.<role>`) shows no header screens at all.
+
+## Verified
+
+- The `box/check.sh` checks all pass (run in parts, under another image tag, beside another session).
+- In headless Chrome with a throwaway database: the header switch saves and reloads, the language comes back from the
+  service after `vf-lang` is cleared, and no styles leak either way.
+- Not run: the test sign-in rule with the browser add-on, and an installed box.
 
 ## Limits
 
@@ -115,7 +132,7 @@ default. A reload loses whatever was typed and not saved.
 1. Step 1, then review.
 2. Step 2, then review.
 
-Work starts on its own branch after the uncommitted work on `security-password-headers` is committed. An installed box
+The work is on its own branch. An installed box
 gets the changes only with a new release (`docs/installer.md`). An MCP client may need to reconnect to see the new
 inputs.
 

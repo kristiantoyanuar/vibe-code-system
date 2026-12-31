@@ -6,7 +6,7 @@ const SHARED = ["module", "release", "priority", "text", "lens", "type"];
 
 type Props = { current: Tab; selected?: string; params: URLSearchParams };
 
-/** Tree, Board and Tests are one place: the same requirements, the same narrowing, a different question. */
+/** Tree and Board are one place: the same requirements, the same narrowing, a different question. */
 export function RequirementViews({ current, selected, params }: Props) {
   const go = (tab: string) => {
     const carried = new URLSearchParams();

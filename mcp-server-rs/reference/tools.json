@@ -20,7 +20,7 @@
         },
         "kind": {
           "type": "string",
-          "description": "'requirements', 'services' or 'menus' to list only those"
+          "description": "'requirements', 'services', 'menus', 'screens' or 'guide' to list only those"
         },
         "since": {
           "type": "string",
@@ -356,7 +356,7 @@
   {
     "name": "menu_save",
     "title": "menu_save",
-    "description": "Add a menu entry, or change one. It names requirements: users with a role that has an agreed 'can' link to one of them see it. The requirements' module is its group, and a section is a heading inside the group. It is used at once. With a screen (a deployed screen, see screen_list) the entry opens it; without one it opens a placeholder page. It does not count as implementing a requirement. Do this only after the user agrees.",
+    "description": "Add a menu entry, or change one. It names requirements: users with a role that has an agreed 'can' link to one of them see it. The requirements' module is its group, and a section is a heading inside the group. It is used at once. With a screen (a deployed screen, see screen_list) the entry opens it; without one it opens a placeholder page. With place=header the entry is not in the side menu: its screen, which must be a React screen, is shown in the top bar on every page, for the roles that see the entry (at most 3). A header screen must be small (the bar is 3rem high), runs for its users on every page, is left out of screen tests and previews of other screens, and shows a new version after a reload. It does not count as implementing a requirement. Do this only after the user agrees.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -387,6 +387,14 @@
           "type": "integer",
           "format": "int32",
           "description": "Order within its group, lowest first; a new entry goes last if left out"
+        },
+        "place": {
+          "type": "string",
+          "enum": [
+            "side",
+            "header"
+          ],
+          "description": "side (the side menu, the default for a new entry) or header (the screen is shown in the top bar); left out keeps it"
         },
         "reason": {
           "type": "string",
@@ -1125,7 +1133,7 @@
   {
     "name": "screen_file_save",
     "title": "screen_file_save",
-    "description": "Add, replace or remove a file in an existing React screen draft. Use screen_save with kind react and all files to create a project or update several files atomically.",
+    "description": "Add, replace or remove files in an existing React screen draft: one with path and content, or several with files, all or none. Settings (apis, opens, title, params) are changed with screen_save without files.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1141,6 +1149,10 @@
           "type": "string",
           "description": "Complete file content, or omit to remove the file"
         },
+        "files": {
+          "type": "object",
+          "description": "Several files instead of path and content: a map of path to complete content, null to remove that file"
+        },
         "reason": {
           "type": "string",
           "description": "Why, in words that will make sense later; the change record keeps it"
@@ -1148,7 +1160,6 @@
       },
       "required": [
         "name",
-        "path",
         "reason"
       ]
     },
@@ -1163,7 +1174,7 @@
   {
     "name": "screen_get",
     "title": "screen_get",
-    "description": "One screen: the page and project files of its draft (or a deployed version) and its history. Use screen_deploy with from_version to publish an earlier version again.",
+    "description": "One screen: the page and project files of its draft (or a deployed version) and its history. A React project can be large: use files=false to get its settings and fileNames without contents, or path to get one file (answered as file). Use screen_deploy with from_version to publish an earlier version again.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1175,6 +1186,14 @@
           "type": "integer",
           "format": "int32",
           "description": "Deployed version to read"
+        },
+        "path": {
+          "type": "string",
+          "description": "Read only this file of a React project; the other contents are left out"
+        },
+        "files": {
+          "type": "boolean",
+          "description": "false leaves a React project's file contents out and lists fileNames with their sizes"
         }
       },
       "required": [
@@ -1275,7 +1294,7 @@
   {
     "name": "screen_save",
     "title": "screen_save",
-    "description": "Create a screen or replace its draft with the whole page. The format is checked and a mistake is refused with the key named; nothing is stored then. Nothing is shown to users until screen_deploy. To upload a React project, provide {kind:'react',title,files,apis?,opens?,params?}. files maps paths to complete text (base64 for images and fonts). Screen.tsx must export the default component, which receives {params, request(method,path,body?), open(screen,params?)}. Declare allowed service routes in apis and navigation destinations in opens. For npm dependencies upload package.json and a registry-only package-lock.json together. For a declarative screen, use one JSON object with kind (table, form or detail) and title. Unknown keys are refused. An API is written 'METHOD /api/s/<service>/<path>' and must exist in a live or draft service; {id} in an address is filled from the screen's parameters. Text is plain: no HTML, no script, no addresses outside the box; up to 200 characters, titles 80, labels 60. A page is up to 64 KiB. Formats: text, number, date, datetime, money, tag, boolean. table: source {api: GET}, columns [{field, title, format?}], filters? [{field, title?, type: select|text, options (select)}] (sent as query parameters), rowAction? {open: <screen>, param?: id} (the row's field 'param' is passed to that screen), actions? [{label, open}] (buttons), pageSize? 5-100. The API answers a list of objects, or an object with a 'rows' list. form: load? {api: GET} (fills the fields), fields [{name, label, type: text|textarea|number|date|select|checkbox, required?, options (select), help?, max?}], submit {api: POST|PUT|PATCH, label?, open?} (the values are sent as a JSON object; open is the screen shown afterwards). detail: source {api: GET}, fields [{field, title, format?}], actions? [{label, api: POST|PUT|PATCH|DELETE?, confirm?, open?, style?: primary|secondary|danger}]. Example: {\"kind\":\"table\",\"title\":\"Journals\",\"source\":{\"api\":\"GET /api/s/journal/entries\"},\"columns\":[{\"field\":\"number\",\"title\":\"No.\"},{\"field\":\"status\",\"title\":\"Status\",\"format\":\"tag\"}],\"rowAction\":{\"open\":\"journal-detail\",\"param\":\"id\"}}",
+    "description": "Create a screen or replace its draft with the whole page. The format is checked and a mistake is refused with the key named; nothing is stored then. Nothing is shown to users until screen_deploy. To upload a React project, provide {kind:'react',title,files,apis?,opens?,params?}. For an existing React draft, leave out files to keep them and change only the settings; send all the settings, since a left out apis, opens or params is removed. files maps paths to complete text (base64 for images and fonts). Screen.tsx must export the default component, which receives {params, request(method,path,body?), open(screen,params?)}. Declare allowed service routes in apis and navigation destinations in opens. For npm dependencies upload package.json and a registry-only package-lock.json together. For a declarative screen, use one JSON object with kind (table, form or detail) and title. Unknown keys are refused. An API is written 'METHOD /api/s/<service>/<path>' and must exist in a live or draft service; {id} in an address is filled from the screen's parameters. Text is plain: no HTML, no script, no addresses outside the box; up to 200 characters, titles 80, labels 60. A page is up to 64 KiB. Formats: text, number, date, datetime, money, tag, boolean. table: source {api: GET}, columns [{field, title, format?}], filters? [{field, title?, type: select|text, options (select)}] (sent as query parameters), rowAction? {open: <screen>, param?: id} (the row's field 'param' is passed to that screen), actions? [{label, open}] (buttons), pageSize? 5-100. The API answers a list of objects, or an object with a 'rows' list. form: load? {api: GET} (fills the fields), fields [{name, label, type: text|textarea|number|date|select|checkbox, required?, options (select), help?, max?}], submit {api: POST|PUT|PATCH, label?, open?} (the values are sent as a JSON object; open is the screen shown afterwards). detail: source {api: GET}, fields [{field, title, format?}], actions? [{label, api: POST|PUT|PATCH|DELETE?, confirm?, open?, style?: primary|secondary|danger}]. Example: {\"kind\":\"table\",\"title\":\"Journals\",\"source\":{\"api\":\"GET /api/s/journal/entries\"},\"columns\":[{\"field\":\"number\",\"title\":\"No.\"},{\"field\":\"status\",\"title\":\"Status\",\"format\":\"tag\"}],\"rowAction\":{\"open\":\"journal-detail\",\"param\":\"id\"}}",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1993,6 +2012,460 @@
       "destructiveHint": true,
       "idempotentHint": true,
       "openWorldHint": true
+    }
+  },
+  {
+    "name": "test_case_list",
+    "title": "test_case_list",
+    "description": "Every stored scenario and Java test of what runs now, including those never run: its id, service or screen, the requirement codes it names, its status (passed only on the live version; failed; stale; notrun) and latest run. errors lists services whose Java tests could not be found.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "subject": {
+          "type": "string",
+          "description": "A service or screen name"
+        },
+        "subjectKind": {
+          "type": "string",
+          "description": "'service' or 'screen'"
+        },
+        "status": {
+          "type": "string",
+          "description": "passed, failed, stale or notrun"
+        },
+        "code": {
+          "type": "string",
+          "description": "A requirement or criterion code the case names"
+        },
+        "text": {
+          "type": "string",
+          "description": "Part of the case or subject name"
+        }
+      },
+      "required": []
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "test_case_get",
+    "title": "test_case_get",
+    "description": "One test case by id: its revisions (with the requirement versions each was written against) and latest results. A result with revision null ran on files that are not a deployed version.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Case id from test_case_list"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "test_run_list",
+    "title": "test_run_list",
+    "description": "Test runs, newest first: source (deploy or manual), who started it, target, version and counts.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "before": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Only runs numbered below this, to read further back"
+        },
+        "limit": {
+          "type": "integer",
+          "format": "int32",
+          "description": "50 if left out, 200 at most"
+        }
+      },
+      "required": []
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "test_run_get",
+    "title": "test_run_get",
+    "description": "One test run by id with every result and, for a scenario, its steps. adhoc marks a scenario given in the call: it is not evidence.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Run id"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "test_status",
+    "title": "test_status",
+    "description": "Where testing stands for one requirement code, one release, or one service or screen: cases failed, stale, never run and passed, and (for a code or release) uncovered: codes that no case names. Give exactly one.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Requirement or criterion code"
+        },
+        "release": {
+          "type": "string",
+          "description": "Release code, such as R1"
+        },
+        "subject": {
+          "type": "string",
+          "description": "Service or screen name"
+        }
+      },
+      "required": []
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "test_suite_list",
+    "title": "test_suite_list",
+    "description": "Saved regression suites: id, name, purpose, number of cases in the draft, draft revision and latest published revision.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "archived": {
+          "type": "boolean",
+          "description": "Also list archived suites"
+        }
+      },
+      "required": []
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "test_suite_get",
+    "title": "test_suite_get",
+    "description": "One suite by id: the draft's cases and every published revision with the case revisions it pins.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Suite id"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "test_suite_save",
+    "title": "test_suite_save",
+    "description": "Create a suite (leave out id; name and purpose required) or change its draft. cases is the whole ordered list of case ids from test_case_list. To change an existing suite give expectedRevision, the draftRevision that was read. archive: true with a reason archives it; history is kept. A change is not run until it is published.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Suite id; left out for a new one"
+        },
+        "name": {
+          "type": "string",
+          "description": "Suite name"
+        },
+        "purpose": {
+          "type": "string",
+          "description": "What the suite is for"
+        },
+        "cases": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "description": "Case ids, in order"
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "format": "int64",
+          "description": "The draftRevision that was read"
+        },
+        "archive": {
+          "type": "boolean",
+          "description": "Archive the suite"
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why it is archived"
+        }
+      },
+      "required": []
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "test_suite_publish",
+    "title": "test_suite_publish",
+    "description": "Publish the suite's draft as a new revision, pinning each case's current revision. fromRevision publishes an earlier revision's cases again instead.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Suite id"
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "format": "int64",
+          "description": "The suite's draftRevision"
+        },
+        "fromRevision": {
+          "type": "integer",
+          "format": "int64",
+          "description": "An earlier published revision to restore"
+        }
+      },
+      "required": [
+        "id",
+        "expectedRevision"
+      ]
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "test_run_start",
+    "title": "test_run_start",
+    "description": "Run a published suite, or every case for a requirement code or a release, against the deployed versions (drafts are not used). Give exactly one of suite, code, release or retryOf. Answers at once with a runId; follow it with test_run_get until state is done. uncovered lists acceptance criteria that no case names. retryOf runs an earlier run's cases and versions again. The same requestKey returns the same run. Browser scenarios need the browser add-on. A run in which nothing ran does not pass.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "suite": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Suite id"
+        },
+        "revision": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Published revision; the latest if left out"
+        },
+        "code": {
+          "type": "string",
+          "description": "Requirement or criterion code"
+        },
+        "release": {
+          "type": "string",
+          "description": "Release code"
+        },
+        "retryOf": {
+          "type": "integer",
+          "format": "int64",
+          "description": "A suite, requirement or release run to repeat"
+        },
+        "requestKey": {
+          "type": "string",
+          "description": "A key of your own, so that asking twice starts one run"
+        }
+      },
+      "required": []
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "doc_list",
+    "title": "doc_list",
+    "description": "The user guide's pages (without their text) with status current or out of date, and missing: agreed functional requirements that no page names.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "doc_get",
+    "title": "doc_get",
+    "description": "One guide page: its Markdown, the requirement versions it was written against, and which of them have changed since.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Page code"
+        }
+      },
+      "required": [
+        "code"
+      ]
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "doc_save",
+    "title": "doc_save",
+    "description": "Create a user guide page or save its next version. The guide tells the people who use the application how to do each task: write it in their words, after checking what the application really does. requirements are the codes the page explains; their current versions are recorded, so saving again says the page was checked against them. For an existing page give expectedVersion; what is left out stays. Show the user the text before saving.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Page code: lower case letters, digits and hyphens"
+        },
+        "title": {
+          "type": "string",
+          "description": "Page title"
+        },
+        "module": {
+          "type": "string",
+          "description": "Module code; empty for none"
+        },
+        "position": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Order among the pages"
+        },
+        "body": {
+          "type": "string",
+          "description": "Markdown: headings, paragraphs, lists, tables, code"
+        },
+        "requirements": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Requirement codes the page explains"
+        },
+        "expectedVersion": {
+          "type": "integer",
+          "format": "int32",
+          "description": "The version read with doc_get"
+        },
+        "reason": {
+          "type": "string",
+          "description": "What changed and why"
+        }
+      },
+      "required": [
+        "code",
+        "reason"
+      ]
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "doc_remove",
+    "title": "doc_remove",
+    "description": "Remove a user guide page. Its versions are kept and saving the same code brings it back.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Page code"
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why"
+        }
+      },
+      "required": [
+        "code",
+        "reason"
+      ]
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
     }
   }
 ]

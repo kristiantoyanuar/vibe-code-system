@@ -29,6 +29,10 @@ Overview is the landing page (Defined, Built, Tested, Live per module or release
 `admin-frontend/src/lifecycle.ts`, checked by `admin-frontend/checks/lifecycle.check.ts`); Tree, Board (was Tracker) and Tests (was Quality)
 are views of Requirements that keep their filters; `lens=` in the address narrows Requirements; a built requirement's page opens
 with its four-step strip; the chosen row opens in a drawer from the right (`Drawer.tsx`, closes with Esc or ✕); one toolbar row per view (`Toolbar.tsx`). Routes `#tracker` and `#quality` are unchanged.
+Admin app pages (`docs/admin-information-architecture.md` section 10, branch `admin-information-architecture`,
+2026-12-31, awaits review): menu sections Product, Build, Test, Docs, Activity, Settings; Releases; Specification, User guide
+and Technical reference; Test cases, Suites and Runs (`V27`, `V28`; `test_*` tools); guide pages (`V29`; `doc_*` tools);
+Menus and MCP access (the one page besides Box that changes something). The Quality tab is now Coverage.
 Screens (`docs/screens-design.md`, steps 1 to 4 built 2026-12-13, branch `screens`, awaits review): pages as JSON data shown by one renderer (`frontend/src/PageView.tsx`; kinds table, form, detail);
 `screen_list`, `screen_get`, `screen_save`, `screen_check`, `screen_deploy`, `screen_remove`; `menu_save` has a `screen`; versions, requirement codes and Git copy as for services; `V18`; NO test gate, preview or admin tab yet (steps 5 to 7).
 Browser add-on (`docs/screens-design.md` step 5, branch `screens-browser`, 2026-12-13, awaits review; optional, off by default): `screen-runner/` (Node, playwright-core, distro Chromium), Docker `--profile browser` service `box-browser`, `install.sh --with-browser` NOT RUN; `screen_preview`, test users `test.<role>` (`V19`, no password, 10 minute sessions), `/api/health` `browser`; read only (D1); `screen_test` and the gate: see the next line.
@@ -38,6 +42,9 @@ SSH tools (`docs/ssh-tools-design.md`, 2026-12-31, awaits review): `ssh_run`, `s
 `ssh_job_list`, `ssh_job_get`, `ssh_job_output`, `ssh_job_stop` on one remote server (user decision), full MCP access only;
 jobs run detached there, records in `adm_ssh_job` (`V25`), scripts in `backend/src/main/resources/ssh/`; off until the
 three files are in `/etc/super-engineer/ssh`. Not yet run against the user's server.
+Tool changes (`docs/tool-changes-design.md`, branch `tool-changes`, 2026-12-31, awaits review): `screen_save` without
+`files` keeps them, `screen_file_save` takes `files`, `screen_get` has `path` and `files`; `menu_save` has `place`
+(`header` shows the screen in the top bar; `V26`).
 Ahead of step 2: `docs/requirements-organisation-design.md` (change record, `depends_on`, priority and
 release and the admin tree with a Changes tab done 2026-11-27). The user has another agent working on GL content
 and the data model, so check recent changes before restarting the box.

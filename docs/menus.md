@@ -23,6 +23,14 @@ requirement codes and optionally a section and a screen. Nothing else is stored.
   without opens the placeholder. `menu_save` refuses a name that is not a screen (draft or live). Left out keeps it, empty
   removes it. An entry whose screen is not deployed shows "Not available". `menu_list` and `/api/menu` show the field.
   The entry's roles also decide who may fetch the screen (`GET /api/screens/live/{name}`), and the screens it opens.
+- **Place** (`V26`, 31 December 2026, `tool-changes-design.md`): `side` (the default) or `header`. A header entry is
+  not in the side menu; its screen, which must be a React screen, is shown in the top bar on every page to the users
+  who see the entry. At most three, ordered by position. `menu_save` leaving `place` out keeps it.
+  - A header screen gets no `params`. One that cannot be read or fails to load leaves its place empty (the error is in
+    the browser's console). One that stops being a React screen is not shown.
+  - A test sign-in (`screen_preview`, `screen_test`) sees no header screens. Test a header screen as a page.
+  - A new header entry shows at the next page change; a new version of its screen after a reload.
+  - It runs for its users on every page, so review it as carefully as the host itself.
 - **Hiding an entry protects nothing.** Each service checks the roles itself.
 
 ## Tools and APIs
@@ -36,13 +44,13 @@ requirement codes and optionally a section and a screen. Nothing else is stored.
 
 ## Change record
 
-Triggers record creation, title, section, screen, position, each requirement added or removed, and removal. The admin app's
+Triggers record creation, title, section, screen, position, place, each requirement added or removed, and removal. The admin app's
 **Changes** tab shows them (filter **Menus**, also found by item code and module), as does `change_list`.
 
 ## Where it lives
 
 Tables `adm_menu`, `adm_menu_requirement` (`V13`), `MenuController.java`, `MenuTools.java`, and
-`frontend/src/SideMenu.tsx`, `MenuPage.tsx`. Test: `MenuCheck` in `box/check.sh`.
+`frontend/src/SideMenu.tsx`, `MenuPage.tsx`, `HeaderScreen.tsx`. Test: `MenuCheck` in `box/check.sh`.
 
 ## Not built
 

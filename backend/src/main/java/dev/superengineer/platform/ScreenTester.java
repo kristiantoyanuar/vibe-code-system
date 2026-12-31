@@ -86,6 +86,11 @@ class ScreenTester {
      * and the answer says so plainly. {@code source} is {@code deploy} for the gate and {@code manual} for screen_test.
      */
     Map<String, Object> run(String screen, String scenarios, String hash, Set<String> only, String source) {
+        return run(screen, scenarios, hash, only, source, null);
+    }
+
+    Map<String, Object> run(String screen, String scenarios, String hash, Set<String> only, String source,
+            String startedBy) {
         Map<String, ScreenScenarios.Scenario> all = read(scenarios);
         if (only != null && !only.isEmpty()) {
             for (String name : only) {
@@ -136,7 +141,7 @@ class ScreenTester {
             Integer version = jdbc.queryForList(
                     "select version from adm_screen_version where screen = ? and files_hash = ? order by version desc limit 1",
                     Integer.class, screen, hash).stream().findFirst().orElse(null);
-            long id = store(screen, hash, version, results, outcome, passed, failed, millis, source);
+            long id = store(screen, hash, version, results, outcome, passed, failed, millis, source, startedBy);
             answer.put("ran", true);
             answer.put("runId", id);
             answer.put("outcome", outcome);
@@ -336,13 +341,13 @@ class ScreenTester {
     // ---- storing
 
     private long store(String screen, String hash, Integer version, List<Result> all, String outcome, int passed,
-            int failed, long millis, String source) {
+            int failed, long millis, String source, String startedBy) {
         Long id = store.execute(status -> {
             long run = jdbc.queryForObject("""
                     insert into adm_test_run (screen, mode, files_hash, version, outcome, passed, failed, duration_ms,
-                                              source)
-                    values (?, 'rollback', ?, ?, ?, ?, ?, ?, ?) returning id""", Long.class, screen, hash, version,
-                    outcome, passed, failed, (int) millis, source);
+                                              source, started_by)
+                    values (?, 'rollback', ?, ?, ?, ?, ?, ?, ?, ?) returning id""", Long.class, screen, hash, version,
+                    outcome, passed, failed, (int) millis, source, startedBy);
             int seq = 1;
             for (Result result : all) {
                 jdbc.update("""

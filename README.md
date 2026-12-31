@@ -10,8 +10,8 @@ What you get after the install:
 - **The box**: PostgreSQL, a Java platform app, an MCP server, nginx and a React app, on one machine.
 - **An MCP endpoint** (`/mcp`): the interface your AI client works through.
 - **The main app** (`/`): the application's own web app, with sign-in and a role-based side menu.
-- **The admin app** (`/admin/`): a read-only view of requirements, users, the data model, processes, services,
-  changes and the Git copy of what was built.
+- **The admin app** (`/admin/`): requirements, releases, what is built and tested, the documentation and the Git
+  copy of what was built. It only reads, except for MCP access and the box export and import.
 
 ## 1. What you need
 
@@ -238,6 +238,9 @@ password itself cannot be recovered from it.
 | Database | `db_schema`, `migration_list`, `migration_check`, `migration_apply` | The application's real tables and the SQL migrations that change them ([`docs/db-migration-design.md`](docs/db-migration-design.md)) |
 | Services | `service_list`, `service_get`, `service_create`, `service_file_save`, `service_check`, `service_deploy`, `service_remove` | The application's Java code, swapped without a restart ([`docs/services.md`](docs/services.md)) |
 | Progress | `implementation_list`, `implementation_link`, `implementation_complete` | Which requirements are built by what ([`docs/implementations.md`](docs/implementations.md)) |
+| Test results | `test_case_list`, `test_case_get`, `test_run_list`, `test_run_get`, `test_status` | The stored tests of what is deployed, and what their runs showed ([`docs/quality-management-plan.md`](docs/quality-management-plan.md)) |
+| Test suites | `test_suite_list`, `test_suite_get`, `test_suite_save`, `test_suite_publish`, `test_run_start` | Regression suites, and runs by suite, requirement or release |
+| User guide | `doc_list`, `doc_get`, `doc_save`, `doc_remove` | How to do each task, shown in the admin app |
 
 ### How requirements behave
 

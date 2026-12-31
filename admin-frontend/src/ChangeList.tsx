@@ -10,6 +10,7 @@ import { when } from "./ui";
 function Name({ entry, href }: { entry: Change["entries"][number]; href: (code: string) => string }) {
   if (entry.entity === "item") return <a href={href(entry.code)}>{entry.code}</a>;
   if (entry.entity === "service") return <>service <a href={`#services/${entry.code}`}>{entry.code}</a></>;
+  if (entry.entity === "doc") return <>guide page <a href={`#guide/${entry.code}`}>{entry.code}</a></>;
   if (entry.entity === "link") {
     const [from, relation, to] = entry.code.split(" ");
     return <><a href={href(from)}>{from}</a> {relation} <a href={href(to)}>{to}</a></>;

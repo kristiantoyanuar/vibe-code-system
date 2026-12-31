@@ -47,7 +47,7 @@ class ScreenController {
 
     record Draft(JsonNode definition, String reason) {}
 
-    record ProjectFile(String path, String content, String reason) {}
+    record ProjectFile(String path, String content, JsonNode files, String reason) {}
 
     record Deployment(String note, List<String> requirements, Boolean skipTests, String skipTestsReason,
             Boolean dryRun, Integer fromVersion) {}
@@ -114,9 +114,13 @@ class ScreenController {
         return screens;
     }
 
-    /** The draft's page, or a deployed version's, with the versions. */
+    /**
+     * The draft's page, or a deployed version's, with the versions. With {@code files=false} or a {@code path} a
+     * React project's file contents are left out: their sizes are listed, and the file of {@code path} is given apart.
+     */
     @GetMapping("/{name}")
-    Map<String, Object> get(@PathVariable String name, @RequestParam(required = false) Integer version) {
+    Map<String, Object> get(@PathVariable String name, @RequestParam(required = false) Integer version,
+            @RequestParam(required = false) String path, @RequestParam(required = false) Boolean files) {
         Map<String, Object> screen = screen(name);
         Map<String, Object> answer = new LinkedHashMap<>();
         answer.put("name", name);
@@ -130,8 +134,13 @@ class ScreenController {
                     return each;
                 }).toList());
         answer.put("definitionOf", version == null ? "draft" : "version " + version);
-        answer.put("definition", Screens.map(version == null ? (String) screen.get("definition")
-                : (String) version(name, version).get("definition")));
+        String definition = version == null ? (String) screen.get("definition")
+                : (String) version(name, version).get("definition");
+        if (path == null && !Boolean.FALSE.equals(files)) {
+            answer.put("definition", Screens.map(definition));
+        } else {
+            leaveOutFiles(answer, Screens.tree(definition), path);
+        }
         Map<String, Object> scenarios = new LinkedHashMap<>();
         tester.stored(version == null ? (String) screen.get("scenarios") : (String) version(name, version).get("scenarios"))
                 .forEach((test, text) -> scenarios.put(test, Screens.map(text)));
@@ -139,7 +148,27 @@ class ScreenController {
         return answer;
     }
 
-    /** Creates the screen or replaces its draft. The format is checked; a mistake stores nothing. */
+    private static void leaveOutFiles(Map<String, Object> answer, JsonNode definition, String path) {
+        if (!ScreenProject.custom(definition)) {
+            if (path != null) throw bad("path: this screen is not a React project");
+            answer.put("definition", Screens.map(Screens.text(definition)));
+            return;
+        }
+        answer.put("definition", Screens.map(Screens.text(ScreenProject.manifest(definition))));
+        JsonNode files = definition.path("files");
+        Map<String, Object> sizes = new LinkedHashMap<>();
+        files.fields().forEachRemaining(file -> sizes.put(file.getKey(), file.getValue().asText().length()));
+        answer.put("fileNames", sizes);
+        if (path != null) {
+            if (!files.has(path)) throw notFound("no file '" + path + "' in this screen");
+            answer.put("file", Map.of("path", path, "content", files.get(path).asText()));
+        }
+    }
+
+    /**
+     * Creates the screen or replaces its draft. The format is checked; a mistake stores nothing. A React definition
+     * without {@code files} takes those of the React draft it replaces.
+     */
     @PutMapping(path = "/{name}/draft", consumes = MediaType.APPLICATION_JSON_VALUE)
     synchronized Map<String, Object> save(@PathVariable String name, @RequestBody Draft request) {
         if (!Screens.NAME.matcher(name).matches()) {
@@ -152,7 +181,7 @@ class ScreenController {
         if (request.reason() == null || request.reason().isBlank()) {
             throw bad("reason is required");
         }
-        Screens.Page page = read(request.definition());
+        Screens.Page page = read(withDraftFiles(name, request.definition()));
         if (!page.errors().isEmpty()) {
             throw bad("nothing was saved: " + String.join("; ", page.errors()));
         }
@@ -175,15 +204,50 @@ class ScreenController {
         return answer;
     }
 
+    private JsonNode withDraftFiles(String name, JsonNode definition) {
+        if (definition == null) return null;
+        JsonNode sent = definition;
+        if (definition.isTextual()) {
+            try {
+                sent = Screens.tree(definition.asText());
+            } catch (IllegalStateException e) {
+                return definition; // not JSON: the reader says so
+            }
+        }
+        if (!ScreenProject.custom(sent) || sent.has("files")) return definition;
+        JsonNode draft = jdbc.queryForList("select definition from adm_screen where name = ?", String.class, name)
+                .stream().findFirst().map(Screens::tree).orElse(null);
+        if (!ScreenProject.custom(draft)) return definition;
+        ObjectNode merged = ((ObjectNode) sent).deepCopy();
+        merged.set("files", draft.get("files"));
+        return merged;
+    }
+
+    /** Changes one file ({@code path}) or several ({@code files}, null removes) of a React draft, all or none. */
     @PutMapping(path = "/{name}/files", consumes = MediaType.APPLICATION_JSON_VALUE)
     synchronized Map<String, Object> saveFile(@PathVariable String name, @RequestBody ProjectFile request) {
         JsonNode saved = Screens.tree((String) screen(name).get("definition"));
         if (!ScreenProject.custom(saved)) throw bad("this screen is not a React project");
-        if (request.path() == null || request.path().isBlank()) throw bad("path is required");
+        boolean several = request.files() != null && !request.files().isNull();
+        boolean one = request.path() != null && !request.path().isBlank();
+        if (several == one || (several && request.content() != null)) {
+            throw bad("give path (with or without content), or files");
+        }
         ObjectNode definition = ((ObjectNode) saved).deepCopy();
         ObjectNode files = (ObjectNode) definition.path("files");
-        if (request.content() == null) files.remove(request.path());
-        else files.put(request.path(), request.content());
+        if (several) {
+            if (!request.files().isObject() || request.files().isEmpty()) {
+                throw bad("files is an object of path to content, null to remove");
+            }
+            request.files().fields().forEachRemaining(file -> {
+                if (file.getValue().isNull()) files.remove(file.getKey());
+                else files.set(file.getKey(), file.getValue());
+            });
+        } else if (request.content() == null) {
+            files.remove(request.path());
+        } else {
+            files.put(request.path(), request.content());
+        }
         return save(name, new Draft(definition, request.reason()));
     }
 

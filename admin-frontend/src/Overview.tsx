@@ -1,6 +1,7 @@
 import { ContentSwitcher, Switch, Tile } from "@carbon/react";
 import { API, type Item, type ProgressRow, type Release, type Service, useApi } from "./api";
 import type { Coverage } from "./coverage";
+import { documented, outOfDate, type Guide } from "./guideRules";
 import { attention, groupRows, lifecycle, percent, STAGE_TEXT, STAGES_IN_ORDER, tally, type Stage, type Tally } from "./lifecycle";
 import { useModules } from "./modules";
 import { Message } from "./ui";
@@ -45,9 +46,10 @@ export function Overview({ params, refresh }: Props) {
   const progress = useApi<ProgressRow[]>(`${API}/implementations`, refresh);
   const coverage = useApi<Coverage>(`${API}/test-coverage`, refresh);
   const services = useApi<Service[]>(`${API}/services`, refresh);
+  const guide = useApi<Guide>(`${API}/docs`, refresh);
 
-  const error = modules.error ?? releases.error ?? items.error ?? progress.error ?? coverage.error ?? services.error;
-  if (!modules.data || !releases.data || !items.data || !progress.data || !coverage.data || !services.data) {
+  const error = modules.error ?? releases.error ?? items.error ?? progress.error ?? coverage.error ?? services.error ?? guide.error;
+  if (!modules.data || !releases.data || !items.data || !progress.data || !coverage.data || !services.data || !guide.data) {
     return <Message error={error} />;
   }
 
@@ -59,7 +61,9 @@ export function Overview({ params, refresh }: Props) {
 
   const rows = lifecycle(items.data, progress.data, coverage.data);
   const groups = groupRows(rows, by, modules.data, releases.data);
-  const todo = attention(rows, services.data);
+  const todo = attention(rows, services.data, outOfDate(guide.data).map((p) => p.code));
+  // Only functions are documented: a rule or a quality is explained on the page of the function it belongs to.
+  const written = documented(guide.data);
   const draft = rows.length - rows.filter((r) => r.defined).length;
 
   if (!rows.length) return <Message empty="No requirements yet. Functional requirements, business rules and non-functional requirements show here once they exist." />;
@@ -83,11 +87,13 @@ export function Overview({ params, refresh }: Props) {
           <tr>
             <th>{by === "module" ? "Module" : "Release"}</th>
             {STAGES_IN_ORDER.map((stage) => <th key={stage}>{STAGE_TEXT[stage].title}</th>)}
+            <th>Documented</th>
           </tr>
         </thead>
         <tbody>
           {groups.map((group) => {
             const counts = tally(group.rows);
+            const functions = group.rows.filter((r) => r.item.type === "functional_requirement");
             return (
               <tr key={group.key}>
                 <th scope="row" style={{ paddingInlineStart: `${0.5 + group.depth * 1.25}rem` }}>
@@ -98,6 +104,9 @@ export function Overview({ params, refresh }: Props) {
                     <a href={group.href(stage)}><Share part={counts[stage]} whole={counts.total} stage={stage} /></a>
                   </td>
                 ))}
+                <td>
+                  <a href="#guide"><Share part={functions.filter((r) => written.has(r.item.code)).length} whole={functions.length} stage="live" /></a>
+                </td>
               </tr>
             );
           })}

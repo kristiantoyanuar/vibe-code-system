@@ -13,6 +13,14 @@ if command -v node >/dev/null; then
   node admin-frontend/checks/lifecycle.check.ts 2>&1 | grep -E '^FAILED| checks, ' || { echo "lifecycle.check.ts failed"; exit 1; }
   echo "== screens.check.ts"
   node admin-frontend/checks/screens.check.ts 2>&1 | grep -E '^FAILED| checks, ' || { echo "screens.check.ts failed"; exit 1; }
+  echo "== releases.check.ts"
+  node admin-frontend/checks/releases.check.ts 2>&1 | grep -E '^FAILED| checks, ' || { echo "releases.check.ts failed"; exit 1; }
+  echo "== specification.check.ts"
+  node admin-frontend/checks/specification.check.ts 2>&1 | grep -E '^FAILED| checks, ' || { echo "specification.check.ts failed"; exit 1; }
+  echo "== tests.check.ts"
+  node admin-frontend/checks/tests.check.ts 2>&1 | grep -E '^FAILED| checks, ' || { echo "tests.check.ts failed"; exit 1; }
+  echo "== guide.check.ts"
+  node admin-frontend/checks/guide.check.ts 2>&1 | grep -E '^FAILED| checks, ' || { echo "guide.check.ts failed"; exit 1; }
 else
   echo "== coverage.check.ts skipped: node not found"
 fi
@@ -42,7 +50,7 @@ start_db() { # start_db docker-options...
   # Over TCP it answers only once the set-up above is done.
   for _ in $(seq 60); do docker exec "$db" pg_isready -q -h 127.0.0.1 -U platform -d platform && break; sleep 1; done
 }
-for check in RegistryCheck DatabaseCheck RequirementExperienceCheck ServiceCheck AuthCheck UserApiCheck AdminSignInCheck PublicPortCheck McpAccessCheck McpOAuthCheck SshCheck BoxExportCheck BoxImportCheck MenuCheck ScreenCheck ScreenTestCheck TestSessionCheck GitCheck TestCoverageCheck; do
+for check in RegistryCheck DatabaseCheck RequirementExperienceCheck ServiceCheck AuthCheck UserApiCheck AdminSignInCheck PublicPortCheck McpAccessCheck McpOAuthCheck SshCheck BoxExportCheck BoxImportCheck MenuCheck ScreenCheck ScreenTestCheck TestSessionCheck GitCheck TestCoverageCheck TestManagementCheck; do
   docker rm -f -v "$db" >/dev/null 2>&1 || true
   start_db -e POSTGRES_HOST_AUTH_METHOD=trust
   for phase in first restarted; do

@@ -123,6 +123,17 @@ class DatabaseSetup implements ApplicationListener<ApplicationEnvironmentPrepare
                         if to_regclass('public.adm_mcp_event') is not null then
                             revoke update, delete on public.adm_mcp_event from app_runtime;
                         end if;
+                        if to_regclass('public.adm_test_case') is not null then
+                            revoke update, delete on public.adm_test_case, public.adm_test_case_revision,
+                                public.adm_test_scan, public.adm_test_scan_case from app_runtime;
+                        end if;
+                        if to_regclass('public.adm_test_suite_revision') is not null then
+                            revoke update, delete on public.adm_test_suite_revision, public.adm_test_batch_run
+                                from app_runtime;
+                        end if;
+                        if to_regclass('public.adm_doc_page_version') is not null then
+                            revoke update, delete on public.adm_doc_page_version from app_runtime;
+                        end if;
                     end $$""");
 
             // Inside a function PostgreSQL refuses commit, rollback and savepoints, so a migration cannot
