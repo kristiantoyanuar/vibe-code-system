@@ -11,6 +11,7 @@ import { PasswordForm } from "./PasswordForm";
 import { Overview } from "./Overview";
 import { Permissions } from "./Permissions";
 import { Quality } from "./Quality";
+import { Releases } from "./Releases";
 import { Screens } from "./Screens";
 import { Requirements } from "./Requirements";
 import { RequirementViews } from "./RequirementViews";
@@ -56,6 +57,7 @@ function Tabs({ user, problem, onSignOut }: { user: Me; problem: string; onSignO
       {current === "tracker" && <Tracker selected={selected} params={params} refresh={refresh} lead={lead} />}
       {current === "quality" && <Quality selected={selected} params={params} refresh={refresh} />}
       {current === "permissions" && <Permissions selected={selected} params={params} refresh={refresh} />}
+      {current === "releases" && <Releases selected={selected} refresh={refresh} />}
       {current === "users" && <Users refresh={refresh} />}
       {current === "datamodel" && <DataModel selected={selected} params={params} refresh={refresh} />}
       {current === "processes" && <Documents selected={selected} refresh={refresh} />}

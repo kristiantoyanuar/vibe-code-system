@@ -620,3 +620,4 @@ details.scenario { margin-block-end: $spacing-04; padding: $spacing-03 $spacing-
 details.scenario summary { cursor: pointer; }
 .preview .filters { align-items: end; flex-wrap: wrap; }
 .preview__image { display: block; max-inline-size: 100%; margin-block: $spacing-04; border: 1px solid $border-subtle; }
+.overview .bad { color: $support-error; }

@@ -1,4 +1,4 @@
-import { Archive, Branch, Code, Dashboard, Screen, Checkmark, Home, DataBase, Flow, ListChecked, Locked, Logout, RecentlyViewed, Renew, UserMultiple } from "@carbon/icons-react";
+import { Flag, Archive, Branch, Code, Dashboard, Screen, Checkmark, Home, DataBase, Flow, ListChecked, Locked, Logout, RecentlyViewed, Renew, UserMultiple } from "@carbon/icons-react";
 import {
   Content,
   Header,
@@ -21,6 +21,7 @@ export const TABS = {
   tracker: { title: "Requirements: board", icon: Dashboard },
   quality: { title: "Coverage", icon: Checkmark },
   permissions: { title: "Roles & permissions", icon: Locked },
+  releases: { title: "Releases", icon: Flag },
   users: { title: "Users", icon: UserMultiple },
   datamodel: { title: "Data model", icon: DataBase },
   processes: { title: "Processes", icon: Flow },
@@ -42,7 +43,7 @@ const inViews = (tab: Tab) => VIEWS.some((v) => v.tab === tab);
 
 /** The menu's sections, in the order a product owner asks: what is wanted, how it is built, what happened, who and where. */
 export const GROUPS: { title: string; tabs: Tab[] }[] = [
-  { title: "Product", tabs: ["overview", "requirements", "permissions"] },
+  { title: "Product", tabs: ["overview", "requirements", "permissions", "releases"] },
   { title: "Build", tabs: ["datamodel", "processes", "services", "screens"] },
   { title: "Test", tabs: ["quality"] },
   { title: "Activity", tabs: ["changes", "git"] },
