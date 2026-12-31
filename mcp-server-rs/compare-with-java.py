@@ -30,6 +30,9 @@ class Fake(BaseHTTPRequestHandler):
             self.send_header("content-length", str(len(data)))
             self.end_headers()
             return self.wfile.write(data)
+        # Only the Rust server says who started a test run.
+        if isinstance(body, dict) and self.path.endswith("/test"):
+            body.pop("startedBy", None)
         seen.append((self.command, self.path, body))
         answer = mode["answer"]
         if answer is None:
@@ -117,8 +120,8 @@ def main():
     try:
         tools = post(18081, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]
         ours = post(18082, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]
-        # The ssh tools exist only here.
-        ours = [t for t in ours if not t["name"].startswith("ssh_")]
+        # The ssh and test_ tools exist only here.
+        ours = [t for t in ours if not t["name"].startswith(("ssh_", "test_"))]
         by_name = lambda list_: {t["name"]: t for t in list_}
         differences, count = [], 0
         if by_name(tools) != by_name(ours):

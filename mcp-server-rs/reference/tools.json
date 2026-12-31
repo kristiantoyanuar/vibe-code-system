@@ -1994,5 +1994,151 @@
       "idempotentHint": true,
       "openWorldHint": true
     }
+  },
+  {
+    "name": "test_case_list",
+    "title": "test_case_list",
+    "description": "Every stored scenario and Java test of what runs now, including those never run: its id, service or screen, the requirement codes it names, its status (passed only on the live version; failed; stale; notrun) and latest run. errors lists services whose Java tests could not be found.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "subject": {
+          "type": "string",
+          "description": "A service or screen name"
+        },
+        "subjectKind": {
+          "type": "string",
+          "description": "'service' or 'screen'"
+        },
+        "status": {
+          "type": "string",
+          "description": "passed, failed, stale or notrun"
+        },
+        "code": {
+          "type": "string",
+          "description": "A requirement or criterion code the case names"
+        },
+        "text": {
+          "type": "string",
+          "description": "Part of the case or subject name"
+        }
+      },
+      "required": []
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "test_case_get",
+    "title": "test_case_get",
+    "description": "One test case by id: its revisions (with the requirement versions each was written against) and latest results. A result with revision null ran on files that are not a deployed version.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Case id from test_case_list"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "test_run_list",
+    "title": "test_run_list",
+    "description": "Test runs, newest first: source (deploy or manual), who started it, target, version and counts.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "before": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Only runs numbered below this, to read further back"
+        },
+        "limit": {
+          "type": "integer",
+          "format": "int32",
+          "description": "50 if left out, 200 at most"
+        }
+      },
+      "required": []
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "test_run_get",
+    "title": "test_run_get",
+    "description": "One test run by id with every result and, for a scenario, its steps. adhoc marks a scenario given in the call: it is not evidence.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Run id"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "test_status",
+    "title": "test_status",
+    "description": "Where testing stands for one requirement code, one release, or one service or screen: cases failed, stale, never run and passed, and (for a code or release) uncovered: codes that no case names. Give exactly one.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Requirement or criterion code"
+        },
+        "release": {
+          "type": "string",
+          "description": "Release code, such as R1"
+        },
+        "subject": {
+          "type": "string",
+          "description": "Service or screen name"
+        }
+      },
+      "required": []
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
   }
 ]

@@ -2,6 +2,8 @@ import { Button, InlineNotification, Loading } from "@carbon/react";
 import { StrictMode, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Box } from "./Box";
+import { Cases } from "./Cases";
+import { Runs } from "./Runs";
 import { Centered } from "./Centered";
 import { Changes } from "./Changes";
 import { Documents } from "./Documents";
@@ -61,6 +63,8 @@ function Tabs({ user, problem, onSignOut }: { user: Me; problem: string; onSignO
       {current === "permissions" && <Permissions selected={selected} params={params} refresh={refresh} />}
       {current === "specification" && <Specification params={params} refresh={refresh} />}
       {current === "reference" && <TechnicalReference refresh={refresh} />}
+      {current === "cases" && <Cases selected={selected} params={params} refresh={refresh} />}
+      {current === "runs" && <Runs selected={selected} refresh={refresh} />}
       {current === "releases" && <Releases selected={selected} refresh={refresh} />}
       {current === "users" && <Users refresh={refresh} />}
       {current === "datamodel" && <DataModel selected={selected} params={params} refresh={refresh} />}

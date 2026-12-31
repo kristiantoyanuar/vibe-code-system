@@ -55,7 +55,7 @@ import org.springframework.web.util.UriUtils;
 @Component
 class ServiceTester {
 
-    record Options(List<Map<String, Object>> scenarios, Boolean java, String only, Integer timeoutSeconds) {}
+    record Options(List<Map<String, Object>> scenarios, Boolean java, String only, Integer timeoutSeconds, String startedBy) {}
 
     /** A stored scenario: one JSON object in the service's files, versioned with it, never compiled. */
     static final Pattern STORED = Pattern.compile("tests/[a-z0-9][a-z0-9_-]{0,59}\\.json");
@@ -128,6 +128,9 @@ class ServiceTester {
 
     private record Scenario(String name, JsonNode node, List<String> proves) {}
 
+    /** Who started a run, and whether its scenarios were typed into the call. */
+    private record Origin(String startedBy, boolean inCall) {}
+
     /** What the worker thread is doing, and whether the caller has given up on it. */
     private static final class Progress {
         volatile String name;
@@ -155,7 +158,7 @@ class ServiceTester {
      * scenarios in the call it runs those (and the Java tests only if asked).
      */
     Map<String, Object> run(String service, Map<String, String> files, Options options, String source) {
-        Options given = options == null ? new Options(null, null, null, null) : options;
+        Options given = options == null ? new Options(null, null, null, null, null) : options;
         boolean inCall = given.scenarios() != null && !given.scenarios().isEmpty();
         List<Scenario> scenarios = inCall ? scenarios(given.scenarios()) : stored(files);
         boolean withJava = given.java() == null ? !inCall : given.java();
@@ -257,14 +260,15 @@ class ServiceTester {
         int failed = (int) all.stream().filter(result -> !result.ok()).count();
         int passed = (int) all.stream().filter(result -> result.outcome.equals("passed")).count();
         String outcome = !finished ? "timed out" : failed > 0 ? "failed" : "passed";
-        return answer(service, files, all, outcome, passed, failed, millis, started, source);
+        return answer(service, files, all, outcome, passed, failed, millis, started, source,
+                new Origin(given.startedBy(), inCall));
     }
 
     private Map<String, Object> answer(String service, Map<String, String> files, List<Result> all, String outcome,
-            int passed, int failed, long millis, Instant started, String source) {
+            int passed, int failed, long millis, Instant started, String source, Origin origin) {
         String hash = hash(files);
         Integer version = matching(service, files);
-        long id = store(service, hash, version, all, outcome, passed, failed, millis, source);
+        long id = store(service, hash, version, all, outcome, passed, failed, millis, source, origin);
         Map<String, Object> answer = new LinkedHashMap<>();
         answer.put("runId", id);
         answer.put("outcome", outcome);
@@ -311,20 +315,22 @@ class ServiceTester {
     // ---- storing
 
     private long store(String service, String hash, Integer version, List<Result> all, String outcome, int passed,
-            int failed, long millis, String source) {
+            int failed, long millis, String source, Origin origin) {
         Long id = store.execute(status -> {
             long run = jdbc.queryForObject("""
                     insert into adm_test_run (service, mode, files_hash, version, outcome, passed, failed, duration_ms,
-                                              source)
-                    values (?, 'rollback', ?, ?, ?, ?, ?, ?, ?) returning id""", Long.class, service, hash, version,
-                    outcome, passed, failed, (int) millis, source);
+                                              source, started_by)
+                    values (?, 'rollback', ?, ?, ?, ?, ?, ?, ?, ?) returning id""", Long.class, service, hash, version,
+                    outcome, passed, failed, (int) millis, source, origin.startedBy());
             int seq = 1;
             for (Result result : all) {
                 jdbc.update("""
-                        insert into adm_test_result (run_id, seq, name, kind, outcome, message, proves, duration_ms, detail)
-                        values (?, ?, ?, ?, ?, ?, ?::text[], ?, ?::jsonb)""", run, seq++, result.name, result.kind,
+                        insert into adm_test_result (run_id, seq, name, kind, outcome, message, proves, duration_ms, detail,
+                                                     adhoc)
+                        values (?, ?, ?, ?, ?, ?, ?::text[], ?, ?::jsonb, ?)""", run, seq++, result.name, result.kind,
                         result.outcome, result.message, array(result.names),
-                        (int) result.millis, result.steps == null ? null : write(result.steps));
+                        (int) result.millis, result.steps == null ? null : write(result.steps),
+                        origin.inCall() && result.kind.equals("scenario"));
             }
             return run;
         });

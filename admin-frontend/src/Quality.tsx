@@ -70,7 +70,7 @@ function Tiles({ data }: { data: Coverage }) {
 }
 
 /** What a scenario run did, step by step; the failing steps say why. Java tests keep no steps. */
-export function Steps({ suite }: { suite: Suite }) {
+export function Steps({ suite }: { suite: Pick<Suite, "steps" | "kind"> }) {
   const steps = suite.steps ?? [];
   if (!steps.length) return <p className="muted">{suite.kind === "java" ? "A Java test keeps no steps or log lines." : "No steps were kept for this run."}</p>;
   return (

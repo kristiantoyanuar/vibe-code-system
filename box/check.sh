@@ -17,6 +17,8 @@ if command -v node >/dev/null; then
   node admin-frontend/checks/releases.check.ts 2>&1 | grep -E '^FAILED| checks, ' || { echo "releases.check.ts failed"; exit 1; }
   echo "== specification.check.ts"
   node admin-frontend/checks/specification.check.ts 2>&1 | grep -E '^FAILED| checks, ' || { echo "specification.check.ts failed"; exit 1; }
+  echo "== tests.check.ts"
+  node admin-frontend/checks/tests.check.ts 2>&1 | grep -E '^FAILED| checks, ' || { echo "tests.check.ts failed"; exit 1; }
 else
   echo "== coverage.check.ts skipped: node not found"
 fi
@@ -35,7 +37,7 @@ net="se-check-$$"
 db="$net-db"
 trap 'docker rm -f -v "$db" >/dev/null 2>&1; docker network rm "$net" >/dev/null 2>&1 || true' EXIT
 docker network create "$net" >/dev/null
-for check in RegistryCheck DatabaseCheck RequirementExperienceCheck ServiceCheck AuthCheck UserApiCheck AdminSignInCheck McpAccessCheck McpOAuthCheck SshCheck BoxExportCheck BoxImportCheck MenuCheck ScreenCheck ScreenTestCheck TestSessionCheck GitCheck TestCoverageCheck; do
+for check in RegistryCheck DatabaseCheck RequirementExperienceCheck ServiceCheck AuthCheck UserApiCheck AdminSignInCheck McpAccessCheck McpOAuthCheck SshCheck BoxExportCheck BoxImportCheck MenuCheck ScreenCheck ScreenTestCheck TestSessionCheck GitCheck TestCoverageCheck TestManagementCheck; do
   docker rm -f -v "$db" >/dev/null 2>&1 || true
   docker run -d --name "$db" --network "$net" -e POSTGRES_USER=platform -e POSTGRES_DB=platform \
     -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17 >/dev/null

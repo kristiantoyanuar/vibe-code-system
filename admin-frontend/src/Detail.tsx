@@ -93,6 +93,7 @@ export function Detail({ code, refresh, href, items, modules }: Props) {
   const overview = (
     <>
       <LifecycleStrip item={item} refresh={refresh} />
+      {item.type !== "role" && <p><a href={`#cases?code=${item.code}`}>Test cases</a></p>}
       {item.needs_review && <Warning title="Needs review:" text={item.review_reason} />}
       {item.warnings.map((warning) => <Warning key={warning} title={warning} />)}
       <p className="text requirement-detail__description">{item.description || <span className="muted">No description.</span>}</p>
