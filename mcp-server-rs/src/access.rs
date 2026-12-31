@@ -37,6 +37,10 @@ pub enum Level {
     Full,
 }
 
+/// Who was let through, for the tools that record who did something.
+#[derive(Clone, Debug)]
+pub struct Caller(pub String);
+
 /// Who may use the server.
 enum Operators {
     /// The box is its own issuer and the main application knows its accounts.
@@ -224,7 +228,7 @@ impl Access {
     }
 
     /// Asks the main application about an access token or a verified OAuth subject.
-    async fn decide(&self, question: Value) -> Result<Level, StatusCode> {
+    async fn decide(&self, question: Value) -> Result<(Level, Caller), StatusCode> {
         let unavailable = StatusCode::SERVICE_UNAVAILABLE;
         let response = self
             .http
@@ -241,14 +245,15 @@ impl Access {
         }
         let answer: Value = serde_json::from_str(&response.text().await.map_err(|_| unavailable)?)
             .map_err(|_| unavailable)?;
+        let caller = Caller(answer["username"].as_str().unwrap_or("unknown").to_string());
         match answer["level"].as_str() {
-            Some("read") => Ok(Level::Read),
-            Some("full") => Ok(Level::Full),
+            Some("read") => Ok((Level::Read, caller)),
+            Some("full") => Ok((Level::Full, caller)),
             _ => Err(unavailable),
         }
     }
 
-    async fn authorize(&self, request: &HeaderMap) -> Result<Level, Response> {
+    async fn authorize(&self, request: &HeaderMap) -> Result<(Level, Caller), Response> {
         let challenge = self.config.as_ref().map_or("Bearer", |c| c.challenge.as_str());
         let deny = |status: StatusCode, error: &str| {
             // Without a challenge of its own, "Bearer" takes its first parameter after a space, not a comma.
@@ -256,8 +261,8 @@ impl Access {
             (status, [(header::WWW_AUTHENTICATE, format!("{challenge}{error}"))]).into_response()
         };
         let invalid = || deny(StatusCode::UNAUTHORIZED, ", error=\"invalid_token\"");
-        let answered = |decision: Result<Level, StatusCode>| match decision {
-            Ok(level) => Ok(level),
+        let answered = |decision: Result<(Level, Caller), StatusCode>| match decision {
+            Ok(granted) => Ok(granted),
             Err(StatusCode::UNAUTHORIZED) => Err(invalid()),
             Err(status) => Err(status.into_response()),
         };
@@ -287,8 +292,8 @@ impl Access {
         let Some(claims) = self.verify(config, token).await else { return Err(invalid()) };
         let subject = claims["sub"].as_str().unwrap_or_default();
         // Who the subject is comes before what the token allows.
-        let level = match &config.operators {
-            Operators::Listed(ids) if ids.contains(subject) => Level::Full,
+        let granted = match &config.operators {
+            Operators::Listed(ids) if ids.contains(subject) => (Level::Full, Caller(format!("external:{subject}"))),
             Operators::Listed(_) => return Err(StatusCode::FORBIDDEN.into_response()),
             Operators::BoxAccounts => {
                 let question = json!({ "subject": subject, "client": claims["mcp_client"].as_str() });
@@ -296,7 +301,7 @@ impl Access {
             }
         };
         if claims["scope"].as_str().is_some_and(|s| s.split(' ').any(|s| s == SCOPE)) {
-            Ok(level)
+            Ok(granted)
         } else {
             Err(deny(StatusCode::FORBIDDEN, ", error=\"insufficient_scope\""))
         }
@@ -322,9 +327,12 @@ pub async fn guard(State(access): State<Arc<Access>>, mut request: Request<Body>
         // Only the headers are held while checking: the body is not read before the token is accepted.
         let headers = request.headers().clone();
         match access.authorize(&headers).await {
-            Ok(level) => request.extensions_mut().insert(level),
+            Ok((level, caller)) => {
+                request.extensions_mut().insert(level);
+                request.extensions_mut().insert(caller);
+            }
             Err(refusal) => return refusal,
-        };
+        }
     }
     next.run(request).await
 }

@@ -4,3 +4,5 @@ dist/
 .env
 .DS_Store
 backups
+# The SSH tools' private key (docs/ssh-tools-design.md).
+/ssh/

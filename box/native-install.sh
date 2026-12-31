@@ -70,7 +70,7 @@ if [ "$FAMILY" = debian ]; then
   arch=$(dpkg --print-architecture)
   case "$arch" in amd64) node_arch=x64 ;; arm64) node_arch=arm64 ;; *) die "Unsupported CPU: $arch" ;; esac
   apt-get update -qq
-  apt-get install -y -qq ca-certificates curl gnupg git nginx openssl xz-utils lsb-release postgresql-common >/dev/null
+  apt-get install -y -qq ca-certificates curl gnupg git nginx openssl openssh-client xz-utils lsb-release postgresql-common >/dev/null
   apt-get install -y -qq openjdk-21-jdk-headless >/dev/null \
     || die "openjdk-21-jdk-headless is not available on this system. Ubuntu 22.04, 24.04 or Debian 13 have it."
   # The JDK, not only the JRE: the box compiles service code while it runs.
@@ -83,7 +83,7 @@ if [ "$FAMILY" = debian ]; then
   PG_SERVICE=postgresql
 else
   apk update -q
-  apk add -q bash curl git openssl nginx libcap-utils
+  apk add -q bash curl git openssl openssh-client-default nginx libcap-utils
   apk add -q nginx-openrc >/dev/null 2>&1 || true
   apk add -q postgresql17 postgresql17-client \
     || die "PostgreSQL 17 is not available. It needs Alpine 3.21 or newer (cat /etc/alpine-release)."
@@ -251,6 +251,9 @@ else
   id superengineer >/dev/null 2>&1 || useradd --system --home-dir "$CODE" --shell /usr/sbin/nologin superengineer
 fi
 install -d -o superengineer -g superengineer -m 755 "$CODE" "$LOGS"
+# The settings of the SSH tools (docs/ssh-tools-design.md). Empty, and the tools are off.
+install -d -m 755 /etc/super-engineer
+install -d -o root -g superengineer -m 750 /etc/super-engineer/ssh
 svc_stop super-engineer-mcp super-engineer-platform
 rm -rf "$APP/app" "$APP/screen-builder" "$APP/node" /srv/frontend /srv/admin
 install -d -m 755 "$APP" /srv

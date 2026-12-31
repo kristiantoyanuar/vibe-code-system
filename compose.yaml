@@ -11,6 +11,8 @@ services:
       - data:/var/lib/postgresql/data
       - code:/var/lib/code
       - mcp-oauth:/var/lib/mcp-oauth
+      # The SSH tools' settings (docs/ssh-tools-design.md). An empty folder leaves them off.
+      - ${SSH_TOOL_HOST_DIR:-./ssh}:/etc/super-engineer/ssh:ro
     environment:
       # Empty means no password. install.sh sets it in .env (docs/install-password.md).
       INSTALL_PASSWORD_HASH: ${INSTALL_PASSWORD_HASH:-}
@@ -39,6 +41,8 @@ services:
       - data:/var/lib/postgresql/data
       - code:/var/lib/code
       - mcp-oauth:/var/lib/mcp-oauth
+      # The SSH tools' settings (docs/ssh-tools-design.md). An empty folder leaves them off.
+      - ${SSH_TOOL_HOST_DIR:-./ssh}:/etc/super-engineer/ssh:ro
     environment:
       INSTALL_PASSWORD_HASH: ${INSTALL_PASSWORD_HASH:-}
       MCP_BOX_OAUTH_ISSUER: ${MCP_BOX_OAUTH_ISSUER:-}

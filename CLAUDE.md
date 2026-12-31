@@ -34,6 +34,10 @@ Screens (`docs/screens-design.md`, steps 1 to 4 built 2026-12-13, branch `screen
 Browser add-on (`docs/screens-design.md` step 5, branch `screens-browser`, 2026-12-13, awaits review; optional, off by default): `screen-runner/` (Node, playwright-core, distro Chromium), Docker `--profile browser` service `box-browser`, `install.sh --with-browser` NOT RUN; `screen_preview`, test users `test.<role>` (`V19`, no password, 10 minute sessions), `/api/health` `browser`; read only (D1); `screen_test` and the gate: see the next line.
 Screen tests (`docs/screens-design.md` step 6, branch `screens-test`, 2026-12-13, awaits review): `screen_scenario_save`/`_remove`, `screen_test` (read only browser runs, blocked write steps are not a pass), the gate in `screen_deploy` (same rules as `service_deploy`; no browser add-on means refused unless `skip_tests` with a reason), `V20` (`adm_test_run.screen`), Quality tab and Overview count a screen's passing scenario on its live version; `ScreenTestCheck` uses a stub runner, so `box/check.sh` needs no Chromium.
 Admin app Screens tab (`docs/screens-design.md` step 7, branch `screens-admin`, 2026-12-13, awaits review): Build section; list, drawer with versions and gate, page JSON, draft diff, scenarios and a click-only picture (`screenRules.ts`, checked by `checks/screens.check.ts`); read only, one API field added (`gateRunId`).
+SSH tools (`docs/ssh-tools-design.md`, 2026-12-31, awaits review): `ssh_run`, `ssh_job_start`,
+`ssh_job_list`, `ssh_job_get`, `ssh_job_output`, `ssh_job_stop` on one remote server (user decision), full MCP access only;
+jobs run detached there, records in `adm_ssh_job` (`V25`), scripts in `backend/src/main/resources/ssh/`; off until the
+three files are in `/etc/super-engineer/ssh`. Not yet run against the user's server.
 Ahead of step 2: `docs/requirements-organisation-design.md` (change record, `depends_on`, priority and
 release and the admin tree with a Changes tab done 2026-11-27). The user has another agent working on GL content
 and the data model, so check recent changes before restarting the box.
