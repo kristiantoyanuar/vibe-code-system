@@ -116,10 +116,10 @@ export class ApiError extends Error {
 export const SESSION_LOST = "admin-session-lost";
 
 // The browser sends the session cookie by itself. The app never keeps the token.
-async function call<T>(path: string, body?: object): Promise<T> {
+async function call<T>(path: string, body?: object, method = "POST"): Promise<T> {
   const response = await fetch(
     path,
-    body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
+    body && { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
   ).catch(() => {
     throw new ApiError(0, "The server cannot be reached");
   });
@@ -129,6 +129,13 @@ async function call<T>(path: string, body?: object): Promise<T> {
   }
   return response.json() as Promise<T>;
 }
+
+/** A change, for the few pages that make one. */
+export const send = <T,>(method: "POST" | "PUT", path: string, body: object) =>
+  call<T>(path, body, method).catch((error: ApiError) => {
+    if (error.status === 401) dispatchEvent(new Event(SESSION_LOST));
+    throw error;
+  });
 
 /** The signed-in user, or null when nobody is signed in. */
 export const me = () =>
@@ -144,7 +151,7 @@ export const signOut = () => call("/api/auth/logout", {});
 export const changePassword = (currentPassword: string, newPassword: string) =>
   call("/api/auth/password", { currentPassword, newPassword });
 
-/** Reads one API path. Reading is all the admin app does. */
+/** Reads one API path. Nearly all the admin app does is read. */
 export function useApi<T>(path: string | null, refresh: number) {
   const [state, setState] = useState<{ path: string | null; data?: T; error?: string }>({ path: null });
 

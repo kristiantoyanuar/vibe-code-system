@@ -35,7 +35,7 @@ class ScreenTestController {
 
     record Removal(String reason) {}
 
-    record Run(List<String> scenarios) {}
+    record Run(List<String> scenarios, String startedBy) {}
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transaction;
@@ -153,7 +153,8 @@ class ScreenTestController {
             String definition = (String) screen.get("definition");
             String bundle = tester.canRun(scenarios) ? screens.draftBundle(screen) : null;
             String hash = ScreenController.hash(definition, scenarios, bundle);
-            return screens.withCandidate(name, definition, bundle, () -> tester.run(name, scenarios, hash, only, "manual"));
+            return screens.withCandidate(name, definition, bundle, () -> tester.run(name, scenarios, hash, only, "manual",
+                    request == null ? null : request.startedBy()));
         }
     }
 }

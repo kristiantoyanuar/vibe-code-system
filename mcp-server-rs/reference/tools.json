@@ -20,7 +20,7 @@
         },
         "kind": {
           "type": "string",
-          "description": "'requirements', 'services' or 'menus' to list only those"
+          "description": "'requirements', 'services', 'menus', 'screens' or 'guide' to list only those"
         },
         "since": {
           "type": "string",
@@ -2012,6 +2012,460 @@
       "destructiveHint": true,
       "idempotentHint": true,
       "openWorldHint": true
+    }
+  },
+  {
+    "name": "test_case_list",
+    "title": "test_case_list",
+    "description": "Every stored scenario and Java test of what runs now, including those never run: its id, service or screen, the requirement codes it names, its status (passed only on the live version; failed; stale; notrun) and latest run. errors lists services whose Java tests could not be found.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "subject": {
+          "type": "string",
+          "description": "A service or screen name"
+        },
+        "subjectKind": {
+          "type": "string",
+          "description": "'service' or 'screen'"
+        },
+        "status": {
+          "type": "string",
+          "description": "passed, failed, stale or notrun"
+        },
+        "code": {
+          "type": "string",
+          "description": "A requirement or criterion code the case names"
+        },
+        "text": {
+          "type": "string",
+          "description": "Part of the case or subject name"
+        }
+      },
+      "required": []
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "test_case_get",
+    "title": "test_case_get",
+    "description": "One test case by id: its revisions (with the requirement versions each was written against) and latest results. A result with revision null ran on files that are not a deployed version.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Case id from test_case_list"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "test_run_list",
+    "title": "test_run_list",
+    "description": "Test runs, newest first: source (deploy or manual), who started it, target, version and counts.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "before": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Only runs numbered below this, to read further back"
+        },
+        "limit": {
+          "type": "integer",
+          "format": "int32",
+          "description": "50 if left out, 200 at most"
+        }
+      },
+      "required": []
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "test_run_get",
+    "title": "test_run_get",
+    "description": "One test run by id with every result and, for a scenario, its steps. adhoc marks a scenario given in the call: it is not evidence.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Run id"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "test_status",
+    "title": "test_status",
+    "description": "Where testing stands for one requirement code, one release, or one service or screen: cases failed, stale, never run and passed, and (for a code or release) uncovered: codes that no case names. Give exactly one.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Requirement or criterion code"
+        },
+        "release": {
+          "type": "string",
+          "description": "Release code, such as R1"
+        },
+        "subject": {
+          "type": "string",
+          "description": "Service or screen name"
+        }
+      },
+      "required": []
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "test_suite_list",
+    "title": "test_suite_list",
+    "description": "Saved regression suites: id, name, purpose, number of cases in the draft, draft revision and latest published revision.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "archived": {
+          "type": "boolean",
+          "description": "Also list archived suites"
+        }
+      },
+      "required": []
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "test_suite_get",
+    "title": "test_suite_get",
+    "description": "One suite by id: the draft's cases and every published revision with the case revisions it pins.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Suite id"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "test_suite_save",
+    "title": "test_suite_save",
+    "description": "Create a suite (leave out id; name and purpose required) or change its draft. cases is the whole ordered list of case ids from test_case_list. To change an existing suite give expectedRevision, the draftRevision that was read. archive: true with a reason archives it; history is kept. A change is not run until it is published.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Suite id; left out for a new one"
+        },
+        "name": {
+          "type": "string",
+          "description": "Suite name"
+        },
+        "purpose": {
+          "type": "string",
+          "description": "What the suite is for"
+        },
+        "cases": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "description": "Case ids, in order"
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "format": "int64",
+          "description": "The draftRevision that was read"
+        },
+        "archive": {
+          "type": "boolean",
+          "description": "Archive the suite"
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why it is archived"
+        }
+      },
+      "required": []
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "test_suite_publish",
+    "title": "test_suite_publish",
+    "description": "Publish the suite's draft as a new revision, pinning each case's current revision. fromRevision publishes an earlier revision's cases again instead.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Suite id"
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "format": "int64",
+          "description": "The suite's draftRevision"
+        },
+        "fromRevision": {
+          "type": "integer",
+          "format": "int64",
+          "description": "An earlier published revision to restore"
+        }
+      },
+      "required": [
+        "id",
+        "expectedRevision"
+      ]
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "test_run_start",
+    "title": "test_run_start",
+    "description": "Run a published suite, or every case for a requirement code or a release, against the deployed versions (drafts are not used). Give exactly one of suite, code, release or retryOf. Answers at once with a runId; follow it with test_run_get until state is done. uncovered lists acceptance criteria that no case names. retryOf runs an earlier run's cases and versions again. The same requestKey returns the same run. Browser scenarios need the browser add-on. A run in which nothing ran does not pass.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "suite": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Suite id"
+        },
+        "revision": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Published revision; the latest if left out"
+        },
+        "code": {
+          "type": "string",
+          "description": "Requirement or criterion code"
+        },
+        "release": {
+          "type": "string",
+          "description": "Release code"
+        },
+        "retryOf": {
+          "type": "integer",
+          "format": "int64",
+          "description": "A suite, requirement or release run to repeat"
+        },
+        "requestKey": {
+          "type": "string",
+          "description": "A key of your own, so that asking twice starts one run"
+        }
+      },
+      "required": []
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "doc_list",
+    "title": "doc_list",
+    "description": "The user guide's pages (without their text) with status current or out of date, and missing: agreed functional requirements that no page names.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "doc_get",
+    "title": "doc_get",
+    "description": "One guide page: its Markdown, the requirement versions it was written against, and which of them have changed since.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Page code"
+        }
+      },
+      "required": [
+        "code"
+      ]
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "doc_save",
+    "title": "doc_save",
+    "description": "Create a user guide page or save its next version. The guide tells the people who use the application how to do each task: write it in their words, after checking what the application really does. requirements are the codes the page explains; their current versions are recorded, so saving again says the page was checked against them. For an existing page give expectedVersion; what is left out stays. Show the user the text before saving.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Page code: lower case letters, digits and hyphens"
+        },
+        "title": {
+          "type": "string",
+          "description": "Page title"
+        },
+        "module": {
+          "type": "string",
+          "description": "Module code; empty for none"
+        },
+        "position": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Order among the pages"
+        },
+        "body": {
+          "type": "string",
+          "description": "Markdown: headings, paragraphs, lists, tables, code"
+        },
+        "requirements": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Requirement codes the page explains"
+        },
+        "expectedVersion": {
+          "type": "integer",
+          "format": "int32",
+          "description": "The version read with doc_get"
+        },
+        "reason": {
+          "type": "string",
+          "description": "What changed and why"
+        }
+      },
+      "required": [
+        "code",
+        "reason"
+      ]
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "doc_remove",
+    "title": "doc_remove",
+    "description": "Remove a user guide page. Its versions are kept and saving the same code brings it back.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Page code"
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why"
+        }
+      },
+      "required": [
+        "code",
+        "reason"
+      ]
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
     }
   }
 ]

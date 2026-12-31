@@ -146,7 +146,7 @@ export function groupRows(rows: Row[], by: "module" | "release", modules: Module
 export type Attention = { key: string; mark: string; label: string; count: number; examples: string[]; href: string };
 
 /** What a product owner should look at first. Entries with nothing in them are left out. */
-export function attention(rows: Row[], services: Service[]): Attention[] {
+export function attention(rows: Row[], services: Service[], oldPages: string[] = []): Attention[] {
   const some = (lens: string, mark: string, label: string): Attention => {
     const found = rows.filter(LENSES[lens].keep).map((r) => r.item.code);
     return { key: lens, mark, label, count: found.length, examples: found.slice(0, 4), href: requirementsHref({ lens }) };
@@ -159,6 +159,7 @@ export function attention(rows: Row[], services: Service[]): Attention[] {
     some("stale", "▒", "requirements whose tests ran on an older version"),
     some("outdated", "⚠", "requirements changed after they were built"),
     { key: "drafts", mark: "◔", label: "services with a draft that is not deployed", count: drafts.length, examples: drafts.slice(0, 4).map((s) => s.name), href: "#services" },
+    { key: "guide", mark: "▒", label: "guide pages out of date", count: oldPages.length, examples: oldPages.slice(0, 4), href: "#guide?status=out of date" },
     some("nocriteria", "○", "requirements without acceptance criteria"),
     some("no-built", "·", "agreed requirements that nothing implements"),
   ].filter((a) => a.count > 0);

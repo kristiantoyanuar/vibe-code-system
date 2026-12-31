@@ -1,6 +1,8 @@
 # Quality management in the admin app and MCP
 
-18 December 2026. Proposed implementation plan for review.
+18 December 2026. Proposed implementation plan for review. Sections 1 and 2 were built on 31 December 2026 on branch
+`admin-information-architecture`, in part; what is left is listed in
+[admin-information-architecture.md](admin-information-architecture.md#10-what-was-built).
 
 QA should be able to start from a release or acceptance criterion, find its test cases, build a reusable regression suite,
 run an exact revision of that suite, and trace the outcome back to the tested artifacts and criteria. Build this into

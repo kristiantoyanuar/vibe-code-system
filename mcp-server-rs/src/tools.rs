@@ -24,7 +24,8 @@ const READ: &[&str] = &[
     "server_health", "requirement_list", "requirement_link_list", "requirement_get", "experience_validate",
     "change_list", "implementation_list", "module_list", "release_list", "role_list", "user_list", "menu_list",
     "process_list", "process_get", "process_versions", "db_schema", "migration_list", "service_list",
-    "service_get", "service_logs", "screen_list", "screen_get",
+    "service_get", "service_logs", "screen_list", "screen_get", "test_case_list", "test_case_get",
+    "test_run_list", "test_run_get", "test_status", "test_suite_list", "test_suite_get", "doc_list", "doc_get",
 ];
 
 /// The level the guard attached to the HTTP request. Without one nothing is allowed.
@@ -211,7 +212,8 @@ impl Server {
                 api.get(query(target, a, &["level", "contains", "limit"])).await
             }
             "service_test" => {
-                let body = pick(a, &["scenarios", "java", "only", "timeoutSeconds"]);
+                let mut body = pick(a, &["scenarios", "java", "only", "timeoutSeconds"]);
+                body["startedBy"] = user.into();
                 api.post(at("/api/services/{}/test", &["name"])?, body).await
             }
             "service_remove" => api.post(at("/api/services/{}/remove", &["name"])?, pick(a, &["reason"])).await,
@@ -253,8 +255,42 @@ impl Server {
             }
             "screen_test" => {
                 let target = at("/api/screens/{}/test", &["screen"])?;
-                return screens::test_result(&api.post(target, pick(a, &["scenarios"])).await?);
+                let mut body = pick(a, &["scenarios"]);
+                body["startedBy"] = user.into();
+                return screens::test_result(&api.post(target, body).await?);
             }
+            "test_case_list" => {
+                let names = ["subject", "subjectKind", "status", "code", "text"];
+                api.get(query("/api/test-cases".into(), a, &names)).await
+            }
+            "test_case_get" => api.get(at("/api/test-cases/{}", &["id"])?).await,
+            "test_run_list" => api.get(query("/api/test-runs".into(), a, &["before", "limit"])).await,
+            "test_run_get" => api.get(at("/api/test-runs/{}", &["id"])?).await,
+            "test_status" => api.get(query("/api/test-status".into(), a, &["code", "release", "subject"])).await,
+
+            "test_suite_list" => api.get(query("/api/test-suites".into(), a, &["archived"])).await,
+            "test_suite_get" => api.get(at("/api/test-suites/{}", &["id"])?).await,
+            "test_suite_save" => {
+                let names = ["id", "name", "purpose", "cases", "expectedRevision", "archive", "reason"];
+                api.post("/api/test-suites", pick(a, &names)).await
+            }
+            "test_suite_publish" => {
+                api.post(at("/api/test-suites/{}/publish", &["id"])?, pick(a, &["expectedRevision", "fromRevision"])).await
+            }
+            "test_run_start" => {
+                let mut body = pick(a, &["suite", "revision", "code", "release", "retryOf", "requestKey"]);
+                body["startedBy"] = user.into();
+                api.post("/api/test-runs", body).await
+            }
+
+            "doc_list" => api.get("/api/docs".into()).await,
+            "doc_get" => api.get(at("/api/docs/{}", &["code"])?).await,
+            "doc_save" => {
+                let names = ["code", "title", "module", "position", "body", "requirements", "expectedVersion", "reason"];
+                api.post("/api/docs", pick(a, &names)).await
+            }
+            "doc_remove" => api.post(at("/api/docs/{}/remove", &["code"])?, pick(a, &["reason"])).await,
+
             "screen_remove" => api.post(at("/api/screens/{}/remove", &["name"])?, pick(a, &["reason"])).await,
             "screen_preview" => {
                 let body = json!({
@@ -344,7 +380,7 @@ mod tests {
     #[test]
     fn every_read_tool_exists_once() {
         let tools: Vec<Tool> = serde_json::from_str(DEFINITIONS).unwrap();
-        assert_eq!(READ.len(), 22);
+        assert_eq!(READ.len(), 31);
         for name in READ {
             assert_eq!(tools.iter().filter(|t| t.name == *name).count(), 1, "{name}");
         }

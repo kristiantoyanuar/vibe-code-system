@@ -3,6 +3,7 @@ import { API, type Item, type ItemDetail, useApi } from "./api";
 import { ChangeList } from "./ChangeList";
 import { ImplementedBy } from "./Implementations";
 import { LifecycleStrip } from "./LifecycleStrip";
+import { pagesOf, type Guide } from "./guideRules";
 import { ExperienceDetails } from "./RequirementExperience";
 import type { Module } from "./modules";
 import { Message, Status, TYPES, Warning } from "./ui";
@@ -27,6 +28,17 @@ const SECTIONS: [relation: string, end: "from" | "to", title: string][] = [
   ["can", "from", "Permissions"],
   ["cannot", "from", "Permissions"],
 ];
+
+/** Where else a requirement is dealt with: its test cases, and the guide pages that explain it. */
+function RelatedPages({ code, refresh }: { code: string; refresh: number }) {
+  const { data } = useApi<Guide>(`${API}/docs`, refresh);
+  return (
+    <p>
+      <a href={`#cases?code=${code}`}>Test cases</a>
+      {data && pagesOf(data, code).map((page) => <span key={page.code}> · <a href={`#guide/${page.code}`}>Guide: {page.title}</a></span>)}
+    </p>
+  );
+}
 
 export function Detail({ code, refresh, href, items, modules }: Props) {
   const { data: item, error } = useApi<ItemDetail>(`${API}/requirements/${encodeURIComponent(code)}`, refresh);
@@ -93,6 +105,7 @@ export function Detail({ code, refresh, href, items, modules }: Props) {
   const overview = (
     <>
       <LifecycleStrip item={item} refresh={refresh} />
+      {item.type !== "role" && <RelatedPages code={item.code} refresh={refresh} />}
       {item.needs_review && <Warning title="Needs review:" text={item.review_reason} />}
       {item.warnings.map((warning) => <Warning key={warning} title={warning} />)}
       <p className="text requirement-detail__description">{item.description || <span className="muted">No description.</span>}</p>

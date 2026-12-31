@@ -2,6 +2,11 @@ import { Button, InlineNotification, Loading } from "@carbon/react";
 import { StrictMode, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Box } from "./Box";
+import { Cases } from "./Cases";
+import { Runs } from "./Runs";
+import { Suites } from "./Suites";
+import { McpAccess } from "./McpAccess";
+import { Menus } from "./Menus";
 import { Centered } from "./Centered";
 import { Changes } from "./Changes";
 import { Documents } from "./Documents";
@@ -11,6 +16,10 @@ import { PasswordForm } from "./PasswordForm";
 import { Overview } from "./Overview";
 import { Permissions } from "./Permissions";
 import { Quality } from "./Quality";
+import { Releases } from "./Releases";
+import { TechnicalReference } from "./Reference";
+import { UserGuide } from "./UserGuide";
+import { Specification } from "./Specification";
 import { Screens } from "./Screens";
 import { Requirements } from "./Requirements";
 import { RequirementViews } from "./RequirementViews";
@@ -54,13 +63,22 @@ function Tabs({ user, problem, onSignOut }: { user: Me; problem: string; onSignO
             {current === "overview" && <Overview params={params} refresh={refresh} />}
       {current === "requirements" && <Requirements selected={selected} params={params} refresh={refresh} lead={lead} />}
       {current === "tracker" && <Tracker selected={selected} params={params} refresh={refresh} lead={lead} />}
-      {current === "quality" && <Quality selected={selected} params={params} refresh={refresh} lead={lead} />}
+      {current === "quality" && <Quality selected={selected} params={params} refresh={refresh} />}
       {current === "permissions" && <Permissions selected={selected} params={params} refresh={refresh} />}
+      {current === "specification" && <Specification params={params} refresh={refresh} />}
+      {current === "guide" && <UserGuide selected={selected} params={params} refresh={refresh} />}
+      {current === "reference" && <TechnicalReference refresh={refresh} />}
+      {current === "cases" && <Cases selected={selected} params={params} refresh={refresh} />}
+      {current === "suites" && <Suites selected={selected} refresh={refresh} />}
+      {current === "runs" && <Runs selected={selected} refresh={refresh} />}
+      {current === "releases" && <Releases selected={selected} refresh={refresh} />}
       {current === "users" && <Users refresh={refresh} />}
       {current === "datamodel" && <DataModel selected={selected} params={params} refresh={refresh} />}
       {current === "processes" && <Documents selected={selected} refresh={refresh} />}
       {current === "screens" && <Screens selected={selected} params={params} refresh={refresh} />}
       {current === "services" && <Services selected={selected} params={params} refresh={refresh} />}
+      {current === "menus" && <Menus refresh={refresh} />}
+      {current === "access" && <McpAccess refresh={refresh} />}
       {current === "changes" && <Changes params={params} refresh={refresh} />}
       {current === "box" && <Box refresh={refresh} />}
       {current === "git" && <GitTab selected={selected} params={params} refresh={refresh} />}
