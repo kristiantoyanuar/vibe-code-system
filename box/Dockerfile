@@ -44,7 +44,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,targe
 # stage, so that a build with no target gives it; and "box-browser", the same plus the browser add-on. A build of "box"
 # does not run the stages of the add-on.
 FROM postgres:17 AS core
-RUN apt-get update && apt-get install -y --no-install-recommends nginx git openssl && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends nginx git openssl openssh-client && rm -rf /var/lib/apt/lists/*
 # The Git copy of what is built. A new volume here takes this owner.
 RUN mkdir /var/lib/code && chown nobody:nogroup /var/lib/code
 COPY --from=jdk /jdk /opt/java

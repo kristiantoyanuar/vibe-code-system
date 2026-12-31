@@ -1,6 +1,6 @@
 //! What each tool asks the main application.
 
-use crate::access::Level;
+use crate::access::{Caller, Level};
 use crate::api::{MainApi, path, query, text};
 use crate::health::Health;
 use crate::{args, screens};
@@ -19,7 +19,7 @@ const INSTRUCTIONS: &str = include_str!("../reference/instructions.txt");
 
 /// The tools of a read-only sign-in. A tool not named here is closed to it. Left out although some are
 /// marked read only: migration_check runs the SQL given, service_check and screen_check build on the box,
-/// screen_preview drives a browser as any role.
+/// screen_preview drives a browser as any role, and no ssh tool: commands and their output can hold secrets.
 const READ: &[&str] = &[
     "server_health", "requirement_list", "requirement_link_list", "requirement_get", "experience_validate",
     "change_list", "implementation_list", "module_list", "release_list", "role_list", "user_list", "menu_list",
@@ -39,6 +39,12 @@ fn level(context: &RequestContext<RoleServer>) -> Result<Level, ErrorData> {
 
 fn allows(level: Level, tool: &str) -> bool {
     level == Level::Full || READ.contains(&tool)
+}
+
+/// The user the guard let through.
+fn caller(context: &RequestContext<RoleServer>) -> String {
+    let request = context.extensions.get::<axum::http::request::Parts>();
+    request.and_then(|r| r.extensions.get::<Caller>()).map_or_else(|| "unknown".into(), |c| c.0.clone())
 }
 
 #[derive(Clone)]
@@ -91,7 +97,7 @@ impl Server {
         Ok(Value::Array(found).to_string())
     }
 
-    async fn run(&self, name: &str, a: &Map<String, Value>) -> Result<CallToolResult, String> {
+    async fn run(&self, name: &str, a: &Map<String, Value>, user: &str) -> Result<CallToolResult, String> {
         let api = &self.api;
         // Indexing an absent argument gives null.
         let arg = |n: &str| a.get(n).unwrap_or(&Value::Null);
@@ -248,6 +254,35 @@ impl Server {
                 let target = at("/api/screens/{}/preview", &["screen"])?;
                 return screens::preview_result(api.post(target, body).await);
             }
+            "ssh_run" => {
+                let body = json!({
+                    "command": arg("command"),
+                    "cwd": arg("cwd"),
+                    "waitSeconds": arg("wait_seconds"),
+                    "maxSeconds": arg("max_seconds"),
+                    "startedBy": user,
+                });
+                api.post("/api/ssh/run", body).await
+            }
+            "ssh_job_start" => {
+                let body = json!({
+                    "command": arg("command"),
+                    "cwd": arg("cwd"),
+                    "label": arg("label"),
+                    "maxSeconds": arg("max_seconds"),
+                    "startedBy": user,
+                });
+                api.post("/api/ssh/jobs", body).await
+            }
+            "ssh_job_list" => api.get(query("/api/ssh/jobs".into(), a, &["state", "limit"])).await,
+            "ssh_job_get" => api.get(at("/api/ssh/jobs/{}", &["job_id"])?).await,
+            "ssh_job_output" => {
+                let renamed = [("offset", "offset"), ("tail_lines", "tailLines"), ("wait_seconds", "waitSeconds")];
+                let params = renamed.iter().map(|(from, to)| (to.to_string(), arg(from).clone())).collect();
+                let target = at("/api/ssh/jobs/{}/output", &["job_id"])?;
+                api.get(query(target, &params, &["offset", "tailLines", "waitSeconds"])).await
+            }
+            "ssh_job_stop" => api.post(at("/api/ssh/jobs/{}/stop", &["job_id"])?, pick(a, &["force"])).await,
             other => Err(format!("No handler for {other}")),
         }?;
         Ok(CallToolResult::success(vec![ContentBlock::text(answer)]))
@@ -284,7 +319,7 @@ impl ServerHandler for Server {
             return Ok(CallToolResult::error(vec![ContentBlock::text(refusal)]).into());
         }
         let result = match args::prepare(&tool.input_schema, request.arguments.unwrap_or_default()) {
-            Ok(prepared) => self.run(&tool.name, &prepared).await,
+            Ok(prepared) => self.run(&tool.name, &prepared, &caller(&context)).await,
             Err(message) => Err(message),
         };
         Ok(result.unwrap_or_else(|message| CallToolResult::error(vec![ContentBlock::text(message)])).into())

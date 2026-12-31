@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PORT = 18082
-asked, reached = [], []
+asked, reached, bodies = [], [], []
 decisions = {"semcp_read": (200, {"level": "read", "username": "ana"}),
              "semcp_full": (200, {"level": "full", "username": "boss"}),
              "semcp_off": (403, {}), "semcp_broken": (500, {}), "semcp_odd": (200, {"level": "admin"}),
@@ -25,6 +25,8 @@ class Fake(BaseHTTPRequestHandler):
             status, answer = decisions.get(question.get("token"), (401, {}))
         else:
             reached.append((self.command, self.path))
+            if raw:
+                bodies.append(json.loads(raw))
             status, answer = 200, []
         data = json.dumps(answer).encode()
         self.send_response(status)
@@ -83,7 +85,7 @@ def main():
     try:
         everything = names(send("semcp_full")[2])
         readable = names(send("semcp_read")[2])
-        check(len(everything) == 49 and len(readable) == 22, f"tool counts {len(everything)} {len(readable)}")
+        check(len(everything) == 55 and len(readable) == 22, f"tool counts {len(everything)} {len(readable)}")
 
         # A reader calls every other tool: each is refused and none reaches the main app.
         reached.clear()
@@ -93,6 +95,14 @@ def main():
         check(not reached, f"refused calls reached the main app: {reached}")
         check(call("semcp_read", "module_list", {})[0] is False and reached == [("GET", "/api/modules")], "reader reads")
         check(call("semcp_full", "migration_check", {"sql": "select 1"})[0] is False, "full access checks")
+
+        # Who ran a command is the signed-in user, and the arguments reach the main app under its names.
+        reached.clear(), bodies.clear()
+        call("semcp_full", "ssh_run", {"command": "ls", "wait_seconds": 5, "startedBy": "someone else"})
+        call("semcp_full", "ssh_job_output", {"job_id": "a1", "offset": 0, "wait_seconds": 2})
+        check(reached == [("POST", "/api/ssh/run"), ("GET", "/api/ssh/jobs/a1/output?offset=0&waitSeconds=2")],
+              f"ssh addresses {reached}")
+        check(bodies[0]["startedBy"] == "boss" and bodies[0]["waitSeconds"] == 5, f"ssh body {bodies}")
 
         for token, status in [(None, 401), ("semcp_unknown", 401), ("semcp_off", 403), ("semcp_broken", 503),
                               ("semcp_odd", 503), ("semcp_redirect", 503), ("not-a-token", 401),
