@@ -352,6 +352,14 @@ install_fail2ban() {
   install -m 644 "$SRC/box/fail2ban/jail.conf" /etc/fail2ban/jail.d/super-engineer.conf || return 1
   # The jail needs the file to be there.
   install -d /var/log/nginx && touch /var/log/nginx/error.log || return 1
+  # Alpine's service will not start without a system logger, which a small image may not have. Alpine also switches on
+  # an SSH jail of its own, and one jail without its log file stops all of them.
+  if [ "$FAMILY" = alpine ]; then
+    apk add -q busybox-openrc >/dev/null 2>&1 || true
+    touch /var/log/messages
+    rc-update add syslog boot >/dev/null 2>&1 || true
+    rc-service syslog start >/dev/null 2>&1 || true
+  fi
   svc_enable fail2ban
   svc_restart fail2ban || return 1
   for _ in $(seq 10); do
