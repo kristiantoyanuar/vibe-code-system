@@ -37,7 +37,10 @@ import org.springframework.web.server.ResponseStatusException;
 class MenuController {
 
     record MenuChange(String code, String title, String section, String screen, List<String> requirements,
-            Integer position, String reason) {}
+            Integer position, String place, String reason) {}
+
+    /** The top bar is small. */
+    private static final int MAX_HEADER = 3;
 
     record Removal(String reason) {}
 
@@ -57,7 +60,7 @@ class MenuController {
     @GetMapping("/menus")
     List<Map<String, Object>> list() {
         List<Map<String, Object>> entries = new ArrayList<>();
-        for (Map<String, Object> row : jdbc.queryForList("select code, title, section, screen, position from adm_menu")) {
+        for (Map<String, Object> row : jdbc.queryForList("select code, title, section, screen, position, place from adm_menu")) {
             String code = (String) row.get("code");
             Map<String, Object> entry = new LinkedHashMap<>(row);
             entry.put("requirements", jdbc.queryForList("""
@@ -117,10 +120,13 @@ class MenuController {
                 && jdbc.queryForList("select 1 from adm_screen where name = ?", screenName).isEmpty()) {
             throw bad("there is no screen '" + screenName + "' (draft or live)");
         }
+        if (change.place() != null && !change.place().equals("side") && !change.place().equals("header")) {
+            throw bad("place is side or header");
+        }
         changes.reason(change.reason());
         jdbc.execute("lock table adm_menu in exclusive mode");
         Map<String, Object> current = jdbc
-                .queryForList("select title, section, screen, position from adm_menu where code = ?", code)
+                .queryForList("select title, section, screen, position, place from adm_menu where code = ?", code)
                 .stream().findFirst().orElse(null);
         if (current == null && (title == null || change.requirements() == null)) {
             throw bad("a new entry needs a title and requirements");
@@ -136,12 +142,17 @@ class MenuController {
         // The same for the screen: left out keeps it, empty makes the entry open the placeholder again.
         String screen = screenName == null ? current == null ? null : (String) current.get("screen")
                 : screenName.isEmpty() ? null : screenName;
+        String place = change.place() != null ? change.place()
+                : current != null ? (String) current.get("place") : "side";
+        if (place.equals("header")) {
+            checkHeader(code, screen);
+        }
         if (current == null) {
-            jdbc.update("insert into adm_menu (code, title, section, screen, position) values (?, ?, ?, ?, ?)", code,
-                    title, section, screen, position);
+            jdbc.update("insert into adm_menu (code, title, section, screen, position, place) values (?, ?, ?, ?, ?, ?)",
+                    code, title, section, screen, position, place);
         } else {
-            jdbc.update("update adm_menu set title = ?, section = ?, screen = ?, position = ? where code = ?",
-                    Objects.requireNonNullElse(title, (String) current.get("title")), section, screen, position,
+            jdbc.update("update adm_menu set title = ?, section = ?, screen = ?, position = ?, place = ? where code = ?",
+                    Objects.requireNonNullElse(title, (String) current.get("title")), section, screen, position, place,
                     code);
         }
         if (items != null) {
@@ -175,6 +186,23 @@ class MenuController {
             throw notFound("no menu entry '" + code + "'");
         }
         return Map.of("code", code, "change", "removed");
+    }
+
+    /** A header entry shows a React screen, and there is room for a few. */
+    private void checkHeader(String code, String screen) {
+        if (screen == null) {
+            throw bad("a header entry needs a screen");
+        }
+        boolean react = jdbc.queryForList("select definition from adm_screen where name = ?", String.class, screen)
+                .stream().anyMatch(definition -> ScreenProject.custom(Screens.tree(definition)));
+        if (!react) {
+            throw bad("a header entry needs a React screen; '" + screen + "' is not one");
+        }
+        Integer others = jdbc.queryForObject("select count(*) from adm_menu where place = 'header' and code <> ?",
+                Integer.class, code);
+        if (others >= MAX_HEADER) {
+            throw bad("the header has room for " + MAX_HEADER + " entries");
+        }
     }
 
     /** The ids of the requirements, which must all be usable and in one module. */

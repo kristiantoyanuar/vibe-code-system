@@ -119,6 +119,8 @@ final class MenuCheck {
         expect(get("/api/changes?kind=menus", null), 200, "\"field\":\"section\"");
         expect(get("/api/menu", token), 200, "[]");
 
+        header();
+
         expect(post("/api/menus/other/remove", Map.of("reason", "not needed"), null), 200, "removed");
         expect(post("/api/menus/other/remove", Map.of("reason", "again"), null), 404, "no menu entry");
         expect(get("/api/changes?kind=menus", null), 200, "\"old_value\":\"Journals\",\"new_value\":\"All journals\"");
@@ -131,6 +133,54 @@ final class MenuCheck {
         expect(get("/api/changes?module=FIN&kind=menus", null), 200, "All journals");
         check(!get("/api/changes?module=FIN&kind=menus", null).body().contains("\"code\":\"other\""),
                 "another module's entry is left out");
+    }
+
+    /** Entries in the header: a React screen, room for three, recorded, and left as it is by other changes. */
+    private static void header() throws Exception {
+        screen("switch", Map.of("kind", "react", "title", "Switch",
+                "files", Map.of("Screen.tsx", "export default () => <button>ID</button>")));
+        screen("plain-table", Map.of("kind", "table", "title", "T", "source", Map.of("api", "GET /api/s/journal/entries"),
+                "columns", List.of(Map.of("field", "a", "title", "A"))));
+
+        expect(header("lang", null), 400, "needs a screen");
+        expect(header("lang", "plain-table"), 400, "React screen");
+        expect(menu(Map.of("code", "lang", "title", "Language", "requirements", List.of("FR-01"), "place", "top")),
+                400, "side or header");
+        expect(header("lang", "switch"), 200, "created");
+        expect(get("/api/menus", null), 200, "\"place\":\"header\"");
+        // Left out keeps it.
+        expect(save("lang", "Bahasa", null), 200, "updated");
+        check(get("/api/menus", null).body().split("\"place\":\"header\"", -1).length == 2, "still in the header");
+        expect(menu(Map.of("code", "lang", "screen", "")), 400, "needs a screen");
+        expect(header("two", "switch"), 200, "created");
+        expect(header("three", "switch"), 200, "created");
+        expect(header("four", "switch"), 400, "room for 3");
+        // One that is already there can still be changed.
+        expect(header("three", "switch"), 200, "updated");
+        expect(menu(Map.of("code", "three", "place", "side", "screen", "")), 200, "updated");
+        expect(header("four", "switch"), 200, "created");
+        expect(get("/api/changes?kind=menus", null), 200, "\"field\":\"place\"");
+        for (String code : List.of("lang", "two", "three", "four")) {
+            expect(post("/api/menus/" + code + "/remove", Map.of("reason", "done"), null), 200, "removed");
+        }
+    }
+
+    private static HttpResponse<String> header(String code, String screen) throws Exception {
+        Map<String, Object> body = new java.util.HashMap<>(Map.of("code", code, "title", code,
+                "requirements", List.of("FR-01"), "place", "header"));
+        if (screen != null) body.put("screen", screen);
+        return menu(body);
+    }
+
+    private static HttpResponse<String> menu(Map<String, ?> entry) throws Exception {
+        Map<String, Object> body = new java.util.HashMap<>(entry);
+        body.put("reason", "header check");
+        return post("/api/menus", body, null);
+    }
+
+    private static void screen(String name, Map<String, ?> definition) throws Exception {
+        expect(send(request("/api/screens/" + name + "/draft", null).PUT(HttpRequest.BodyPublishers.ofString(
+                json.writeValueAsString(Map.of("definition", definition, "reason", "header check"))))), 200, "created");
     }
 
     private static HttpResponse<String> place(String code, String section, int position) throws Exception {

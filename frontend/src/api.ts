@@ -11,6 +11,9 @@ export type MenuEntry = {
   screen: string | null;
   requirements: string[];
   path: { code: string; name: string }[];
+  /** A header entry's screen is in the top bar instead of the side menu. */
+  place: "side" | "header";
+  position: number;
 };
 
 export class ApiError extends Error {
