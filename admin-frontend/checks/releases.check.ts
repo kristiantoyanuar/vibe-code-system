@@ -39,5 +39,8 @@ same(blockers(bad).map((b) => [b.key, b.count]), [["failing", 1], ["nocriteria",
 same(blockers(bad)[0].href, "#requirements?release=R1&lens=failing", "a blocker links to its requirements");
 same(summarizeRelease(r1, [], items, []).ready, false, "an empty release is not ready");
 
+same(summarizeRelease(r1, [row("FR-1", "R1")], items, []).undocumented, ["FR-1"], "no page: undocumented");
+same([summarizeRelease(r1, [row("FR-1", "R1")], items, [], new Set(["FR-1"])).undocumented, done.ready], [[], true], "a missing page does not block");
+
 console.log(`${checked} checks, ${failed} failed`);
 process.exit(failed ? 1 : 0);

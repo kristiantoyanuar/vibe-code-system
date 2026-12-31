@@ -8,6 +8,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -23,8 +24,10 @@ class DocumentationController {
     private final JdbcTemplate jdbc;
     private final RequirementService requirements;
     private final ServiceHost host;
+    private final ChangeLog changes;
 
-    DocumentationController(JdbcTemplate jdbc, RequirementService requirements, ServiceHost host) {
+    DocumentationController(JdbcTemplate jdbc, RequirementService requirements, ServiceHost host, ChangeLog changes) {
+        this.changes = changes;
         this.jdbc = jdbc;
         this.requirements = requirements;
         this.host = host;
@@ -61,6 +64,18 @@ class DocumentationController {
         answer.put("links", requirements.links(null, null).stream()
                 .filter(link -> !"dropped".equals(link.get("status"))).toList());
         return answer;
+    }
+
+    /**
+     * What changed in a release's requirements, from the change record: the release's items, and the links onto them
+     * (rules, criteria, permissions). The newest 200 changes.
+     */
+    @GetMapping("/release-notes/{release}")
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    List<Map<String, Object>> releaseNotes(@PathVariable String release) {
+        return changes.of(jdbc.queryForList("""
+                select i.id from req_item i join req_release r on r.id = i.release_id where r.code = ?""", Long.class,
+                release), 200);
     }
 
     /** The services, processes and screens that are in use, each with the requirement codes linked to what runs. */

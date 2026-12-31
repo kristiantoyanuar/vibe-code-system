@@ -15,6 +15,9 @@ export type Summary = {
   withoutCriteria: string[];
   /** Questions not yet answered that block a requirement of the release. */
   questions: Question[];
+  /** Functions of the release, and those of them with no current guide page. A warning, not a blocker. */
+  functions: number;
+  undocumented: string[];
   ready: boolean;
 };
 
@@ -31,12 +34,15 @@ export function openQuestions(items: Item[], blocks: Link[], release: string): Q
     .filter((q) => q.blocks.length);
 }
 
-export function summarizeRelease(release: Release, rows: Row[], items: Item[], blocks: Link[]): Summary {
+export function summarizeRelease(
+  release: Release, rows: Row[], items: Item[], blocks: Link[], written: Set<string> = new Set(),
+): Summary {
   const mine = rows.filter((r) => r.item.release === release.code);
   const failing = mine.filter((r) => r.test === "failed").map((r) => r.item.code);
   const withoutCriteria = mine.filter((r) => r.criteria === 0).map((r) => r.item.code);
   const questions = openQuestions(items, blocks, release.code);
   const counts = tally(mine);
+  const functions = mine.filter((r) => r.item.type === "functional_requirement").map((r) => r.item.code);
   return {
     release,
     rows: mine,
@@ -44,6 +50,8 @@ export function summarizeRelease(release: Release, rows: Row[], items: Item[], b
     failing,
     withoutCriteria,
     questions,
+    functions: functions.length,
+    undocumented: functions.filter((code) => !written.has(code)),
     ready: counts.total > 0 && counts.live === counts.total && !failing.length && !questions.length,
   };
 }

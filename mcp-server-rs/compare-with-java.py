@@ -120,8 +120,9 @@ def main():
     try:
         tools = post(18081, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]
         ours = post(18082, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]
-        # The ssh and test_ tools exist only here.
-        ours = [t for t in ours if not t["name"].startswith(("ssh_", "test_"))]
+        # The ssh, test_ and doc_ tools exist only here; change_list says more.
+        ours = [t for t in ours if not t["name"].startswith(("ssh_", "test_", "doc_"))]
+        tools, ours = ([t for t in list_ if t["name"] != "change_list"] for list_ in (tools, ours))
         by_name = lambda list_: {t["name"]: t for t in list_}
         differences, count = [], 0
         if by_name(tools) != by_name(ours):

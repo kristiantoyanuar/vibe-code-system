@@ -25,7 +25,7 @@ const READ: &[&str] = &[
     "change_list", "implementation_list", "module_list", "release_list", "role_list", "user_list", "menu_list",
     "process_list", "process_get", "process_versions", "db_schema", "migration_list", "service_list",
     "service_get", "service_logs", "screen_list", "screen_get", "test_case_list", "test_case_get",
-    "test_run_list", "test_run_get", "test_status", "test_suite_list", "test_suite_get",
+    "test_run_list", "test_run_get", "test_status", "test_suite_list", "test_suite_get", "doc_list", "doc_get",
 ];
 
 /// The level the guard attached to the HTTP request. Without one nothing is allowed.
@@ -272,6 +272,14 @@ impl Server {
                 api.post("/api/test-runs", body).await
             }
 
+            "doc_list" => api.get("/api/docs".into()).await,
+            "doc_get" => api.get(at("/api/docs/{}", &["code"])?).await,
+            "doc_save" => {
+                let names = ["code", "title", "module", "position", "body", "requirements", "expectedVersion", "reason"];
+                api.post("/api/docs", pick(a, &names)).await
+            }
+            "doc_remove" => api.post(at("/api/docs/{}/remove", &["code"])?, pick(a, &["reason"])).await,
+
             "screen_remove" => api.post(at("/api/screens/{}/remove", &["name"])?, pick(a, &["reason"])).await,
             "screen_preview" => {
                 let body = json!({
@@ -361,7 +369,7 @@ mod tests {
     #[test]
     fn every_read_tool_exists_once() {
         let tools: Vec<Tool> = serde_json::from_str(DEFINITIONS).unwrap();
-        assert_eq!(READ.len(), 29);
+        assert_eq!(READ.len(), 31);
         for name in READ {
             assert_eq!(tools.iter().filter(|t| t.name == *name).count(), 1, "{name}");
         }

@@ -20,7 +20,7 @@
         },
         "kind": {
           "type": "string",
-          "description": "'requirements', 'services' or 'menus' to list only those"
+          "description": "'requirements', 'services', 'menus', 'screens' or 'guide' to list only those"
         },
         "since": {
           "type": "string",
@@ -2312,6 +2312,134 @@
         }
       },
       "required": []
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "doc_list",
+    "title": "doc_list",
+    "description": "The user guide's pages (without their text) with status current or out of date, and missing: agreed functional requirements that no page names.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "doc_get",
+    "title": "doc_get",
+    "description": "One guide page: its Markdown, the requirement versions it was written against, and which of them have changed since.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Page code"
+        }
+      },
+      "required": [
+        "code"
+      ]
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "doc_save",
+    "title": "doc_save",
+    "description": "Create a user guide page or save its next version. The guide tells the people who use the application how to do each task: write it in their words, after checking what the application really does. requirements are the codes the page explains; their current versions are recorded, so saving again says the page was checked against them. For an existing page give expectedVersion; what is left out stays. Show the user the text before saving.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Page code: lower case letters, digits and hyphens"
+        },
+        "title": {
+          "type": "string",
+          "description": "Page title"
+        },
+        "module": {
+          "type": "string",
+          "description": "Module code; empty for none"
+        },
+        "position": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Order among the pages"
+        },
+        "body": {
+          "type": "string",
+          "description": "Markdown: headings, paragraphs, lists, tables, code"
+        },
+        "requirements": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Requirement codes the page explains"
+        },
+        "expectedVersion": {
+          "type": "integer",
+          "format": "int32",
+          "description": "The version read with doc_get"
+        },
+        "reason": {
+          "type": "string",
+          "description": "What changed and why"
+        }
+      },
+      "required": [
+        "code",
+        "reason"
+      ]
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "doc_remove",
+    "title": "doc_remove",
+    "description": "Remove a user guide page. Its versions are kept and saving the same code brings it back.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Page code"
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why"
+        }
+      },
+      "required": [
+        "code",
+        "reason"
+      ]
     },
     "annotations": {
       "title": "",

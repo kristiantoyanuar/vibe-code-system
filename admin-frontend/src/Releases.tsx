@@ -1,5 +1,7 @@
 import { Table, TableBody, TableCell, TableRow, Tag, Tile } from "@carbon/react";
-import { API, type Item, type Link, type ProgressRow, type Release, useApi } from "./api";
+import { API, type Change, type Item, type Link, type ProgressRow, type Release, useApi } from "./api";
+import { ChangeList } from "./ChangeList";
+import { documented, type Guide } from "./guideRules";
 import type { Coverage } from "./coverage";
 import { groupRows, lifecycle, STAGE_TEXT, STAGES_IN_ORDER } from "./lifecycle";
 import { useModules } from "./modules";
@@ -23,6 +25,13 @@ function Blockers({ summary }: { summary: Summary }) {
   );
 }
 
+function ReleaseNotes({ release, refresh }: { release: string; refresh: number }) {
+  const { data, error } = useApi<Change[]>(`${API}/documentation/release-notes/${encodeURIComponent(release)}`, refresh);
+  if (!data) return <Message error={error} />;
+  if (!data.length) return <p className="muted">No changes recorded.</p>;
+  return <ChangeList changes={data} href={(code) => `#requirements/${code}`} />;
+}
+
 /** Each release and how far it is; with one chosen, what it holds and what stands in its way. */
 export function Releases({ selected, refresh }: Props) {
   const modules = useModules(refresh);
@@ -31,13 +40,15 @@ export function Releases({ selected, refresh }: Props) {
   const progress = useApi<ProgressRow[]>(`${API}/implementations`, refresh);
   const coverage = useApi<Coverage>(`${API}/test-coverage`, refresh);
   const blocks = useApi<Link[]>(`${API}/requirements/links?relation=blocks`, refresh);
+  const guide = useApi<Guide>(`${API}/docs`, refresh);
 
-  const error = modules.error ?? releases.error ?? items.error ?? progress.error ?? coverage.error ?? blocks.error;
-  if (!modules.data || !releases.data || !items.data || !progress.data || !coverage.data || !blocks.data) {
+  const error = modules.error ?? releases.error ?? items.error ?? progress.error ?? coverage.error ?? blocks.error ?? guide.error;
+  if (!modules.data || !releases.data || !items.data || !progress.data || !coverage.data || !blocks.data || !guide.data) {
     return <Message error={error} />;
   }
   const rows = lifecycle(items.data, progress.data, coverage.data);
-  const summaries = releases.data.map((r) => summarizeRelease(r, rows, items.data!, blocks.data!));
+  const written = documented(guide.data);
+  const summaries = releases.data.map((r) => summarizeRelease(r, rows, items.data!, blocks.data!, written));
   if (!summaries.length) return <Message empty="No releases yet. They are created with release_save." />;
 
   if (!selected) {
@@ -47,6 +58,7 @@ export function Releases({ selected, refresh }: Props) {
           <tr>
             <th>Release</th>
             {STAGES_IN_ORDER.map((stage) => <th key={stage}>{STAGE_TEXT[stage].title}</th>)}
+            <th>Documented</th>
             <th>Blocking</th>
           </tr>
         </thead>
@@ -58,6 +70,7 @@ export function Releases({ selected, refresh }: Props) {
                 <span className="muted">{s.release.requirements}</span> <Ready summary={s} />
               </th>
               {STAGES_IN_ORDER.map((stage) => <td key={stage}>{s.counts[stage]}/{s.counts.total}</td>)}
+              <td>{s.functions - s.undocumented.length}/{s.functions}</td>
               <td><Blockers summary={s} /></td>
             </tr>
           ))}
@@ -87,6 +100,11 @@ export function Releases({ selected, refresh }: Props) {
         ))}
       </div>
       <p><b>Blocking:</b> <Blockers summary={summary} /></p>
+      {summary.undocumented.length > 0 && (
+        <p>
+          <b>Warning:</b> <a href="#guide?status=missing">{summary.undocumented.length} of {summary.functions} functions have no current guide page</a>
+        </p>
+      )}
       <p><a href={`#quality?release=${selected}`}>Coverage of this release</a> · <a href={`#specification?release=${selected}`}>Specification of this release</a></p>
       {summary.questions.length > 0 && (
         <>
@@ -126,6 +144,8 @@ export function Releases({ selected, refresh }: Props) {
           })}
         </TableBody></Table>
       )}
+      <h3>Release notes</h3>
+      <ReleaseNotes release={selected} refresh={refresh} />
     </>
   );
 }

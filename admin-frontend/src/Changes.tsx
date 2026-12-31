@@ -36,6 +36,7 @@ export function Changes({ params, refresh }: { params: URLSearchParams; refresh:
           <SelectItem value="requirements" text="Requirements" />
           <SelectItem value="services" text="Services" />
           <SelectItem value="menus" text="Menus" />
+          <SelectItem value="guide" text="User guide" />
         </Select>
         <ModuleSelect modules={modules} value={module} onChange={(value) => set({ module: value, before: "" })} shared={false} />
         <Search size="sm" labelText="Item code" placeholder="Item code, such as FR-08" value={code}
@@ -46,7 +47,7 @@ export function Changes({ params, refresh }: { params: URLSearchParams; refresh:
         )}
       </div>
       <p className="muted">
-        Every change to requirements, links, modules, releases, services and menu entries, newest first. When
+        Every change to requirements, links, modules, releases, services, menu entries and guide pages, newest first. When
         filtered, a change lists only the matching entries. Who made it is not recorded.
       </p>
       {!data || data.length === 0 ? (

@@ -16,6 +16,7 @@ import { Permissions } from "./Permissions";
 import { Quality } from "./Quality";
 import { Releases } from "./Releases";
 import { TechnicalReference } from "./Reference";
+import { UserGuide } from "./UserGuide";
 import { Specification } from "./Specification";
 import { Screens } from "./Screens";
 import { Requirements } from "./Requirements";
@@ -63,6 +64,7 @@ function Tabs({ user, problem, onSignOut }: { user: Me; problem: string; onSignO
       {current === "quality" && <Quality selected={selected} params={params} refresh={refresh} />}
       {current === "permissions" && <Permissions selected={selected} params={params} refresh={refresh} />}
       {current === "specification" && <Specification params={params} refresh={refresh} />}
+      {current === "guide" && <UserGuide selected={selected} params={params} refresh={refresh} />}
       {current === "reference" && <TechnicalReference refresh={refresh} />}
       {current === "cases" && <Cases selected={selected} params={params} refresh={refresh} />}
       {current === "suites" && <Suites selected={selected} refresh={refresh} />}

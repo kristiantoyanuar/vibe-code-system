@@ -45,6 +45,7 @@ final class TestManagementCheck {
                 catalog(app.getBean(JdbcTemplate.class));
             }
             suites(args[0].equals("first"), app.getBean(JdbcTemplate.class));
+            documentation(args[0].equals("first"));
             app.close();
         } catch (Throwable e) {
             e.printStackTrace();
@@ -199,6 +200,40 @@ final class TestManagementCheck {
         post("/api/test-suites", Map.of("id", suite, "expectedRevision", 1, "archive", true, "reason", "check"), 200);
         check("an archived suite is left out of the list", get("/api/test-suites").size() == 0, "");
         post("/api/test-suites", Map.of("id", suite, "expectedRevision", 2), 200);
+    }
+
+    private static void documentation(boolean first) throws Exception {
+        if (first) {
+            check("an agreed function with no page is missing from the guide", get("/api/docs").get("missing").size() == 0, "");
+            post("/api/requirements", Map.of("reason", "agree it", "items", List.of(Map.of("code", "FR-01", "status", "agreed"))), 200);
+            check("once agreed it is listed", get("/api/docs").get("missing").size() == 1, "");
+            post("/api/docs", Map.of("code", "counting", "title", "Counting", "body", "# Count\n\nPress count.", "reason", "x"), 400);
+            post("/api/docs", Map.of("code", "counting", "title", "Counting", "body", "Press count.",
+                    "requirements", List.of("FR-01"), "reason", "first"), 200);
+            JsonNode page = get("/api/docs/counting");
+            check("a saved page is current", page.get("status").asText().equals("current") && page.get("body").asText().equals("Press count."), page);
+            check("and nothing is missing", get("/api/docs").get("missing").size() == 0, "");
+            post("/api/docs", Map.of("code", "counting", "body", "Again.", "reason", "stale"), 409);
+            post("/api/requirements", Map.of("reason", "reword", "items", List.of(
+                    Map.of("code", "FR-01", "title", "Alpha again"))), 200);
+            check("a newer requirement version makes the page out of date",
+                    get("/api/docs").get("pages").get(0).get("status").asText().equals("out of date"), get("/api/docs"));
+            post("/api/docs", Map.of("code", "counting", "expectedVersion", 1, "reason", "checked"), 200);
+            check("saving it again records the new version", get("/api/docs/counting").get("status").asText().equals("current"), "");
+            post("/api/docs", Map.of("code", "gone", "title", "Gone", "body", "x", "requirements", List.of("FR-01"), "reason", "x"), 200);
+            post("/api/docs/gone/remove", Map.of("reason", "not needed"), 200);
+            check("the change record has the page", get("/api/changes?kind=guide").toString().contains("page.md"), "");
+            post("/api/releases", Map.of("code", "R1", "name", "One", "reason", "x"), 200);
+            post("/api/requirements", Map.of("reason", "plan it", "items", List.of(Map.of("code", "FR-01", "release", "R1"))), 200);
+        }
+        check("the removed page is not listed", get("/api/docs").get("pages").size() == 1, get("/api/docs"));
+        JsonNode notes = get("/api/documentation/release-notes/R1");
+        check("release notes come from the change record", notes.toString().contains("Alpha again"), notes);
+        JsonNode specification = get("/api/documentation/specification");
+        check("the specification has every item and link", specification.get("items").size() == 3 && specification.get("links").size() == 2, specification);
+        JsonNode reference = get("/api/documentation/reference");
+        check("the technical reference lists the service with its codes",
+                reference.get("services").get(0).get("requirements").toString().equals("[\"FR-01\"]"), reference);
     }
 
     static JsonNode first(JsonNode list, String field, String value) {
