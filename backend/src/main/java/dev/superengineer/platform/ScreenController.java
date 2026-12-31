@@ -145,6 +145,10 @@ class ScreenController {
         if (!Screens.NAME.matcher(name).matches()) {
             throw bad("name is 2 to 50 lower case letters, digits and hyphens, starting with a letter");
         }
+        // /api/screens/live/... and /draft/... are the public addresses that read a screen (box/nginx.conf).
+        if (name.equals("live") || name.equals("draft")) {
+            throw bad("a screen cannot be called 'live' or 'draft'");
+        }
         if (request.reason() == null || request.reason().isBlank()) {
             throw bad("reason is required");
         }

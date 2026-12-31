@@ -78,7 +78,10 @@ and the data model, so check recent changes before restarting the box.
 - Sign-in protects `/api/s/...` (user decision 2026-11-27). The admin app has its own API (user decision 2026-12-10):
   the same controllers on port 8082 (loopback), reached as `/admin-api/`, open only to a signed-in `ADMIN`
   (`AdminSignIn`, admin sign-in page). Through nginx a browser reaches only `/api/s/`, `/api/auth/`, `/api/menu`,
-  `/api/roles`, `/api/health` and `/admin-api/`; other `/api/...` answers 404. The MCP server and `install.sh` use
+  `/api/roles`, `/api/health`, `GET` on `/api/screens/live/` and `/api/screens/draft/`, and `/admin-api/`; other `/api/...` answers 404.
+  Port 8080 checks nobody, so public nginx locations go to port 8083, which serves only the routes named in
+  `PublicPort.java`: a new public path is added there, in `box/nginx.conf` and in `box/nginx-check.sh`
+  (`docs/security-baseline.md`, 2026-12-31). The MCP server and `install.sh` use
   `127.0.0.1:8080` directly. On a box installed with `install.sh` the admin app,
   `/admin-api/`, `/mcp` and `/git/` also need the install password (nginx, user decision 2026-12-09; empty means
   none, as on a developer's machine): `docs/install-password.md`. Public on every install with an address (Caddy, HTTPS,
