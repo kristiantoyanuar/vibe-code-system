@@ -75,7 +75,7 @@ function BatchPane({ run }: { run: Batch }) {
         {when(run.created_at)}
         {run.retryOf !== null && <> · repeats <a href={`#runs/${run.retryOf}`}>#{run.retryOf}</a></>}
       </p>
-      <p>{run.manifest.length} cases: {run.passed} passed, {run.failed} failed, {run.skipped} skipped or not run</p>
+      <p>{run.manifest.length} {run.manifest.length === 1 ? "case" : "cases"}: {run.passed} passed, {run.failed} failed, {run.skipped} skipped or not run</p>
       {run.problems.map((p) => <p key={p} className="message">{p}</p>)}
       {run.uncovered.length > 0 && (
         <p>

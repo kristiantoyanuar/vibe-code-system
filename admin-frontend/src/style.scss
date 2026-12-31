@@ -204,6 +204,9 @@ ul.objects a { display: inline-block; padding: $spacing-02 $spacing-03; border-i
 a.selected { background: $layer-selected-01; border-inline-start-color: $border-interactive; font-weight: 600; }
 ul.api { margin-block-end: $spacing-04; }
 .readme { max-inline-size: 52rem; }
+// Carbon takes the markers off lists; in written text the numbers of the steps matter.
+.readme ul { list-style: disc; padding-inline-start: $spacing-06; }
+.readme ol { list-style: decimal; padding-inline-start: $spacing-06; }
 .readme .cds--data-table { inline-size: auto; }
 .readme .cds--data-table-content { margin-block-end: $spacing-04; }
 .readme code, ul.api code { background: $layer-01; padding: 0 $spacing-02; }

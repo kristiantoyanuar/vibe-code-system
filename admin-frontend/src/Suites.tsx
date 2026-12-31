@@ -37,7 +37,7 @@ function SuitePane({ id, refresh }: { id: string; refresh: number }) {
       {!data.revisions.length && <p className="muted">Not published: it cannot be run yet.</p>}
       {data.revisions.map((r) => (
         <details key={r.revision} open={r.revision === data.revisions[0].revision}>
-          <summary>Revision {r.revision}, {when(r.created_at)}, {r.cases.length} cases</summary>
+          <summary>Revision {r.revision}, {when(r.created_at)}, {r.cases.length} {r.cases.length === 1 ? "case" : "cases"}</summary>
           <Members cases={r.cases} />
         </details>
       ))}
