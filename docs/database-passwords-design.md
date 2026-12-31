@@ -1,7 +1,7 @@
 # Database passwords (finding S3)
 
-Design, 31 December 2026, approved (A, B, C; native installs first). Step A is built for native installs, tried on
-Debian 13 in a container, not on Alpine. B and C are not built. See `security-baseline.md`.
+Design, 31 December 2026, approved (A, B, C; native installs first). Steps A and B are built for native
+installs. C is not built. See `security-baseline.md`.
 
 ## Today
 
@@ -45,6 +45,8 @@ local all all      scram-sha-256
 host  all all 127.0.0.1/32 scram-sha-256
 host  all all ::1/128      scram-sha-256
 ```
+
+The same four for `replication`, which `all` does not cover: the shipped rules for it could be `trust`.
 
 `su postgres -c psql` and the backup before an upgrade keep working. A login made by hand keeps working if it has a
 password.

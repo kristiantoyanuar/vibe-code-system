@@ -50,12 +50,15 @@ Both: the build tools are removed after the build; nginx listens on `127.0.0.1:8
 `-XX:+UseSerialGC -Xmx512m`, changed in `/etc/super-engineer/platform.env` (Alpine:
 `/etc/conf.d/super-engineer-platform`). The MCP server (Rust) is compiled with a pinned Rust version, downloaded from
 `static.rust-lang.org` for the build and removed after it. PostgreSQL has small settings (64 MB shared
-buffers) and trusts logins from 127.0.0.1, so use a machine that holds only the box. The `pg_hba.conf` lines are a block
-between two marker comments at the top of the file, **rewritten on every run** of the installer (so a box installed earlier
-gets the new lines too): `host all platform` (the platform user on every database: an import creates, restores into and
-renames databases), `host platform app_runtime` and `host platform app_builder`, all from 127.0.0.1 with `trust`. The old
-unmarked three-line form is removed when found; nothing else in the file is touched, and a begin marker without its end
-marker stops the installer rather than deleting the rest. On Ubuntu/Debian a new machine's own
+buffers) and every login needs a password (`database-passwords-design.md`). The installer makes three on first use,
+keeps them in `/etc/super-engineer/db.env` (root, mode 600) and has the service manager hand them to the main app only.
+The `pg_hba.conf` lines are a block between two marker comments at the top of the file, **rewritten on every run** (so
+a box installed earlier changes over at its upgrade): `scram-sha-256` for every login, replication included, except the
+system user `postgres` on the local socket (`su postgres -c psql`, `pg_dumpall` before an upgrade). A database login
+made by hand keeps working if it has a password. The old unmarked three-line form is removed when found; nothing else
+in the file is touched, and a begin marker without its end marker stops the installer rather than deleting the rest.
+**To change a password:** edit `db.env` and run the installer again (letters and digits only).
+On Ubuntu/Debian a new machine's own
 automatic update may hold the package manager; the installer waits up to 10 minutes for it.
 
 Caddy is given a finished `/etc/caddy/Caddyfile` (the template `caddy/Caddyfile` with the address filled in, validated

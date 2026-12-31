@@ -105,18 +105,22 @@ shared_buffers = 64MB
 max_connections = 60
 work_mem = 4MB
 maintenance_work_mem = 32MB'
-# The apps log in over 127.0.0.1 without a password, as in the old container set-up. Anyone who can log in to this
-# machine can therefore use the database: this is for a machine that holds only the box.
+# Every login needs a password (docs/database-passwords-design.md), except the system user "postgres" through the
+# local socket, which is how this script and the backup before an upgrade work. The block covers every login, so that
+# no rule of the system's own below it applies (Alpine's trust local ones, replication included).
 # This block is rewritten on every run (also on a box installed before it had these lines), between its two marker
-# lines. "all" for the platform user: an import creates, restores into and renames other databases of this server, and
-# a rename must be run from a database other than the one renamed. app_builder logs in without a password too
-# (Migrations): Alpine's own rules let it in, Debian's and Ubuntu's ask for a password.
+# lines. It is written further down, once the services that logged in without a password are stopped.
 HBA_BEGIN='# >>> super-engineer (rewritten on every run of the installer, do not edit)'
 HBA_END='# <<< super-engineer'
 PG_HBA="$HBA_BEGIN
-host all platform 127.0.0.1/32 trust
-host platform app_runtime 127.0.0.1/32 trust
-host platform app_builder 127.0.0.1/32 trust
+local all postgres peer
+local all all scram-sha-256
+host all all 127.0.0.1/32 scram-sha-256
+host all all ::1/128 scram-sha-256
+local replication postgres peer
+local replication all scram-sha-256
+host replication all 127.0.0.1/32 scram-sha-256
+host replication all ::1/128 scram-sha-256
 $HBA_END"
 
 # Puts PG_HBA at the top of the file $1 and removes what an earlier run wrote: the marked block, and the three
@@ -167,7 +171,6 @@ else
   grep -q '^# super-engineer' "$PGDIR/postgresql.conf" || printf '\n# super-engineer\n%s\n' "$PG_SETTINGS" >> "$PGDIR/postgresql.conf"
   PG_HBA_FILE="$PGDIR/pg_hba.conf"
 fi
-write_hba "$PG_HBA_FILE" || die "Could not write the super-engineer block in $PG_HBA_FILE (see above)."
 svc_enable "$PG_SERVICE"
 svc_restart "$PG_SERVICE"
 for _ in $(seq 30); do pg_isready -q -h 127.0.0.1 -p 5432 && break; sleep 1; done
@@ -270,6 +273,23 @@ fi
 install -d -m 755 /etc/super-engineer
 install -d -o root -g superengineer -m 750 /etc/super-engineer/ssh
 svc_stop super-engineer-mcp super-engineer-platform
+
+# The database passwords: made once, kept, readable by root only. The service manager hands them to the main app.
+DB_ENV=/etc/super-engineer/db.env
+( umask 077; touch "$DB_ENV" )
+chown root:root "$DB_ENV" && chmod 600 "$DB_ENV"
+for name in DB_PLATFORM_PASSWORD DB_RUNTIME_PASSWORD DB_BUILDER_PASSWORD; do
+  grep -q "^$name=." "$DB_ENV" || printf '%s=%s\n' "$name" "$(openssl rand -hex 24)" >> "$DB_ENV"
+done
+# shellcheck disable=SC1090
+. "$DB_ENV"
+# On stdin, not on a command line. The other two logins get theirs from the app when it starts.
+printf "alter role platform password '%s';\n" "$DB_PLATFORM_PASSWORD" | as_pg psql -q -v ON_ERROR_STOP=1 >/dev/null \
+  || die "Could not set the database password."
+write_hba "$PG_HBA_FILE" || die "Could not write the super-engineer block in $PG_HBA_FILE (see above)."
+svc_restart "$PG_SERVICE"
+for _ in $(seq 30); do pg_isready -q -h 127.0.0.1 -p 5432 && break; sleep 1; done
+pg_isready -q -h 127.0.0.1 -p 5432 || die "PostgreSQL does not answer."
 rm -rf "$APP/app" "$APP/screen-builder" "$APP/node" /srv/frontend /srv/admin
 install -d -m 755 "$APP" /srv
 cp -r "$app_build" "$APP/app"
@@ -358,6 +378,7 @@ WorkingDirectory=$CODE
 Environment="JAVA_OPTS=-XX:+UseSerialGC -Xmx512m"
 Environment="PATH=$APP/node/bin:/usr/local/bin:/usr/bin:/bin"
 EnvironmentFile=-/etc/super-engineer/platform.env
+EnvironmentFile=/etc/super-engineer/db.env
 EnvironmentFile=-/etc/super-engineer/mcp-oauth.env
 ExecStart=$JAVA_HOME/bin/java \$JAVA_OPTS -jar $APP/app/platform.jar
 Restart=on-failure
@@ -409,6 +430,7 @@ error_log="$LOGS/platform.log"
 depend() { need net $PG_SERVICE; }
 start_pre() {
   set -a
+  . /etc/super-engineer/db.env
   if [ -f /etc/super-engineer/mcp-oauth.env ]; then . /etc/super-engineer/mcp-oauth.env; fi
   set +a
   command_args="\${JAVA_OPTS} -jar $APP/app/platform.jar"

@@ -118,9 +118,12 @@ class Migrations {
             order by kind, pg_catalog.split_part(name::text, '.', 1), position, name""";
 
     private final String url;
+    private final String builderPassword;
 
-    Migrations(@Value("${spring.datasource.url}") String url) {
+    Migrations(@Value("${spring.datasource.url}") String url,
+            @Value("${db.builder.password:}") String builderPassword) {
         this.url = url;
+        this.builderPassword = builderPassword;
     }
 
     /** The application's tables and other objects as they are now. */
@@ -244,7 +247,7 @@ class Migrations {
     }
 
     private Connection connect() throws SQLException {
-        return DriverManager.getConnection(url, "app_builder", "");
+        return DriverManager.getConnection(url, "app_builder", builderPassword);
     }
 
     private static void limit(Connection connection) throws SQLException {

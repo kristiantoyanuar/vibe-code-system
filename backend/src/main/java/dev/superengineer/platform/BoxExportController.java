@@ -137,7 +137,7 @@ class BoxExportController {
                 "--host=" + uri.getHost(), "--port=" + (uri.getPort() > 0 ? uri.getPort() : 5432),
                 "--username=" + user, "--dbname=" + uri.getPath().substring(1)));
         Path errors = directory.resolve("pg_dump.err");
-        ProcessBuilder builder = new ProcessBuilder(command).redirectOutput(ProcessBuilder.Redirect.DISCARD)
+        ProcessBuilder builder = ChildProcess.of(command).redirectOutput(ProcessBuilder.Redirect.DISCARD)
                 .redirectError(errors.toFile());
         // Never on the command line, where every user of the machine can read it.
         builder.environment().put("PGPASSWORD", password);

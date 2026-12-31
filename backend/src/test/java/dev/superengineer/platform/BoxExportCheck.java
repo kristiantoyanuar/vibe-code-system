@@ -54,7 +54,7 @@ final class BoxExportCheck {
                 adminPort = free.getLocalPort();
             }
             ConfigurableApplicationContext app = new SpringApplication(PlatformApplication.class)
-                    .run("--server.port=0", "--admin.port=" + adminPort, "--spring.datasource.url=" + args[1]);
+                    .run("--server.port=0", "--admin.port=" + adminPort, "--spring.flyway.password=unused-trust-auth", "--spring.datasource.url=" + args[1]);
             jdbc = app.getBean(JdbcTemplate.class);
             main = "http://127.0.0.1:" + app.getEnvironment().getProperty("local.server.port");
             admin = "http://127.0.0.1:" + adminPort;

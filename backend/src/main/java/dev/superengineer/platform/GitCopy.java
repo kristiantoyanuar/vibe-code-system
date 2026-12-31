@@ -389,7 +389,7 @@ class GitCopy {
     private String git(Path input, String... arguments) throws IOException {
         List<String> command = new ArrayList<>(List.of("git", "--git-dir=" + repository));
         command.addAll(List.of(arguments));
-        ProcessBuilder builder = new ProcessBuilder(command).redirectErrorStream(true);
+        ProcessBuilder builder = ChildProcess.of(command).redirectErrorStream(true);
         // Only the repository's own settings.
         builder.environment().put("GIT_CONFIG_NOSYSTEM", "1");
         builder.environment().put("HOME", "/nonexistent");

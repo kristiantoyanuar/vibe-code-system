@@ -77,7 +77,7 @@ class SshRemote {
         List<String> command = command();
         Process process = null;
         try {
-            process = new ProcessBuilder(command).start();
+            process = ChildProcess.of(command).start();
             CompletableFuture<byte[]> out = read(process.getInputStream());
             CompletableFuture<byte[]> err = read(process.getErrorStream());
             try (OutputStream in = process.getOutputStream()) {

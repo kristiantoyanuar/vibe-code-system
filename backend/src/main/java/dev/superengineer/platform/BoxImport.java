@@ -352,7 +352,7 @@ class BoxImport {
                 "--exit-on-error", "--single-transaction", "--host=" + databases.host(), "--port=" + databases.port(),
                 "--username=" + databases.user(), "--dbname=" + databases.staged(), dump.toString());
         Path errors = directory.resolve("pg_restore.err");
-        ProcessBuilder builder = new ProcessBuilder(command).redirectOutput(ProcessBuilder.Redirect.DISCARD)
+        ProcessBuilder builder = ChildProcess.of(command).redirectOutput(ProcessBuilder.Redirect.DISCARD)
                 .redirectError(errors.toFile());
         // Never on the command line, where every user of the machine can read it.
         builder.environment().put("PGPASSWORD", databases.password());

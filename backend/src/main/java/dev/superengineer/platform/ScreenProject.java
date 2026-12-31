@@ -118,6 +118,7 @@ class ScreenProject {
             ProcessBuilder command = new ProcessBuilder(node, "--max-old-space-size=384", builder.toString(),
                     files.has("package.json") ? "locked" : "builtin")
                     .directory(work.toFile()).redirectErrorStream(true).redirectOutput(diagnostics.toFile());
+            ChildProcess.of(command);
             String path = command.environment().get("PATH");
             command.environment().clear();
             if (path != null) command.environment().put("PATH", path);

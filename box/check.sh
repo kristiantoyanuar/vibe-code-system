@@ -47,5 +47,21 @@ for check in RegistryCheck DatabaseCheck RequirementExperienceCheck ServiceCheck
     [ "$ok" = 0 ] || { echo "full log: $log"; exit "$ok"; }
   done
 done
+# The same application on a database that asks for passwords, as an installed box does. The second builder password
+# has a quote in it, and replaces the first: a password is changed by a restart.
+docker rm -f -v "$db" >/dev/null 2>&1 || true
+docker run -d --name "$db" --network "$net" -e POSTGRES_USER=platform -e POSTGRES_DB=platform \
+  -e POSTGRES_PASSWORD=check-platform -e POSTGRES_HOST_AUTH_METHOD=scram-sha-256 \
+  -e POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256 postgres:17 >/dev/null
+for _ in $(seq 60); do docker exec "$db" pg_isready -q -h 127.0.0.1 -U platform && break; sleep 1; done
+for phase in "first check-builder" "restarted check-'quoted'"; do
+  echo "== PasswordCheck ${phase%% *}"
+  docker run --rm --network "$net" -e DB_PLATFORM_PASSWORD=check-platform -e DB_RUNTIME_PASSWORD=check-runtime \
+    -e DB_BUILDER_PASSWORD="${phase#* }" se-check java -cp 'target/classes:target/test-classes:run/BOOT-INF/lib/*' \
+    -Dlogging.level.root=OFF dev.superengineer.platform.PasswordCheck "${phase%% *}" \
+    "jdbc:postgresql://$db:5432/platform" >"$log" 2>&1 && ok=0 || ok=$?
+  grep -E '^FAILED| checks, ' "$log" || tail -40 "$log"
+  [ "$ok" = 0 ] || { echo "full log: $log"; exit "$ok"; }
+done
 docker rmi se-check >/dev/null
 rm "$log"

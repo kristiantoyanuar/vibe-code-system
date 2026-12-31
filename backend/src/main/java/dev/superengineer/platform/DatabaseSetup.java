@@ -32,6 +32,31 @@ class DatabaseSetup implements ApplicationListener<ApplicationEnvironmentPrepare
         run(environment.getRequiredProperty("spring.datasource.url"),
                 environment.getRequiredProperty("spring.flyway.user"),
                 environment.getProperty("spring.flyway.password", ""));
+        passwords(environment.getRequiredProperty("spring.datasource.url"),
+                environment.getRequiredProperty("spring.flyway.user"),
+                environment.getProperty("spring.flyway.password", ""),
+                environment.getProperty("spring.datasource.password", ""),
+                environment.getProperty("db.builder.password", ""));
+    }
+
+    /**
+     * Gives the two logins the passwords the application was started with, at every start, so that changing one is a
+     * restart. With none (a developer's machine, the checks) the logins are left as they are.
+     */
+    private static void passwords(String url, String user, String password, String runtime, String builder) {
+        try (Connection connection = DriverManager.getConnection(url, user, password);
+                Statement statement = connection.createStatement()) {
+            // ALTER ROLE takes no parameters, so the text is quoted by the server's own rule.
+            for (var login : java.util.Map.of("app_runtime", runtime, "app_builder", builder).entrySet()) {
+                if (!login.getValue().isEmpty()) {
+                    statement.execute("alter role " + login.getKey() + " password '"
+                            + login.getValue().replace("'", "''") + "'");
+                }
+            }
+        } catch (SQLException e) {
+            // The message can hold the statement, and the statement holds the password.
+            throw new IllegalStateException("The database passwords could not be set (" + e.getSQLState() + ")");
+        }
     }
 
     /**
