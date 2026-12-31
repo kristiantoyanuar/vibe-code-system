@@ -31,7 +31,7 @@ are views of Requirements that keep their filters; `lens=` in the address narrow
 with its four-step strip; the chosen row opens in a drawer from the right (`Drawer.tsx`, closes with Esc or ✕); one toolbar row per view (`Toolbar.tsx`). Routes `#tracker` and `#quality` are unchanged.
 Admin app pages (`docs/admin-information-architecture.md` section 10, branch `admin-information-architecture`,
 2026-12-31, awaits review): menu sections Product, Build, Test, Docs, Activity, Settings; Releases; Specification, User guide
-and Technical reference; Test cases, Suites and Runs (`V26`, `V27`; `test_*` tools); guide pages (`V28`; `doc_*` tools);
+and Technical reference; Test cases, Suites and Runs (`V27`, `V28`; `test_*` tools); guide pages (`V29`; `doc_*` tools);
 Menus and MCP access (the one page besides Box that changes something). The Quality tab is now Coverage.
 Screens (`docs/screens-design.md`, steps 1 to 4 built 2026-12-13, branch `screens`, awaits review): pages as JSON data shown by one renderer (`frontend/src/PageView.tsx`; kinds table, form, detail);
 `screen_list`, `screen_get`, `screen_save`, `screen_check`, `screen_deploy`, `screen_remove`; `menu_save` has a `screen`; versions, requirement codes and Git copy as for services; `V18`; NO test gate, preview or admin tab yet (steps 5 to 7).
