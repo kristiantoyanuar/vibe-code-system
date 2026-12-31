@@ -19,8 +19,8 @@ export const TABS = {
   overview: { title: "Overview", icon: Home },
   requirements: { title: "Requirements", icon: ListChecked },
   tracker: { title: "Requirements: board", icon: Dashboard },
-  quality: { title: "Requirements: tests", icon: Checkmark },
-  permissions: { title: "Permissions", icon: Locked },
+  quality: { title: "Coverage", icon: Checkmark },
+  permissions: { title: "Roles & permissions", icon: Locked },
   users: { title: "Users", icon: UserMultiple },
   datamodel: { title: "Data model", icon: DataBase },
   processes: { title: "Processes", icon: Flow },
@@ -33,20 +33,20 @@ export const TABS = {
 
 export type Tab = keyof typeof TABS;
 
-/** One page of requirements seen three ways: the tree, the board of how far they are built, and their tests. */
+/** One page of requirements seen two ways: the tree and the board of how far they are built. */
 export const VIEWS: { tab: Tab; label: string }[] = [
   { tab: "requirements", label: "Tree" },
   { tab: "tracker", label: "Board" },
-  { tab: "quality", label: "Tests" },
 ];
 const inViews = (tab: Tab) => VIEWS.some((v) => v.tab === tab);
 
 /** The menu's sections, in the order a product owner asks: what is wanted, how it is built, what happened, who and where. */
 export const GROUPS: { title: string; tabs: Tab[] }[] = [
-  { title: "Product", tabs: ["overview", "requirements"] },
+  { title: "Product", tabs: ["overview", "requirements", "permissions"] },
   { title: "Build", tabs: ["datamodel", "processes", "services", "screens"] },
+  { title: "Test", tabs: ["quality"] },
   { title: "Activity", tabs: ["changes", "git"] },
-  { title: "Settings", tabs: ["permissions", "users", "box"] },
+  { title: "Settings", tabs: ["users", "box"] },
 ];
 
 type Props = { current: Tab; user: Me; onRefresh: () => void; onSignOut: () => void; children: ReactNode };

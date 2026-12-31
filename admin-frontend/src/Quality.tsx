@@ -18,7 +18,7 @@ export const TAGS: Record<Status, "green" | "red" | "warm-gray" | "gray" | "cool
   passed: "green", failed: "red", stale: "warm-gray", notrun: "gray", uncovered: "cool-gray", nocriteria: "purple",
 };
 
-type Props = { selected?: string; params: URLSearchParams; refresh: number; lead?: React.ReactNode };
+type Props = { selected?: string; params: URLSearchParams; refresh: number };
 
 export function Mark({ status }: { status: Status }) {
   return <span className={`mark ${status}`} title={LABELS[status]} aria-label={LABELS[status]}>{MARKS[status]}</span>;
@@ -191,7 +191,7 @@ function SuitePane({ suite, status }: { suite: Suite; status: Status }) {
 }
 
 /** How well the requirements are tested. The view is kept in the address, after "?". */
-export function Quality({ selected, params, refresh, lead }: Props) {
+export function Quality({ selected, params, refresh }: Props) {
   const modules = useModules(refresh);
   const releases = useApi<Release[]>(`${API}/releases`, refresh);
   const coverage = useApi<Coverage>(`${API}/test-coverage`, refresh);
@@ -280,7 +280,6 @@ export function Quality({ selected, params, refresh, lead }: Props) {
   return (
     <>
       <Toolbar>
-        {lead}
         <Search size="sm" labelText="Search" placeholder="Search" value={params.get("text") ?? ""} onChange={(e) => set({ text: e.target.value })} />
         <ModuleSelect modules={modules.data ?? []} value={params.get("module") ?? ""} onChange={(code) => set({ module: code })} />
         {select("release", "Release", "Releases", [...(releases.data ?? []).map((r): [string, string] => [r.code, `${r.code} ${r.name}`]), ["none", "no release"]])}
@@ -292,7 +291,7 @@ export function Quality({ selected, params, refresh, lead }: Props) {
           <span className="panel-label">Show</span>
           <ContentSwitcher size="sm" selectedIndex={bySuite ? 1 : 0} onChange={(e) => set({ view: e.name === "suite" ? "suite" : "", test: "" })}>
             <Switch name="requirement" text="By requirement" />
-            <Switch name="suite" text="By suite" />
+            <Switch name="suite" text="By screen or service" />
           </ContentSwitcher>
         </Menu>
         {status && <Chip text={LABELS[status]} onClear={() => set({ status: "" })} />}
