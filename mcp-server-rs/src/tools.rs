@@ -25,7 +25,7 @@ const READ: &[&str] = &[
     "change_list", "implementation_list", "module_list", "release_list", "role_list", "user_list", "menu_list",
     "process_list", "process_get", "process_versions", "db_schema", "migration_list", "service_list",
     "service_get", "service_logs", "screen_list", "screen_get", "test_case_list", "test_case_get",
-    "test_run_list", "test_run_get", "test_status",
+    "test_run_list", "test_run_get", "test_status", "test_suite_list", "test_suite_get",
 ];
 
 /// The level the guard attached to the HTTP request. Without one nothing is allowed.
@@ -257,6 +257,21 @@ impl Server {
             "test_run_get" => api.get(at("/api/test-runs/{}", &["id"])?).await,
             "test_status" => api.get(query("/api/test-status".into(), a, &["code", "release", "subject"])).await,
 
+            "test_suite_list" => api.get(query("/api/test-suites".into(), a, &["archived"])).await,
+            "test_suite_get" => api.get(at("/api/test-suites/{}", &["id"])?).await,
+            "test_suite_save" => {
+                let names = ["id", "name", "purpose", "cases", "expectedRevision", "archive", "reason"];
+                api.post("/api/test-suites", pick(a, &names)).await
+            }
+            "test_suite_publish" => {
+                api.post(at("/api/test-suites/{}/publish", &["id"])?, pick(a, &["expectedRevision", "fromRevision"])).await
+            }
+            "test_run_start" => {
+                let mut body = pick(a, &["suite", "revision", "code", "release", "retryOf", "requestKey"]);
+                body["startedBy"] = user.into();
+                api.post("/api/test-runs", body).await
+            }
+
             "screen_remove" => api.post(at("/api/screens/{}/remove", &["name"])?, pick(a, &["reason"])).await,
             "screen_preview" => {
                 let body = json!({
@@ -346,7 +361,7 @@ mod tests {
     #[test]
     fn every_read_tool_exists_once() {
         let tools: Vec<Tool> = serde_json::from_str(DEFINITIONS).unwrap();
-        assert_eq!(READ.len(), 27);
+        assert_eq!(READ.len(), 29);
         for name in READ {
             assert_eq!(tools.iter().filter(|t| t.name == *name).count(), 1, "{name}");
         }

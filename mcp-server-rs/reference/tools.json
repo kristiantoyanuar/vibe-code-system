@@ -2140,5 +2140,185 @@
       "idempotentHint": true,
       "openWorldHint": false
     }
+  },
+  {
+    "name": "test_suite_list",
+    "title": "test_suite_list",
+    "description": "Saved regression suites: id, name, purpose, number of cases in the draft, draft revision and latest published revision.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "archived": {
+          "type": "boolean",
+          "description": "Also list archived suites"
+        }
+      },
+      "required": []
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "test_suite_get",
+    "title": "test_suite_get",
+    "description": "One suite by id: the draft's cases and every published revision with the case revisions it pins.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Suite id"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "test_suite_save",
+    "title": "test_suite_save",
+    "description": "Create a suite (leave out id; name and purpose required) or change its draft. cases is the whole ordered list of case ids from test_case_list. To change an existing suite give expectedRevision, the draftRevision that was read. archive: true with a reason archives it; history is kept. A change is not run until it is published.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Suite id; left out for a new one"
+        },
+        "name": {
+          "type": "string",
+          "description": "Suite name"
+        },
+        "purpose": {
+          "type": "string",
+          "description": "What the suite is for"
+        },
+        "cases": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "description": "Case ids, in order"
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "format": "int64",
+          "description": "The draftRevision that was read"
+        },
+        "archive": {
+          "type": "boolean",
+          "description": "Archive the suite"
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why it is archived"
+        }
+      },
+      "required": []
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "test_suite_publish",
+    "title": "test_suite_publish",
+    "description": "Publish the suite's draft as a new revision, pinning each case's current revision. fromRevision publishes an earlier revision's cases again instead.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Suite id"
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "format": "int64",
+          "description": "The suite's draftRevision"
+        },
+        "fromRevision": {
+          "type": "integer",
+          "format": "int64",
+          "description": "An earlier published revision to restore"
+        }
+      },
+      "required": [
+        "id",
+        "expectedRevision"
+      ]
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "test_run_start",
+    "title": "test_run_start",
+    "description": "Run a published suite, or every case for a requirement code or a release, against the deployed versions (drafts are not used). Give exactly one of suite, code, release or retryOf. Answers at once with a runId; follow it with test_run_get until state is done. uncovered lists acceptance criteria that no case names. retryOf runs an earlier run's cases and versions again. The same requestKey returns the same run. Browser scenarios need the browser add-on. A run in which nothing ran does not pass.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "suite": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Suite id"
+        },
+        "revision": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Published revision; the latest if left out"
+        },
+        "code": {
+          "type": "string",
+          "description": "Requirement or criterion code"
+        },
+        "release": {
+          "type": "string",
+          "description": "Release code"
+        },
+        "retryOf": {
+          "type": "integer",
+          "format": "int64",
+          "description": "A suite, requirement or release run to repeat"
+        },
+        "requestKey": {
+          "type": "string",
+          "description": "A key of your own, so that asking twice starts one run"
+        }
+      },
+      "required": []
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
   }
 ]

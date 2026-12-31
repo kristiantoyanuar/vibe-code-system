@@ -43,7 +43,7 @@ class TestCoverageController {
                        t.name, t.kind, t.outcome, t.message, t.proves, t.duration_ms, t.detail, t.run_id,
                        r.created_at, r.version as run_version, r.files_hash, r.source as run_source
                 from adm_test_result t join adm_test_run r on r.id = t.run_id
-                where not t.adhoc
+                where not t.adhoc and t.run_id not in (select run_id from adm_test_batch_run where not on_live)
                 order by subject_kind, subject, t.name, t.kind, t.run_id desc, t.seq desc),
             subjects as (
                 select 'service' as subject_kind, name, live_version from adm_service

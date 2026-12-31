@@ -1,4 +1,4 @@
-import { Book, Catalog, TaskView, PlayOutline, Flag, Archive, Branch, Code, Dashboard, Screen, Checkmark, Home, DataBase, Flow, ListChecked, Locked, Logout, RecentlyViewed, Renew, UserMultiple } from "@carbon/icons-react";
+import { Book, Catalog, Collaborate, TaskView, PlayOutline, Flag, Archive, Branch, Code, Dashboard, Screen, Checkmark, Home, DataBase, Flow, ListChecked, Locked, Logout, RecentlyViewed, Renew, UserMultiple } from "@carbon/icons-react";
 import {
   Content,
   Header,
@@ -24,6 +24,7 @@ export const TABS = {
   specification: { title: "Specification", icon: Book },
   reference: { title: "Technical reference", icon: Catalog },
   cases: { title: "Test cases", icon: TaskView },
+  suites: { title: "Suites", icon: Collaborate },
   runs: { title: "Runs", icon: PlayOutline },
   releases: { title: "Releases", icon: Flag },
   users: { title: "Users", icon: UserMultiple },
@@ -49,7 +50,7 @@ const inViews = (tab: Tab) => VIEWS.some((v) => v.tab === tab);
 export const GROUPS: { title: string; tabs: Tab[] }[] = [
   { title: "Product", tabs: ["overview", "requirements", "permissions", "releases"] },
   { title: "Build", tabs: ["datamodel", "processes", "services", "screens"] },
-  { title: "Test", tabs: ["quality", "cases", "runs"] },
+  { title: "Test", tabs: ["quality", "cases", "suites", "runs"] },
   { title: "Docs", tabs: ["specification", "reference"] },
   { title: "Activity", tabs: ["changes", "git"] },
   { title: "Settings", tabs: ["users", "box"] },

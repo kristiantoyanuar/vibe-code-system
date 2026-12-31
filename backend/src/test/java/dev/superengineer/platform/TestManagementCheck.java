@@ -8,6 +8,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.springframework.boot.SpringApplication;
@@ -40,7 +41,10 @@ final class TestManagementCheck {
             if (args[0].equals("first")) {
                 build();
             }
-            catalog(app.getBean(JdbcTemplate.class));
+            if (args[0].equals("first")) {
+                catalog(app.getBean(JdbcTemplate.class));
+            }
+            suites(args[0].equals("first"), app.getBean(JdbcTemplate.class));
             app.close();
         } catch (Throwable e) {
             e.printStackTrace();
@@ -102,13 +106,11 @@ final class TestManagementCheck {
         check("reading the catalog again adds nothing",
                 jdbc.queryForObject("select count(*) from adm_test_case", Integer.class) == before, before);
 
-        if (jdbc.queryForObject("select count(*) from adm_test_result where adhoc", Integer.class) == 0) {
-            // A scenario typed into the call, with the name of a stored one, that fails.
-            JsonNode run = post("/api/services/ledger/test", Map.of("startedBy", "qa", "scenarios", List.of(Map.of(
-                    "name", "counts one", "steps", List.of(Map.of("query", "select 1 as one", "expect", Map.of("rows", 2)))))),
-                    200);
-            check("the ad hoc run failed", run.get("outcome").asText().equals("failed"), run);
-        }
+        // A scenario typed into the call, with the name of a stored one, that fails.
+        JsonNode adhoc = post("/api/services/ledger/test", Map.of("startedBy", "qa", "scenarios", List.of(Map.of(
+                "name", "counts one", "steps", List.of(Map.of("query", "select 1 as one", "expect", Map.of("rows", 2)))))),
+                200);
+        check("the ad hoc run failed", adhoc.get("outcome").asText().equals("failed"), adhoc);
         JsonNode after = first(get("/api/test-cases").get("cases"), "kind", "scenario");
         check("an ad hoc result does not change the case's status", after.get("status").asText().equals("passed"), after);
 
@@ -123,6 +125,80 @@ final class TestManagementCheck {
         check("a criterion no case names is uncovered", status.get("uncovered").toString().contains("AC-02"), status);
         check("status needs exactly one of code, release or subject",
                 send("/api/test-status", null).statusCode() == 400, "");
+    }
+
+    private static JsonNode finished(long id) throws Exception {
+        for (int tries = 0; tries < 300; tries++) {
+            JsonNode run = get("/api/test-runs/" + id);
+            if (run.get("state").asText().equals("done")) {
+                return run;
+            }
+            Thread.sleep(100);
+        }
+        throw new IllegalStateException("run " + id + " did not finish");
+    }
+
+    private static void suites(boolean first, JdbcTemplate jdbc) throws Exception {
+        if (!first) {
+            check("the published suite is still there", get("/api/test-suites").get(0).get("revision").asInt() == 1, "");
+            check("finished runs stay finished over a restart",
+                    jdbc.queryForObject("select count(*) from adm_test_batch where state <> 'done'", Integer.class) == 0, "");
+            check("the catalog is still there", get("/api/test-cases").get("cases").size() == 2, "");
+            return;
+        }
+        List<Long> ids = new ArrayList<>();
+        get("/api/test-cases").get("cases").forEach(c -> ids.add(c.get("id").asLong()));
+        long suite = post("/api/test-suites", Map.of("name", "regression", "purpose", "check", "cases", ids), 200)
+                .get("id").asLong();
+        post("/api/test-suites", Map.of("id", suite, "expectedRevision", 7, "purpose", "x"), 409);
+        post("/api/test-runs", Map.of("suite", suite), 404);
+        post("/api/test-suites/" + suite + "/publish", Map.of("expectedRevision", 1), 200);
+
+        // A draft edit after publishing must not be picked up by the run.
+        file("LedgerTest.java", """
+                package service.ledger;
+
+                import dev.superengineer.api.TestContext;
+
+                public class LedgerTest {
+                    public void testBalanced(TestContext t) {
+                        t.check(false, "the draft is broken");
+                    }
+                }
+                """);
+        Map<String, Object> ask = Map.of("suite", suite, "requestKey", "once", "startedBy", "qa");
+        long id = post("/api/test-runs", ask, 200).get("runId").asLong();
+        check("the same request key gives the same run", post("/api/test-runs", ask, 200).get("runId").asLong() == id, id);
+        JsonNode run = finished(id);
+        check("the suite run passes on the deployed files, not the edited draft",
+                run.get("outcome").asText().equals("passed") && run.get("passed").asInt() == 2, run);
+        check("its child run holds the results", run.get("children").get(0).get("results").size() == 2, run);
+        JsonNode list = get("/api/test-runs");
+        check("the list shows the suite run and not its child",
+                list.get(0).get("id").asLong() == id && list.get(0).get("subject_kind").asText().equals("suite")
+                        && list.get(1).get("id").asLong() != run.get("runs").get(0).asLong(), list);
+
+        JsonNode byCode = finished(post("/api/test-runs", Map.of("code", "FR-01"), 200).get("runId").asLong());
+        check("a requirement run names the criterion no case covers",
+                byCode.get("uncovered").toString().equals("[\"AC-02\"]") && byCode.get("passed").asInt() == 2, byCode);
+
+        // A new deployed version changes the Java test: the suite's pinned revision no longer matches.
+        post("/api/services/ledger/deploy", Map.of("note", "second", "requirements", List.of("FR-01"), "skipTests", true,
+                "skipTestsReason", "check"), 201);
+        JsonNode mismatch = finished(post("/api/test-runs", Map.of("suite", suite), 200).get("runId").asLong());
+        check("a pinned case that no longer matches fails with the reason",
+                mismatch.get("outcome").asText().equals("failed") && mismatch.get("problems").toString().contains("publish the suite again"),
+                mismatch);
+        JsonNode retry = finished(post("/api/test-runs", Map.of("retryOf", id), 200).get("runId").asLong());
+        check("a retry runs the pinned versions again", retry.get("outcome").asText().equals("passed"), retry);
+        check("a run of an older version does not become a case's latest result",
+                !get("/api/test-cases").get("cases").findValuesAsText("run_id")
+                        .contains(retry.get("runs").get(0).asText()), retry);
+
+        post("/api/test-suites", Map.of("id", suite, "expectedRevision", 1, "archive", true), 400);
+        post("/api/test-suites", Map.of("id", suite, "expectedRevision", 1, "archive", true, "reason", "check"), 200);
+        check("an archived suite is left out of the list", get("/api/test-suites").size() == 0, "");
+        post("/api/test-suites", Map.of("id", suite, "expectedRevision", 2), 200);
     }
 
     static JsonNode first(JsonNode list, String field, String value) {

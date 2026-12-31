@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { Box } from "./Box";
 import { Cases } from "./Cases";
 import { Runs } from "./Runs";
+import { Suites } from "./Suites";
 import { Centered } from "./Centered";
 import { Changes } from "./Changes";
 import { Documents } from "./Documents";
@@ -64,6 +65,7 @@ function Tabs({ user, problem, onSignOut }: { user: Me; problem: string; onSignO
       {current === "specification" && <Specification params={params} refresh={refresh} />}
       {current === "reference" && <TechnicalReference refresh={refresh} />}
       {current === "cases" && <Cases selected={selected} params={params} refresh={refresh} />}
+      {current === "suites" && <Suites selected={selected} refresh={refresh} />}
       {current === "runs" && <Runs selected={selected} refresh={refresh} />}
       {current === "releases" && <Releases selected={selected} refresh={refresh} />}
       {current === "users" && <Users refresh={refresh} />}

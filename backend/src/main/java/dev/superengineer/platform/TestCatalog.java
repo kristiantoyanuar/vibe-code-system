@@ -51,7 +51,7 @@ class TestCatalog {
                        t.name, t.kind, t.outcome, t.message, t.run_id, r.created_at, r.files_hash, r.source,
                        t.proves
                 from adm_test_result t join adm_test_run r on r.id = t.run_id
-                where not t.adhoc
+                where not t.adhoc and t.run_id not in (select run_id from adm_test_batch_run where not on_live)
                 order by subject_kind, subject, t.name, t.kind, t.run_id desc, t.seq desc)
             select c.id, c.subject_kind, c.subject, c.kind, c.locator, v.name, v.revision,
                    to_jsonb(v.proves)::text as proves, to_jsonb(coalesce(l.proves, '{}'))::text as proved,

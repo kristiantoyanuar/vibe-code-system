@@ -12,25 +12,68 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Test cases, runs and where things stand, for the admin app's Test pages and the test_ tools. Read only. */
+/** Test cases, suites, runs and where things stand, for the admin app's Test pages (which only read) and the test_ tools. */
 @RestController
 @RequestMapping("/api")
 class TestController {
 
     private final JdbcTemplate jdbc;
     private final TestCatalog catalog;
+    private final TestSuites suites;
     private final ObjectMapper json = new ObjectMapper();
 
-    TestController(JdbcTemplate jdbc, TestCatalog catalog) {
+    TestController(JdbcTemplate jdbc, TestCatalog catalog, TestSuites suites) {
         this.jdbc = jdbc;
         this.catalog = catalog;
+        this.suites = suites;
+    }
+
+    record SuiteSave(Long id, String name, String purpose, List<Long> cases, Integer expectedRevision, Boolean archive,
+            String reason) {}
+
+    record Publish(Integer expectedRevision, Integer fromRevision) {}
+
+    record Start(Long suite, Integer revision, String code, String release, Long retryOf, String requestKey,
+            String startedBy) {}
+
+    @GetMapping("/test-suites")
+    List<Map<String, Object>> suiteList(@RequestParam(defaultValue = "false") boolean archived) {
+        return suites.suites(archived);
+    }
+
+    @GetMapping("/test-suites/{id}")
+    Map<String, Object> suite(@PathVariable long id) {
+        return suites.suite(id);
+    }
+
+    @PostMapping(path = "/test-suites", consumes = MediaType.APPLICATION_JSON_VALUE)
+    Map<String, Object> save(@RequestBody SuiteSave change) {
+        return suites.save(change.id(), change.name(), change.purpose(), change.cases(), change.expectedRevision(),
+                Boolean.TRUE.equals(change.archive()), change.reason());
+    }
+
+    @PostMapping(path = "/test-suites/{id}/publish", consumes = MediaType.APPLICATION_JSON_VALUE)
+    Map<String, Object> publish(@PathVariable long id, @RequestBody Publish request) {
+        return suites.publish(id, request.expectedRevision(), request.fromRevision());
+    }
+
+    /** Asks for a run of a suite, a requirement or a release, or runs an earlier one's cases again. */
+    @PostMapping(path = "/test-runs", consumes = MediaType.APPLICATION_JSON_VALUE)
+    Map<String, Object> start(@RequestBody Start request) {
+        List<String> scope = request.code() == null && request.release() == null ? List.of()
+                : scope(request.code(), request.release());
+        return suites.start(request.suite(), request.revision(), request.code(), request.release(), request.retryOf(),
+                request.requestKey(), request.startedBy(), scope);
     }
 
     /**
@@ -65,18 +108,33 @@ class TestController {
         if (limit < 1 || limit > 200) {
             throw bad("limit is 1 to 200");
         }
+        long below = before == null ? Long.MAX_VALUE : before;
         return jdbc.queryForList("""
-                select id, created_at::text as created_at, source, started_by, outcome, passed, failed,
-                       coalesce(service, screen) as subject,
-                       case when screen is null then 'service' else 'screen' end as subject_kind, version,
-                       (select count(*) from adm_test_result t where t.run_id = r.id and t.outcome = 'skipped') as skipped
-                from adm_test_run r where id < ? order by id desc limit ?""",
-                before == null ? Long.MAX_VALUE : before, limit);
+                select * from (
+                    select id, created_at::text as created_at, source, started_by, outcome, passed,
+                           failed - skipped as failed, skipped, subject, subject_kind, version, 'done' as state
+                    from (select r.*, coalesce(service, screen) as subject,
+                                 case when screen is null then 'service' else 'screen' end as subject_kind,
+                                 (select count(*)::int from adm_test_result t
+                                  where t.run_id = r.id and t.outcome = 'skipped') as skipped
+                          from adm_test_run r) single
+                    where not exists (select 1 from adm_test_batch_run b where b.run_id = single.id)
+                    union all
+                    select id, created_at::text, 'manual', started_by, outcome, passed, failed, skipped, target,
+                           target_kind, suite_revision, state
+                    from adm_test_batch) runs
+                where id < ? order by id desc limit ?""", below, limit);
     }
 
     /** One run with every result and, for a scenario, its steps. */
     @GetMapping("/test-runs/{id}")
     Map<String, Object> run(@PathVariable long id) {
+        if (!jdbc.queryForList("select 1 from adm_test_batch where id = ?", id).isEmpty()) {
+            Map<String, Object> batch = suites.batch(id);
+            batch.put("children", ((List<?>) batch.get("runs")).stream().map(child -> run(((Number) child).longValue()))
+                    .toList());
+            return batch;
+        }
         Map<String, Object> run = new LinkedHashMap<>(jdbc.queryForList("""
                         select id, created_at::text as created_at, source, started_by, outcome, passed, failed, duration_ms,
                                coalesce(service, screen) as subject,

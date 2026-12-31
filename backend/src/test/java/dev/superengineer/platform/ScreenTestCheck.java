@@ -387,6 +387,19 @@ final class ScreenTestCheck {
                 "the Git copy holds tests/<name>.json byte for byte");
         git("fsck", "--strict");
 
+        // A run by requirement includes the screen's scenario, and runs the stored version, not the draft.
+        HttpResponse<String> started = post("/api/test-runs", Map.of("code", "FR-01", "startedBy", "qa"));
+        expect(started, 200, "\"cases\":1");
+        long batch = json.readTree(started.body()).path("runId").asLong();
+        JsonNode finished = json.readTree(get("/api/test-runs/" + batch).body());
+        for (int tries = 0; tries < 300 && !finished.path("state").asText().equals("done"); tries++) {
+            Thread.sleep(100);
+            finished = json.readTree(get("/api/test-runs/" + batch).body());
+        }
+        check(finished.path("outcome").asText().equals("passed") && finished.path("passed").asInt() == 1
+                && finished.path("children").get(0).path("subject_kind").asText().equals("screen"),
+                "a requirement run runs the screen's scenario: " + finished);
+
         // A changed draft: the earlier run is for an older version now, so it is stale.
         expect(put("/api/screens/journal-list/draft", Map.of("definition", json.readTree(LIST.replace("Journals", "Journal list")),
                 "reason", "retitle")), 200, "updated");

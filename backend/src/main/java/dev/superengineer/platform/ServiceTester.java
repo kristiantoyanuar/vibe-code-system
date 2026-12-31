@@ -32,6 +32,7 @@ import java.util.TreeMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.context.ApplicationContext;
@@ -158,10 +159,24 @@ class ServiceTester {
      * scenarios in the call it runs those (and the Java tests only if asked).
      */
     Map<String, Object> run(String service, Map<String, String> files, Options options, String source) {
+        return run(service, files, options, source, null);
+    }
+
+    /** Runs exactly the named tests of a set of files ("java:Class.method", "scenario:name"), for a suite run. */
+    Map<String, Object> runExact(String service, Map<String, String> files, Set<String> exact, String startedBy) {
+        return run(service, files, new Options(null, null, null, 300, startedBy), "manual", exact);
+    }
+
+    private Map<String, Object> run(String service, Map<String, String> files, Options options, String source,
+            Set<String> exact) {
         Options given = options == null ? new Options(null, null, null, null, null) : options;
         boolean inCall = given.scenarios() != null && !given.scenarios().isEmpty();
         List<Scenario> scenarios = inCall ? scenarios(given.scenarios()) : stored(files);
-        boolean withJava = given.java() == null ? !inCall : given.java();
+        if (exact != null) {
+            scenarios = scenarios.stream().filter(one -> exact.contains("scenario:" + one.name())).toList();
+        }
+        boolean withJava = exact != null ? exact.stream().anyMatch(name -> name.startsWith("java:"))
+                : given.java() == null ? !inCall : given.java();
         int timeout = given.timeoutSeconds() == null ? defaultTimeoutSeconds : given.timeoutSeconds();
         if (timeout < 1 || timeout > 300) {
             throw bad("timeoutSeconds must be from 1 to 300");
@@ -204,9 +219,12 @@ class ServiceTester {
         CountDownLatch done = new CountDownLatch(1);
         Instant started = Instant.now();
         long begin = System.nanoTime();
+        List<Scenario> chosen = scenarios;
+        Predicate<String> javaWanted = name -> exact != null ? exact.contains("java:" + name)
+                : only == null || name.toLowerCase(Locale.ROOT).contains(only);
         Thread worker = new Thread(() -> {
             try {
-                execute(service, running, files, testFiles, withJava, scenarios, only, results, progress);
+                execute(service, running, files, testFiles, withJava, chosen, only, javaWanted, results, progress);
             } catch (Throwable e) {
                 Result crashed = new Result("(the run)", "scenario");
                 crashed.outcome = "error";
@@ -377,15 +395,16 @@ class ServiceTester {
     // ---- running
 
     private void execute(String service, ServiceHost.Running running, Map<String, String> files, List<String> testFiles,
-            boolean withJava, List<Scenario> scenarios, String only, List<Result> results, Progress progress) {
+            boolean withJava, List<Scenario> scenarios, String only, Predicate<String> javaWanted, List<Result> results,
+            Progress progress) {
         ServletContext servlet = platform.getBean(ServletContext.class);
         TransactionStatus outer = transactions.getTransaction(new DefaultTransactionDefinition());
         try {
             host.asRunning(running, () -> {
                 if (withJava) {
                     for (String file : testFiles) {
-                        javaTests(service, running, servlet, file.substring(0, file.length() - ".java".length()), only,
-                                results, progress);
+                        javaTests(service, running, servlet, file.substring(0, file.length() - ".java".length()),
+                                javaWanted, results, progress);
                     }
                 }
                 for (Scenario scenario : scenarios) {
@@ -405,8 +424,8 @@ class ServiceTester {
         }
     }
 
-    private void javaTests(String service, ServiceHost.Running running, ServletContext servlet, String base, String only,
-            List<Result> results, Progress progress) {
+    private void javaTests(String service, ServiceHost.Running running, ServletContext servlet, String base,
+            Predicate<String> wanted, List<Result> results, Progress progress) {
         Class<?> type;
         try {
             type = host.loadClass(running, "service." + service + "." + base);
@@ -430,7 +449,7 @@ class ServiceTester {
         }
         for (java.lang.reflect.Method method : methods) {
             String name = base + "." + method.getName();
-            if (progress.stop || (only != null && !name.toLowerCase(Locale.ROOT).contains(only))) {
+            if (progress.stop || !wanted.test(name)) {
                 continue;
             }
             Result result = new Result(name, "java");
