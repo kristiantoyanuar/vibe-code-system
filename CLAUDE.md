@@ -93,6 +93,8 @@ and the data model, so check recent changes before restarting the box.
   See `docs/users-and-sign-in.md`. A box needs an ADMIN user before its admin app can be used (`user_save`).
 - Platform tables: Flyway files in `backend/src/main/resources/platform-migrations/`. Add new ones, never edit
   applied ones. The user's real requirements are in the database: back up before upgrading.
+  On an installed box `platform` is not a superuser and every login has a password (`box/db-roles.sql`,
+  `docs/database-passwords-design.md`): a migration that needs superuser fails there, and in `box/check.sh`.
 - Requirements are grouped in modules (two levels; roles have none). Tables and processes are not grouped yet.
 - The MCP server is kept separate from the main app. No MCP token of its own; the install password at nginx guards it (user decision 2026-12-09)
 - Today jBPM compiles BPMN at build time. Such a BPMN file's `drools:packageName` must be under `dev.superengineer`,
