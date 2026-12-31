@@ -225,7 +225,7 @@ reset_install_password() {
   local file="$NGINX_DIR/install.htpasswd" conf="$NGINX_DIR/install-auth.conf" had_file=no had_conf=no
   local prev_file prev_conf hash pw ngx_user out
   pw=$(random_password)
-  hash=$(printf '%s' "$pw" | openssl passwd -apr1 -stdin) && [ -n "$hash" ] || die "openssl could not make the password hash."
+  hash=$(printf '%s' "$pw" | openssl passwd -6 -stdin) && [ -n "$hash" ] || die "openssl could not make the password hash."
   # Copies of the two files, mode 600, removed before this function ends.
   prev_file=$(mktemp) && prev_conf=$(mktemp) || die "Could not make a temporary file."
   if [ -f "$file" ]; then cp "$file" "$prev_file"; had_file=yes; fi
@@ -377,7 +377,7 @@ fi
 
 # ---------------------------------------------------------------- 4. install
 hash=""
-if [ "$KEEP" = no ]; then hash=$(openssl passwd -apr1 "$INSTALL_PASSWORD"); fi
+if [ "$KEEP" = no ]; then hash=$(openssl passwd -6 "$INSTALL_PASSWORD"); fi
 say "Installing (the first build takes several minutes)"
 save_mcp_auth
 SRC="$DIR" SITE_ADDRESS="${SITE_ADDRESS:-}" TLS_MODE="$TLS_MODE" INSTALL_PASSWORD_HASH="$hash" WITH_BROWSER="$WITH_BROWSER" bash "$DIR/box/native-install.sh"

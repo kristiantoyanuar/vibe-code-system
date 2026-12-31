@@ -48,13 +48,13 @@ Status: **Open**, **Fixed**, **Accepted** (the user decided to live with it). "C
 | ID | Severity | Finding | Confirmed | Status |
 |---|---|---|---|---|
 | S1 | Critical | Public screen paths let anyone change screens | tried on a box | Fixed |
-| S2 | High | No limit on tries of the install password | code reading | Open |
+| S2 | High | No limit on tries of the install password | tried in containers | Fixed for native installs; not on a box yet |
 | S3 | High | PostgreSQL trusts all local logins, superuser included | code reading | Open |
 | S4 | High | A full-access AI client can be steered by text it reads | design | Open |
 | S5 | High | Releases and installer rest on one GitHub account | code reading | Open |
 | S6 | Medium | The SSH key is on the box | design | Open |
 | S7 | Medium | A known user name can be locked out by anyone | documented | Open |
-| S8 | Medium | No HSTS, CSP or anti-framing headers | code reading | Open |
+| S8 | Medium | No HSTS, CSP or anti-framing headers | tried | Fixed except a script policy; not on a box yet |
 | S9 | Unknown | Firewall, OS updates, SSH settings, off-box backups | installer does not set them; server not checked | Open |
 | S10 | Medium | No multi-factor sign-in for admins | code reading | Open |
 | S11 | Medium | `;` in a path skipped the sign-in rate limit (boxes without built-in OAuth) | tried | Fixed |
@@ -85,10 +85,12 @@ in any path.
 
 ### S2. Install password tries
 
-nginx limits `/api/auth/login` and `/mcp-oauth/login`, not the install password prompt on `/admin/` and
-`/admin-api/`. The hash is `apr1`, which is weak if the file leaks.
+nginx limited the sign-in pages, not the install password prompt on `/admin/` and `/admin-api/`.
 
-- **Fix:** limit failed tries (nginx or fail2ban); long random password; a stronger hash.
+- **Fix:** fail2ban on native installs blocks an address for 15 minutes after 10 wrong tries in 10 minutes
+  (`box/fail2ban`); new hashes are SHA-512 crypt. An existing `apr1` hash stays until the password is reset
+  (`RESET=install`).
+- **Left:** Docker has no limit; many addresses still go faster, so the password must be long.
 
 ### S3. Database trust
 
@@ -129,8 +131,9 @@ Five wrong passwords lock a user for 15 minutes, whoever sends them. **Fix:** li
 
 ### S8. Headers
 
-**Fix:** in Caddy, HSTS (domain installs only), `X-Content-Type-Options`, `frame-ancestors` and a content security
-policy tried against the three web apps first.
+- **Fix:** nginx sends `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`, `nosniff` and a referrer
+  policy; Caddy adds HSTS on domain installs.
+- **Left:** no `script-src` policy. React screens are imported from `blob:` addresses, so it needs trying in a browser.
 
 ### S9. The server
 
@@ -178,7 +181,7 @@ One step at a time, with review after each.
 |---|---|---|
 | 1 | Done: block the paths, add the check, release | S1, S11 |
 | 2 | Look for past abuse of S1 on each box | S1 |
-| 3 | Password try limit, headers (own guard behind nginx: done) | S2, S8 |
+| 3 | Done in code: own guard behind nginx, password try limit, headers. Install remains | S2, S8 |
 | 4 | Server settings and backups | S9 |
 | 5 | Database passwords, MCP approvals and record, signed releases, scanning | S3, S4, S5 |
 | 6 | SSH user limits, lock out rule, second factor | S6, S7, S10 |

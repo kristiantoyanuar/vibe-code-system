@@ -29,10 +29,10 @@ box, does the same.) It is an nginx-readable hash, never the
 password itself:
 
 ```
-openssl passwd -apr1 'the password'
+openssl passwd -6 'the password'
 ```
 
-In `.env` write it in single quotes, because it contains `$`: `INSTALL_PASSWORD_HASH='$apr1$...'`.
+In `.env` write it in single quotes, because it contains `$`: `INSTALL_PASSWORD_HASH='$6$...'`.
 `box/start.sh` turns it into `/etc/nginx/install.htpasswd` and `/etc/nginx/install-auth.conf` when the box starts.
 
 **Empty or not set means no password**, as on a developer's own machine. Changing it needs a restart of the box.
@@ -48,7 +48,7 @@ installer prints the `claude mcp add` line). The Java apps and Caddy are not tou
 By hand, as root, on the box:
 
 ```
-openssl passwd -apr1 'the new password'          # copy the $apr1$... hash
+openssl passwd -6 'the new password'          # copy the $6$... hash
 printf 'install:%s\n' '<the hash>' > /etc/nginx/install.htpasswd
 nginx -t && systemctl reload nginx               # Alpine: rc-service nginx reload
 ```
@@ -73,7 +73,10 @@ browser asks again, that is the first thing to look at.
 - Basic authentication over plain HTTP can be read on the wire. Keep the port on `127.0.0.1` or put TLS in front
   (Caddy, `public-mcp.md`). Over the public address only `https://` is safe.
 - Now that `/admin/` and `/mcp` are on the internet, this password is what stands between the internet and the admin
-  app's page and the MCP tools. nginx does not limit tries at it. Use a long one (the installer asks for 12 or more
+  app's page and the MCP tools. On a native install fail2ban blocks an address for 15
+  minutes after 10 wrong tries in 10 minutes (`box/fail2ban`; `fail2ban-client status se-password`,
+  `fail2ban-client unban ADDRESS`); Docker has no such limit. It sees the address Caddy sees, so behind another proxy
+  (Cloudflare with its orange cloud) it would block the proxy. Use a long one (the installer asks for 12 or more
   characters).
 - The password gives full control: the MCP tools can deploy code and change the database.
 - `/api/menu` and `/api/roles` stay open: they list menu entries and role titles only.

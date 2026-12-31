@@ -2,7 +2,7 @@
 # Runs PostgreSQL, the Java app, the MCP server (Rust) and nginx. If any one of them exits, the container stops.
 set -euo pipefail
 
-# The install password: INSTALL_PASSWORD_HASH is an nginx-readable hash ($apr1$...). Empty means no password, as on a
+# The install password: INSTALL_PASSWORD_HASH is an nginx-readable hash ($6$..., or the older $apr1$...). Empty means no password, as on a
 # developer's own machine. nginx reads this file at start, so it is written first.
 if [ -n "${INSTALL_PASSWORD_HASH:-}" ]; then
   printf 'install:%s\n' "$INSTALL_PASSWORD_HASH" > /etc/nginx/install.htpasswd

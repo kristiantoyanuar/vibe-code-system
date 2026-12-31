@@ -17,6 +17,9 @@ check() { # check "what" command...
 }
 
 mkdir -p "$T/bin" "$T/nginx"
+# The installer runs on Linux; the LibreSSL of macOS (/usr/bin) cannot make its hashes (passwd -6).
+openssl passwd -6 x >/dev/null 2>&1 || { echo "needs an openssl with passwd -6 first on PATH (brew install openssl)"; exit 1; }
+ln -s "$(command -v openssl)" "$T/bin/openssl"
 CALLS="$T/calls"
 
 # Stubs. Every call is logged; curl also logs what it was sent on stdin.
@@ -69,7 +72,7 @@ bash -n "$T/driver.sh" || { echo "driver does not parse"; exit 1; }
 fresh_box() { # a box as native-install.sh leaves it, with a known old hash
   rm -rf "$T/nginx"; mkdir -p "$T/nginx"
   printf 'user %s;\n' "$(id -gn)" > "$T/nginx/nginx.conf"
-  printf 'install:%s\n' "$(printf '%s' 'oldpassword' | openssl passwd -apr1 -stdin)" > "$T/nginx/install.htpasswd"
+  printf 'install:%s\n' "$(printf '%s' 'oldpassword' | openssl passwd -6 -stdin)" > "$T/nginx/install.htpasswd"
   chmod 640 "$T/nginx/install.htpasswd"
   printf 'auth_basic "Super Engineer";\nauth_basic_user_file %s/install.htpasswd;\n' "$T/nginx" > "$T/nginx/install-auth.conf"
   : > "$CALLS"
@@ -105,10 +108,10 @@ run RESET=install
 check "exit 0" test "$(status)" = 0
 pw=$(new_pw "New install password")
 check "a password is printed" test -n "$pw"
-salt=$(sed -n 's/^install:\$apr1\$\([^$]*\)\$.*/\1/p' "$T/nginx/install.htpasswd")
-want=$(openssl passwd -apr1 -salt "$salt" "$pw")
+salt=$(sed -n 's/^install:\$6\$\([^$]*\)\$.*/\1/p' "$T/nginx/install.htpasswd")
+want=$(openssl passwd -6 -salt "$salt" "$pw")
 check "htpasswd is install:<hash of the printed password>" test "$(cat "$T/nginx/install.htpasswd")" = "install:$want"
-check "old password no longer matches" test "$(cat "$T/nginx/install.htpasswd")" != "install:$(openssl passwd -apr1 -salt "$salt" oldpassword)"
+check "old password no longer matches" test "$(cat "$T/nginx/install.htpasswd")" != "install:$(openssl passwd -6 -salt "$salt" oldpassword)"
 check "mode kept" test "$(ls -l "$T/nginx/install.htpasswd" | cut -d' ' -f1)" = "$mode_before"
 check "nginx -t then reload (systemctl)" test "$(cat "$CALLS")" = "$(printf 'nginx -t\nsystemctl reload nginx')"
 check "the password is not on any command line or in the stub log" test "$(grep -c "$pw" "$CALLS")" = 0
@@ -126,8 +129,8 @@ check "rc-service reload" test "$(cat "$CALLS")" = "$(printf 'nginx -t\nrc-servi
 echo "== RESET=install, box without an install password yet"
 fresh_box; rm "$T/nginx/install.htpasswd"; echo 'auth_basic off;' > "$T/nginx/install-auth.conf"
 run RESET=install
-pw=$(new_pw "New install password"); salt=$(sed -n 's/^install:\$apr1\$\([^$]*\)\$.*/\1/p' "$T/nginx/install.htpasswd")
-check "both files written" test "$(cat "$T/nginx/install.htpasswd")" = "install:$(openssl passwd -apr1 -salt "$salt" "$pw")" \
+pw=$(new_pw "New install password"); salt=$(sed -n 's/^install:\$6\$\([^$]*\)\$.*/\1/p' "$T/nginx/install.htpasswd")
+check "both files written" test "$(cat "$T/nginx/install.htpasswd")" = "install:$(openssl passwd -6 -salt "$salt" "$pw")" \
   -a "$(grep -c auth_basic_user_file "$T/nginx/install-auth.conf")" = 1 -a "$(grep -c 'auth_basic off' "$T/nginx/install-auth.conf")" = 0
 check "mode 640" test "$(ls -l "$T/nginx/install.htpasswd" | cut -c1-10)" = "-rw-r-----"
 
@@ -182,9 +185,9 @@ echo "== RESET=install,admin (and both)"
 for spec in install,admin both Install,Admin; do
   fresh_box; run RESET=$spec
   ipw=$(new_pw "New install password"); apw=$(new_pw "New password of admin")
-  salt=$(sed -n 's/^install:\$apr1\$\([^$]*\)\$.*/\1/p' "$T/nginx/install.htpasswd")
+  salt=$(sed -n 's/^install:\$6\$\([^$]*\)\$.*/\1/p' "$T/nginx/install.htpasswd")
   check "$spec: both done and printed" test "$(status)" = 0 -a -n "$ipw" -a -n "$apw" \
-    -a "$(cat "$T/nginx/install.htpasswd")" = "install:$(openssl passwd -apr1 -salt "$salt" "$ipw")" \
+    -a "$(cat "$T/nginx/install.htpasswd")" = "install:$(openssl passwd -6 -salt "$salt" "$ipw")" \
     -a "$(grep -c 'reset-password' "$CALLS")" = 1
 done
 echo "== admin step fails after the install password was changed: the install password is still shown"

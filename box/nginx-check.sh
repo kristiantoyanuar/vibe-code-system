@@ -42,5 +42,28 @@ expect 200 GET /mcp-oauth/jwks
 expect 200 GET /mcp-oauth/login
 expect 200 GET /.well-known/oauth-authorization-server
 
+headers=$(docker exec "$name" curl -sI http://127.0.0.1/api/health)
+for header in "frame-ancestors 'none'" "X-Content-Type-Options: nosniff" "Referrer-Policy: same-origin"; do
+  checks=$((checks + 1))
+  grep -qiF "$header" <<<"$headers" || { echo "FAILED missing header: $header"; failed=$((failed + 1)); }
+done
+
+# A wrong install password, as it comes through Caddy, is logged with the visitor's address in the form that
+# box/fail2ban/filter.conf reads.
+docker exec "$name" sh -c 'printf "install:%s\n" "$(openssl passwd -6 right 2>/dev/null || mkpasswd -m sha512 right)" \
+    > /etc/nginx/install.htpasswd
+  printf "auth_basic \"x\";\nauth_basic_user_file /etc/nginx/install.htpasswd;\n" > /etc/nginx/install-auth.conf
+  rm /var/log/nginx/error.log && nginx -s reopen && nginx -s reload'
+sleep 2
+signin() { docker exec "$name" curl -s -o /dev/null -w '%{http_code}' -u "install:$1" -H 'X-Real-IP: 203.0.113.9' http://127.0.0.1/admin-api/x; }
+for try in "right 200" "wrong 401"; do
+  checks=$((checks + 1))
+  got=$(signin "${try% *}")
+  [ "$got" = "${try#* }" ] || { echo "FAILED ${try% *} password: expected ${try#* }, got $got"; failed=$((failed + 1)); }
+done
+checks=$((checks + 1))
+docker exec "$name" grep -q 'user "install": password mismatch, client: 203.0.113.9, server:' /var/log/nginx/error.log \
+  || { echo "FAILED the wrong try is not logged as the filter expects:"; docker exec "$name" tail -3 /var/log/nginx/error.log; failed=$((failed + 1)); }
+
 echo "$checks checks, $failed failed"
 [ "$failed" = 0 ]

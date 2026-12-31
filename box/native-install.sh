@@ -307,6 +307,26 @@ nginx -t 2>&1 | tail -1
 svc_enable nginx
 svc_restart nginx
 
+# ---------------------------------------------------------------- 5b. block repeated wrong install passwords
+# A failure here does not stop the install: the password still guards the admin app.
+say "fail2ban (blocks an address after repeated wrong install passwords)"
+install_fail2ban() {
+  if [ "$FAMILY" = alpine ]; then apk add -q fail2ban iptables
+  else apt-get install -y -qq fail2ban nftables >/dev/null; fi || return 1
+  install -m 644 "$SRC/box/fail2ban/filter.conf" /etc/fail2ban/filter.d/super-engineer-password.conf || return 1
+  install -m 644 "$SRC/box/fail2ban/jail.conf" /etc/fail2ban/jail.d/super-engineer.conf || return 1
+  # The jail needs the file to be there.
+  install -d /var/log/nginx && touch /var/log/nginx/error.log || return 1
+  svc_enable fail2ban
+  svc_restart fail2ban || return 1
+  for _ in $(seq 10); do
+    fail2ban-client status se-password >/dev/null 2>&1 && return 0
+    sleep 1
+  done
+  return 1
+}
+install_fail2ban || echo "WARNING: fail2ban is not running. Wrong install passwords are not limited: fail2ban-client -d" >&2
+
 # ---------------------------------------------------------------- 6. the two apps
 say "Services"
 install -d -m 755 /etc/super-engineer

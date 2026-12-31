@@ -1,1 +1,4 @@
 # A domain name: a certificate from Let's Encrypt, which Caddy renews by itself. Nothing to add.
+# Browsers then use HTTPS only, for a year. Not for an IP address (tls-ip.caddy): its certificate may be Caddy's own,
+# and this header would take away a browser's way past the warning.
+header Strict-Transport-Security "max-age=31536000"
