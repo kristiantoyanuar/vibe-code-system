@@ -1,6 +1,7 @@
 package dev.superengineer.platform;
 
 import static dev.superengineer.platform.ApiErrors.bad;
+import static dev.superengineer.platform.ApiErrors.conflict;
 import static dev.superengineer.platform.ApiErrors.notFound;
 
 import java.util.ArrayList;
@@ -28,7 +29,7 @@ class UserAdmin {
         }
     }
 
-    record UserChange(String username, String displayName, List<String> roles, Boolean active) {}
+    record UserChange(String username, String displayName, List<String> roles, Boolean active, String email) {}
 
     static final String ADMIN = "ADMIN";
     /** Test users (screen previews and tests) are named this way and made only by the platform (TestSessions). */
@@ -88,6 +89,16 @@ class UserAdmin {
 
         Map<String, Object> answer = new LinkedHashMap<>();
         answer.put("username", username);
+        String email = change.email() == null ? null : change.email().strip();
+        if (email != null && !email.isEmpty()) {
+            if (!MailAddress.ok(email)) {
+                throw bad("email is one email address");
+            }
+            if (!jdbc.queryForList("select 1 from sec_user where lower(email) = lower(?) and username <> ?", email,
+                    username).isEmpty()) {
+                throw conflict("another user has this email address");
+            }
+        }
         if (id == null) {
             if (displayName == null) {
                 throw bad("a new user needs a displayName");
@@ -115,6 +126,12 @@ class UserAdmin {
                 record(username, "updated", actor, "display name");
             }
             answer.put("change", "updated");
+        }
+        // Left out keeps it, empty removes it.
+        if (email != null && jdbc.update("update sec_user set email = nullif(?, '') "
+                + "where id = ? and email is distinct from nullif(?, '')", email, id, email) > 0
+                && !"created".equals(answer.get("change"))) {
+            record(username, "updated", actor, "email");
         }
         if (roles != null) {
             jdbc.update("delete from sec_user_role where user_id = ?", id);

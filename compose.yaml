@@ -21,6 +21,8 @@ services:
       MCP_OAUTH_RESOURCE: ${MCP_OAUTH_RESOURCE:-}
       MCP_OAUTH_JWKS_URI: ${MCP_OAUTH_JWKS_URI:-}
       MCP_OAUTH_OPERATORS: ${MCP_OAUTH_OPERATORS:-}
+      # Encrypts stored passwords of outside systems. Empty: none can be kept.
+      SETTINGS_KEY: ${SETTINGS_KEY:-}
     mem_limit: 1536m
     stop_grace_period: 30s
     restart: "on-failure:3"
@@ -50,6 +52,8 @@ services:
       MCP_OAUTH_RESOURCE: ${MCP_OAUTH_RESOURCE:-}
       MCP_OAUTH_JWKS_URI: ${MCP_OAUTH_JWKS_URI:-}
       MCP_OAUTH_OPERATORS: ${MCP_OAUTH_OPERATORS:-}
+      # Encrypts stored passwords of outside systems. Empty: none can be kept.
+      SETTINGS_KEY: ${SETTINGS_KEY:-}
     mem_limit: 2560m
     stop_grace_period: 30s
     restart: "on-failure:3"

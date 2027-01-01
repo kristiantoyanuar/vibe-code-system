@@ -274,11 +274,12 @@ install -d -m 755 /etc/super-engineer
 install -d -o root -g superengineer -m 750 /etc/super-engineer/ssh
 svc_stop super-engineer-mcp super-engineer-platform
 
-# The database passwords: made once, kept, readable by root only. The service manager hands them to the main app.
+# The database passwords and SETTINGS_KEY, which encrypts the passwords of outside systems kept in the database
+# (Secrets.java): made once, kept, readable by root only. The service manager hands them to the main app.
 DB_ENV=/etc/super-engineer/db.env
 ( umask 077; touch "$DB_ENV" )
 chown root:root "$DB_ENV" && chmod 600 "$DB_ENV"
-for name in DB_PLATFORM_PASSWORD DB_RUNTIME_PASSWORD DB_BUILDER_PASSWORD; do
+for name in DB_PLATFORM_PASSWORD DB_RUNTIME_PASSWORD DB_BUILDER_PASSWORD SETTINGS_KEY; do
   grep -q "^$name=." "$DB_ENV" || printf '%s=%s\n' "$name" "$(openssl rand -hex 24)" >> "$DB_ENV"
 done
 # shellcheck disable=SC1090

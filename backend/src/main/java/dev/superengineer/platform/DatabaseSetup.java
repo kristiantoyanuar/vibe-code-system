@@ -140,6 +140,10 @@ class DatabaseSetup implements ApplicationListener<ApplicationEnvironmentPrepare
                         if to_regclass('public.adm_appearance_image') is not null then
                             revoke update, delete on public.adm_appearance_image from app_runtime;
                         end if;
+                        if to_regclass('public.adm_mail_settings_version') is not null then
+                            revoke update, delete on public.adm_mail_settings_version,
+                                public.adm_mail_template_version from app_runtime;
+                        end if;
                     end $$""");
 
             // Inside a function PostgreSQL refuses commit, rollback and savepoints, so a migration cannot

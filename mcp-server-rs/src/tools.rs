@@ -165,7 +165,7 @@ impl Server {
 
             "role_list" => api.get("/api/roles".into()).await,
             "user_list" => api.get("/api/users".into()).await,
-            "user_save" => api.post("/api/users", pick(a, &["username", "displayName", "roles", "active"])).await,
+            "user_save" => api.post("/api/users", pick(a, &["username", "displayName", "roles", "active", "email"])).await,
             "user_password_reset" => api.post(at("/api/users/{}/reset-password", &["username"])?, json!({})).await,
 
             "process_list" => self.processes().await,
@@ -313,6 +313,24 @@ impl Server {
                 let mut body = pick(a, &["version", "reason"]);
                 body["changedBy"] = user.into();
                 api.post("/api/appearance/reset", body).await
+            }
+
+            "mail_settings_get" => api.get("/api/mail/settings".into()).await,
+            "mail_settings_save" => {
+                let names = [
+                    "host", "port", "security", "username", "password", "senderName", "senderAddress", "reason",
+                ];
+                let mut body = pick(a, &names);
+                body["changedBy"] = user.into();
+                api.post("/api/mail/settings", body).await
+            }
+            "mail_test" => api.post("/api/mail/test", pick(a, &["to"])).await,
+            "mail_log_list" => api.get(query("/api/mail/log".into(), a, &["state", "limit"])).await,
+            "mail_template_list" => api.get("/api/mail/templates".into()).await,
+            "mail_template_save" => {
+                let mut body = pick(a, &["name", "subject", "body", "reason"]);
+                body["changedBy"] = user.into();
+                api.post("/api/mail/templates", body).await
             }
 
             "screen_remove" => api.post(at("/api/screens/{}/remove", &["name"])?, pick(a, &["reason"])).await,

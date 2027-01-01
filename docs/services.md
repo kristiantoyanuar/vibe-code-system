@@ -140,6 +140,8 @@ request. `change_list` lists a file only by its number of lines.
 
 - REST addresses are under `/api/s/<name>`. All need a signed-in user; the service checks the roles itself,
   with `dev.superengineer.api.Users`, which also manages and reads users. See `users-and-sign-in.md`.
+- Email: inject `dev.superengineer.api.Mail` (`send`, `sendToUser`, `sendTemplate`, `sendTemplateToUser`). A message is
+  sent after the transaction commits, so a test run sends nothing. Set the server with the `mail_*` tools.
 - Only the application's own libraries. No new ones without rebuilding the box.
 - Process actions are beans of type `dev.superengineer.api.Action`, named after the action. Runs are started and
   completed with `dev.superengineer.api.Processes`, inside a transaction.

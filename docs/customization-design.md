@@ -7,7 +7,10 @@ plain spinner with no setting: `index.html` is shown before the settings are rea
 favicon and sign-in picture (`V31`, `appearance_image_save`) and custom CSS. SVG is accepted when it holds no script
 or outside link, and is served sandboxed; custom CSS may not use `url()` at all. A large PNG or JPEG is hard to send
 as base64 from a chat client: an upload in the admin app is a possible addition. Screenshots were taken against a
-stand-in server; the tools have not been called through a running MCP server. Steps 4 to 7 are not built. Replaces the platform upgrade design of the same day: the user chose settings
+stand-in server; the tools have not been called through a running MCP server. **Step 4 is built**: `V32`, user email
+(`user_save`), `SETTINGS_KEY` in `db.env` (`compose.yaml` takes it from `.env`), `mail_*` tools, `dev.superengineer.api.Mail`.
+A change of mail server or user forgets the stored password. Tried against a stand-in server without encryption or
+sign-in; no real provider yet. Password reset by email is not built. Steps 5 to 7 are not built. Replaces the platform upgrade design of the same day: the user chose settings
 that a client changes, so that the release mechanism stays as it is.
 
 ## Goal

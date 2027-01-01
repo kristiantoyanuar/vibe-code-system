@@ -1814,6 +1814,10 @@
         "active": {
           "type": "boolean",
           "description": "false stops the user and signs them out. Leave out to keep"
+        },
+        "email": {
+          "type": "string",
+          "description": "The user's email address, unique; left out keeps it, empty removes it"
         }
       },
       "required": [
@@ -2664,6 +2668,193 @@
         }
       },
       "required": [
+        "reason"
+      ]
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "mail_settings_get",
+    "title": "mail_settings_get",
+    "description": "The outgoing (no-reply) mail server: settings, whether a password is set (never the password), whether mail is being sent, how many messages wait, and the last versions.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "mail_settings_save",
+    "title": "mail_settings_save",
+    "description": "Set the outgoing mail server. Give only what changes. Changing host, port, security or username removes the stored password, so give it again. An empty host switches sending off; queued messages wait. Do this only as the user asks.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string",
+          "description": "SMTP server name, without a port"
+        },
+        "port": {
+          "type": "integer",
+          "format": "int32",
+          "description": "587 for starttls (the default), 465 for tls"
+        },
+        "security": {
+          "type": "string",
+          "enum": [
+            "starttls",
+            "tls",
+            "none"
+          ],
+          "description": "none only for a server that needs no sign-in"
+        },
+        "username": {
+          "type": "string",
+          "description": "SMTP user; empty for none"
+        },
+        "password": {
+          "type": "string",
+          "description": "SMTP password. It is stored encrypted and never read back; an empty text removes it"
+        },
+        "senderName": {
+          "type": "string",
+          "description": "Name the messages come from"
+        },
+        "senderAddress": {
+          "type": "string",
+          "description": "Address the messages come from; needed to send"
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why it changes; kept in the history"
+        }
+      },
+      "required": [
+        "reason"
+      ]
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "mail_test",
+    "title": "mail_test",
+    "description": "Send a test message now and say whether the server accepted it. It goes to a real person: use an address the user gives.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "to": {
+          "type": "string",
+          "description": "One email address"
+        }
+      },
+      "required": [
+        "to"
+      ]
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "mail_log_list",
+    "title": "mail_log_list",
+    "description": "The send log, newest first: recipient, subject, who asked, state (queued, sent, failed), tries and the last error. Message texts are not shown.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "queued",
+            "sent",
+            "failed"
+          ],
+          "description": "Only these"
+        },
+        "limit": {
+          "type": "integer",
+          "format": "int32",
+          "description": "1 to 200, 50 if left out"
+        }
+      },
+      "required": []
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "mail_template_list",
+    "title": "mail_template_list",
+    "description": "The email templates that service code can send (Mail.sendTemplate).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "mail_template_save",
+    "title": "mail_template_save",
+    "description": "Create or change an email template. Plain text; {{name}} in the subject or body is replaced with the value the service gives. Do this only after the user agrees.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Lower case name such as invoice-approved"
+        },
+        "subject": {
+          "type": "string",
+          "description": "Up to 200 characters, one line"
+        },
+        "body": {
+          "type": "string",
+          "description": "Up to 20000 characters"
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why it changes; kept in the history"
+        }
+      },
+      "required": [
+        "name",
+        "subject",
+        "body",
         "reason"
       ]
     },
