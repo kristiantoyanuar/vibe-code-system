@@ -50,7 +50,7 @@ start_db() { # start_db docker-options...
   # Over TCP it answers only once the set-up above is done.
   for _ in $(seq 60); do docker exec "$db" pg_isready -q -h 127.0.0.1 -U platform -d platform && break; sleep 1; done
 }
-for check in RegistryCheck DatabaseCheck RequirementExperienceCheck ServiceCheck AuthCheck UserApiCheck AdminSignInCheck PublicPortCheck McpAccessCheck McpOAuthCheck SshCheck BoxExportCheck BoxImportCheck MenuCheck ScreenCheck ScreenTestCheck TestSessionCheck GitCheck TestCoverageCheck TestManagementCheck; do
+for check in RegistryCheck DatabaseCheck RequirementExperienceCheck ServiceCheck AuthCheck UserApiCheck AdminSignInCheck PublicPortCheck McpAccessCheck McpOAuthCheck SshCheck BoxExportCheck BoxImportCheck MenuCheck AppearanceCheck ScreenCheck ScreenTestCheck TestSessionCheck GitCheck TestCoverageCheck TestManagementCheck; do
   docker rm -f -v "$db" >/dev/null 2>&1 || true
   start_db -e POSTGRES_HOST_AUTH_METHOD=trust
   for phase in first restarted; do

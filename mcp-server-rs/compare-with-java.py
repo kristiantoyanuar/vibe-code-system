@@ -120,8 +120,8 @@ def main():
     try:
         tools = post(18081, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]
         ours = post(18082, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]
-        # The ssh, test_ and doc_ tools exist only here.
-        ours = [t for t in ours if not t["name"].startswith(("ssh_", "test_", "doc_"))]
+        # The ssh, test_, doc_ and appearance_ tools exist only here.
+        ours = [t for t in ours if not t["name"].startswith(("ssh_", "test_", "doc_", "appearance_"))]
         # These gained inputs or say more only here (docs/tool-changes-design.md). Their old calls are still compared below.
         changed = {"screen_save", "screen_file_save", "screen_get", "menu_save", "change_list"}
         by_name = lambda list_: {t["name"]: t for t in list_ if t["name"] not in changed}

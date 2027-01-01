@@ -17,6 +17,7 @@ import {
   Theme,
 } from "@carbon/react";
 import { useEffect, useState, type ReactNode } from "react";
+import { appearance } from "./appearance";
 import type { Me, MenuEntry } from "./api";
 import { HeaderScreen } from "./HeaderScreen";
 import { pages } from "./pages";
@@ -48,7 +49,7 @@ export function Shell({ user, hash, menu, headerScreens, onSignOut, children }: 
   return (
     <>
       <Theme theme="g100">
-        <Header aria-label="Super Engineer">
+        <Header aria-label={appearance.appName}>
           {/* The address names the page, so the link moves the focus without changing it. */}
           <SkipToContent
             onClick={(e) => (e.preventDefault(), document.getElementById("main-content")?.focus())}
@@ -60,7 +61,7 @@ export function Shell({ user, hash, menu, headerScreens, onSignOut, children }: 
             aria-expanded={isSideNavExpanded}
           />
           <HeaderName href="#" prefix="">
-            Super Engineer
+            {appearance.appName}
           </HeaderName>
           <HeaderGlobalBar>
             {headerScreens.map((name) => (

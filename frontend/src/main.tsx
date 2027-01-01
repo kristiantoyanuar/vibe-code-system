@@ -1,6 +1,7 @@
 import { Button, InlineNotification, Loading, ToastNotification } from "@carbon/react";
 import { StrictMode, useCallback, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { appearance, loadAppearance } from "./appearance";
 import { me, menu, signOut, type Me, type MenuEntry } from "./api";
 import { Centered } from "./Centered";
 import { Home } from "./Home";
@@ -68,7 +69,7 @@ function App() {
   const title = opened ? "Screen" : code === undefined ? page.title : (entry?.title ?? "Not available");
 
   useEffect(() => {
-    document.title = `${user ? title : "Sign in"} - Super Engineer`;
+    document.title = `${user ? title : "Sign in"} - ${appearance.appName}`;
   }, [user, title]);
 
   async function leave() {
@@ -145,8 +146,10 @@ function App() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
+loadAppearance().then(() =>
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  ),
 );

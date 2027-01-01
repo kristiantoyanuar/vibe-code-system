@@ -2467,5 +2467,79 @@
       "idempotentHint": false,
       "openWorldHint": false
     }
+  },
+  {
+    "name": "appearance_get",
+    "title": "appearance_get",
+    "description": "How the platform looks: the settings in use (appName, the name in the header, tab title and sign-in page) and the last 20 versions with who changed them and why.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "appearance_save",
+    "title": "appearance_save",
+    "description": "Change how the platform looks. It is used at once; an open page shows it after a reload. A setting left out stays, an empty one goes back to the default. Do this only as the user asks.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "appName": {
+          "type": "string",
+          "description": "Name in the header, tab title and sign-in page, up to 40 characters"
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why it changes; kept in the history"
+        }
+      },
+      "required": [
+        "reason"
+      ]
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "appearance_reset",
+    "title": "appearance_reset",
+    "description": "Go back to the appearance of an earlier version (see appearance_get), or to the defaults without one. It adds a new version. Do this only as the user asks.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Version to return to; left out for the defaults"
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why it changes; kept in the history"
+        }
+      },
+      "required": [
+        "reason"
+      ]
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
   }
 ]

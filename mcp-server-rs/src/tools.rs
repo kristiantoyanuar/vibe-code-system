@@ -26,6 +26,7 @@ const READ: &[&str] = &[
     "process_list", "process_get", "process_versions", "db_schema", "migration_list", "service_list",
     "service_get", "service_logs", "screen_list", "screen_get", "test_case_list", "test_case_get",
     "test_run_list", "test_run_get", "test_status", "test_suite_list", "test_suite_get", "doc_list", "doc_get",
+    "appearance_get",
 ];
 
 /// The level the guard attached to the HTTP request. Without one nothing is allowed.
@@ -291,6 +292,18 @@ impl Server {
             }
             "doc_remove" => api.post(at("/api/docs/{}/remove", &["code"])?, pick(a, &["reason"])).await,
 
+            "appearance_get" => api.get("/api/appearance/versions".into()).await,
+            "appearance_save" => {
+                let mut body = pick(a, &["appName", "reason"]);
+                body["changedBy"] = user.into();
+                api.post("/api/appearance", body).await
+            }
+            "appearance_reset" => {
+                let mut body = pick(a, &["version", "reason"]);
+                body["changedBy"] = user.into();
+                api.post("/api/appearance/reset", body).await
+            }
+
             "screen_remove" => api.post(at("/api/screens/{}/remove", &["name"])?, pick(a, &["reason"])).await,
             "screen_preview" => {
                 let body = json!({
@@ -380,7 +393,7 @@ mod tests {
     #[test]
     fn every_read_tool_exists_once() {
         let tools: Vec<Tool> = serde_json::from_str(DEFINITIONS).unwrap();
-        assert_eq!(READ.len(), 31);
+        assert_eq!(READ.len(), 32);
         for name in READ {
             assert_eq!(tools.iter().filter(|t| t.name == *name).count(), 1, "{name}");
         }

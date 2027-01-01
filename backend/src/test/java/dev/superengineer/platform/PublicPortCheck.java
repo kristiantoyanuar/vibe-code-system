@@ -48,6 +48,9 @@ final class PublicPortCheck {
         // Served: each answers for itself (sign in, not found), never the filter's plain refusal of a route.
         expect(open, "GET", "/api/health", 200);
         expect(open, "GET", "/api/roles", 200);
+        expect(open, "GET", "/api/appearance", 200);
+        expect(open, "POST", "/api/appearance", 404);
+        expect(open, "GET", "/api/appearance/versions", 404);
         expect(open, "GET", "/api/menu", 401);
         expect(open, "GET", "/api/auth/me", 401);
         expect(open, "POST", "/api/auth/login", 401);

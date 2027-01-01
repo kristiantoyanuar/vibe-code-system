@@ -1,0 +1,85 @@
+package dev.superengineer.platform;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import org.springframework.boot.SpringApplication;
+import org.springframework.context.ConfigurableApplicationContext;
+
+/**
+ * Self-checking test of the appearance settings and their history, in the real application with a real, empty
+ * PostgreSQL. Run twice, with {@code first} and then {@code restarted}: see box/check.sh.
+ */
+final class AppearanceCheck {
+
+    private static final HttpClient http = HttpClient.newHttpClient();
+
+    private static int checked;
+    private static int failed;
+    private static String base;
+
+    public static void main(String[] args) {
+        try {
+            ConfigurableApplicationContext app = new SpringApplication(PlatformApplication.class)
+                    .run("--server.port=0", "--spring.datasource.url=" + args[1]);
+            base = "http://127.0.0.1:" + app.getEnvironment().getProperty("local.server.port");
+            if (args[0].equals("first")) {
+                first();
+            } else {
+                expect(get("/api/appearance"), 200, "\"appName\":\"Veridia\"");
+            }
+            app.close();
+        } catch (Throwable e) {
+            e.printStackTrace();
+            System.exit(2);
+        }
+        System.out.println(checked + " checks, " + failed + " failed");
+        System.exit(failed == 0 ? 0 : 1);
+    }
+
+    private static void first() throws Exception {
+        expect(get("/api/appearance"), 200, "{\"appName\":\"Super Engineer\"}");
+
+        expect(post("/api/appearance", "{\"reason\":\"r\"}"), 400, "give a setting");
+        expect(post("/api/appearance", "{\"appName\":\"Acme\"}"), 400, "reason");
+        expect(post("/api/appearance", "{\"appName\":\"" + "x".repeat(41) + "\",\"reason\":\"r\"}"), 400, "40");
+        expect(post("/api/appearance", "{\"appName\":\"a\\nb\",\"reason\":\"r\"}"), 400, "one line");
+
+        expect(post("/api/appearance", "{\"appName\":\" Acme \",\"reason\":\"first\",\"changedBy\":\"ana\"}"), 200,
+                "\"version\":1");
+        expect(get("/api/appearance"), 200, "{\"appName\":\"Acme\"}");
+        expect(post("/api/appearance", "{\"appName\":\"Veridia\",\"reason\":\"second\"}"), 200, "\"version\":2");
+        expect(post("/api/appearance", "{\"appName\":\"\",\"reason\":\"default\"}"), 200, "Super Engineer");
+        expect(post("/api/appearance/reset", "{\"version\":1,\"reason\":\"back\"}"), 200, "Acme");
+        expect(post("/api/appearance/reset", "{\"reason\":\"defaults\"}"), 200, "Super Engineer");
+        expect(post("/api/appearance/reset", "{\"version\":99,\"reason\":\"r\"}"), 404, "no appearance version");
+        expect(post("/api/appearance/reset", "{\"version\":2,\"reason\":\"keep\"}"), 200, "Veridia");
+
+        expect(get("/api/appearance/versions"), 200, "\"reason\":\"first\",\"changedBy\":\"ana\"");
+        // The public answer says nothing about the history.
+        checked++;
+        if (get("/api/appearance").body().contains("reason")) {
+            failed++;
+            System.out.println("FAILED the public answer holds history");
+        }
+    }
+
+    private static HttpResponse<String> get(String path) throws Exception {
+        return http.send(HttpRequest.newBuilder(URI.create(base + path)).build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static HttpResponse<String> post(String path, String body) throws Exception {
+        return http.send(HttpRequest.newBuilder(URI.create(base + path)).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static void expect(HttpResponse<String> response, int status, String part) {
+        checked++;
+        if (response.statusCode() != status || !response.body().contains(part)) {
+            failed++;
+            System.out.println("FAILED " + response.uri() + ": expected " + status + " with " + part + ", got "
+                    + response.statusCode() + " " + response.body());
+        }
+    }
+}

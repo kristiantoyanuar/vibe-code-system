@@ -37,6 +37,10 @@ expect 400 GET '/api/s/..;/users'
 expect 200 GET '/api/s/orders?q=a;b'
 expect 200 GET /api/menu
 expect 200 GET /api/roles
+expect 200 GET /api/appearance
+expect 403 POST /api/appearance
+expect 404 POST /api/appearance/reset
+expect 404 GET /api/appearance/versions
 expect 200 GET /api/auth/me
 expect 200 GET /mcp-oauth/jwks
 expect 200 GET /mcp-oauth/login

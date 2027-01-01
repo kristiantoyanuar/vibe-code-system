@@ -34,7 +34,7 @@ class PublicPort {
         new Route(".*", "/api/s/.*"),
         new Route("POST", "/api/auth/(login|logout|password)"),
         new Route(READ, "/api/auth/me"),
-        new Route(READ, "/api/(menu|roles|health)"),
+        new Route(READ, "/api/(menu|roles|health|appearance)"),
         new Route(READ, "/api/screens/(live|draft)/[a-z][a-z0-9-]*"),
         new Route(READ + "|POST", "/mcp-oauth/(login|authorize)"),
         new Route("POST", "/mcp-oauth/token"),
