@@ -1,7 +1,7 @@
 // Checks the status rules and roll-ups of src/coverage.ts. A plain program, like the backend's *Check.java:
 //   node admin-frontend/checks/coverage.check.ts      (Node 22.18 or later runs TypeScript as it is)
 import {
-  allSuites, buildCoverage, evidenceStatus, failingSteps, filterByStatus, filterCoverage, filterSuites, groupSuites, historyLine, resultStatus,
+  allSuites, buildCoverage, evidenceStatus, failingSteps, filterByStatus, filterCoverage, filterSuites, groupFailures, groupSuites, historyLine, resultStatus,
   notRunEvidence, notRunSuites, suiteOf, summarize, worst,
   type CatalogEntry, type Coverage, type Criterion, type Evidence, type Node, type Requirement, type Status, type Suite,
 } from "../src/coverage.ts";
@@ -234,6 +234,15 @@ const screenCatalog: CatalogEntry[] = [
 ];
 same(notRunSuites({ suites: mixed, catalog: screenCatalog }).map((s) => `${s.subject_kind}:${s.service}/${s.test}`), ["screen:ledger/fresh"], "only the screen scenario without a result is not run");
 same(notRunEvidence({ suites: [], catalog: screenCatalog }).map((e) => `${e.subject_kind}:${e.code}`), ["screen:AC-3", "screen:AC-4"], "not run evidence keeps its kind");
+
+// ---- the failing tests that name no requirement
+const failing = (service: string, test: string, subject_kind: "service" | "screen" = "service") =>
+  ({ service, subject_kind, test, kind: "scenario", outcome: "failed", message: test === "b" ? "boom" : null, run_id: 1, run_at: "t",
+     run_version: 1, run_source: "manual", live_version: 1, on_live_version: true });
+const unlinked = { suites: [], unattributed: [failing("ap", "a"), failing("gl", "c"), failing("gl", "b"), failing("list", "x", "screen"), failing("detail", "y", "screen")] };
+same(groupFailures(unlinked).map((g) => `${g.name}:${g.tests.map((t) => t.test)}`), ["gl:b,c", "screens:y,x", "ap:a"], "by service, screens together, largest first");
+same(groupFailures(unlinked, "BOOM").map((g) => g.tests.length), [1], "text matches the message");
+same(groupFailures(unlinked, "detail").map((g) => g.name), ["screens"], "text matches the screen");
 
 console.log(`${checked} checks, ${failed} failed`);
 process.exit(failed ? 1 : 0);

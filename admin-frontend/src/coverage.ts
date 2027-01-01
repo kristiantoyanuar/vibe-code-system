@@ -207,6 +207,26 @@ export function filterSuites(suites: Suite[], kept: Set<string>, filters: Filter
   });
 }
 
+export type FailureGroup = { name: string; tests: Suite[] };
+
+/**
+ * The failing tests that name no requirement, as their own list: one group for each service and one for all screens
+ * (a screen has only a few tests each), the largest first. Text matches the service or screen, the test or its message.
+ */
+export function groupFailures(data: Pick<Coverage, "unattributed" | "suites">, text = ""): FailureGroup[] {
+  const wanted = text.trim().toLowerCase();
+  const groups = new Map<string, Suite[]>();
+  for (const row of data.unattributed) {
+    if (wanted && ![row.service, row.test, row.message ?? ""].some((x) => x.toLowerCase().includes(wanted))) continue;
+    const name = subjectKind(row) === "screen" ? "screens" : row.service;
+    const suite = suiteOf(data.suites, row) ?? { ...row, duration_ms: 0, proves: [], steps: null, history: [] };
+    groups.set(name, [...(groups.get(name) ?? []), suite]);
+  }
+  return [...groups]
+    .map(([name, tests]) => ({ name, tests: tests.sort((a, b) => a.service.localeCompare(b.service) || a.test.localeCompare(b.test)) }))
+    .sort((a, b) => b.tests.length - a.tests.length || a.name.localeCompare(b.name));
+}
+
 /** The status of a code from the tests that name it: the worst of them, or not covered if none does. */
 export function evidenceStatus(rows: Evidence[]): Status {
   return rows.length ? worst(rows.map(resultStatus)) : "uncovered";

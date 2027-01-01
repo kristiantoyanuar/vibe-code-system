@@ -1,9 +1,9 @@
-import { ContentSwitcher, Search, Select, SelectItem, Table, TableBody, TableCell, TableRow, Tag, Tile, Switch } from "@carbon/react";
+import { Search, Select, SelectItem, Tab, Table, TableBody, TableCell, TableRow, TabList, Tabs, Tag, Tile } from "@carbon/react";
 import { useEffect, useState } from "react";
 import { API, type Release, useApi } from "./api";
 import { ModuleSelect, useModules } from "./modules";
 import {
-  allSuites, buildCoverage, subjectKey, testKey, subjectKind, failingSteps, filterByStatus, filterCoverage, filterSuites, groupSuites, historyLine, LABELS, ORDER,
+  allSuites, buildCoverage, subjectKey, testKey, subjectKind, failingSteps, filterByStatus, filterCoverage, filterSuites, groupFailures, groupSuites, historyLine, LABELS, ORDER,
   resultStatus, suiteOf, summarize,
   type Coverage, type Evidence, type Node, type Status, type Suite,
 } from "./coverage";
@@ -46,26 +46,21 @@ function Spread({ counts, total }: { counts: Record<"passed" | "failed" | "stale
   );
 }
 
-function Tiles({ data }: { data: Coverage }) {
+function Tiles({ data, unlinked }: { data: Coverage; unlinked: number }) {
   const s = summarize(data);
   const pct = (v: number | null) => (v === null ? "–" : `${v} %`);
   const tile = (label: string, value: string, note?: string, cls = "") => (
     <Tile className={`stat ${cls}`}><div className="label">{label}</div><div className="value">{value}</div><div className="note">{note ?? " "}</div></Tile>
   );
   return (
-    <details className="summary">
-      <summary>
-        <b>{pct(s.coveredPct)}</b> covered · <b>{pct(s.passRate)}</b> pass rate ·{" "}
-        <span className={s.failed ? "bad" : ""}><b>{s.failed}</b> failed</span> · <b>{s.stale}</b> stale · <b>{s.withoutCriteria}</b> of {s.requirements} without criteria
-      </summary>
-      <div className="stats">
-        {tile("Criteria covered", pct(s.coveredPct), `${s.covered} / ${s.criteria}`)}
-        {tile("Pass rate", pct(s.passRate), `${s.passed} / ${s.covered} covered`)}
-        {tile("Failed", String(s.failed), undefined, s.failed ? "failed" : "")}
-        {tile("Stale", String(s.stale), "run on an older version", s.stale ? "stale" : "")}
-        {tile("Requirements without criteria", `${s.withoutCriteria} / ${s.requirements}`)}
-      </div>
-    </details>
+    <div className="stats">
+      {tile("Criteria covered", pct(s.coveredPct), `${s.covered} / ${s.criteria}`)}
+      {tile("Pass rate", pct(s.passRate), `${s.passed} / ${s.covered} covered`)}
+      {/* A failed test is stored without its codes, so it can fail while no criterion does. */}
+      {tile("Failing", `${unlinked} ${unlinked === 1 ? "test" : "tests"}`, `${s.failed} ${s.failed === 1 ? "criterion" : "criteria"}`, unlinked || s.failed ? "failed" : "")}
+      {tile("Stale", String(s.stale), "run on an older version", s.stale ? "stale" : "")}
+      {tile("Requirements without criteria", `${s.withoutCriteria} / ${s.requirements}`)}
+    </div>
   );
 }
 
@@ -212,11 +207,27 @@ export function Quality({ selected, params, refresh }: Props) {
   const full = narrowed ? buildCoverage(narrowed) : [];
   const tree = status ? filterByStatus(full, new Set([status])) : full;
   const filtering = FILTERS.some((key) => params.get(key));
-  const bySuite = params.get("view") === "suite";
+  const failures = coverage.data?.unattributed ?? [];
+  // A link to the failures of a box that has none left shows the requirements.
+  const view = params.get("view") === "suite" ? "suite" : params.get("view") === "failures" && failures.length ? "failures" : "";
+  const bySuite = view === "suite";
+  const byFailure = view === "failures";
   const kept = new Set(narrowed ? [...narrowed.criteria, ...narrowed.requirements].map((x) => x.code) : []);
   const groups = groupSuites(narrowed ? filterSuites(allSuites(narrowed), kept, { module: params.get("module") ?? "", release: params.get("release") ?? "", priority: params.get("priority") ?? "", text: params.get("text") ?? "", status }) : []);
   const openTest = params.get("test");
-  const chosenTest = groups.flatMap((g) => g.tests).find((t) => testKey(t.suite) === openTest);
+  const failureGroups = coverage.data ? groupFailures(coverage.data, params.get("text") ?? "") : [];
+  const listed = byFailure
+    ? failureGroups.flatMap((g) => g.tests).map((suite) => ({ suite, status: resultStatus(suite) }))
+    : groups.flatMap((g) => g.tests);
+  const chosenTest = listed.find((t) => testKey(t.suite) === openTest);
+  const [openGroups, setOpenGroups] = useState(new Set<string>());
+  // Closed to start with; a search opens what it found.
+  const groupOpen = (name: string) => !!params.get("text") || openGroups.has(name);
+  const toggleGroup = (name: string) => {
+    const next = new Set(openGroups);
+    if (!next.delete(name)) next.add(name);
+    setOpenGroups(next);
+  };
 
   // Modules and requirements are open to start with; criteria are the leaves. A filtered tree shows what was kept.
   const defaultOpen = (node: Node) => node.kind !== "criterion" && (filtering || node.kind !== "requirement");
@@ -275,26 +286,32 @@ export function Quality({ selected, params, refresh }: Props) {
   );
   const error = coverage.error ?? modules.error ?? releases.error;
   const ready = coverage.data && modules.data && releases.data && narrowed;
-  const failures = coverage.data?.unattributed ?? [];
+  const views = ["", "suite", ...(failures.length ? ["failures"] : [])];
 
   return (
     <>
+      {ready && <Tiles data={narrowed} unlinked={failures.length} />}
+      {ready && <Spread counts={summarize(narrowed)} total={summarize(narrowed).criteria} />}
+      <Tabs selectedIndex={views.indexOf(view)} onChange={({ selectedIndex }) => set({ view: views[selectedIndex], test: "" })}>
+        <TabList className="coverage-tabs" aria-label="Views of coverage" size="sm">
+          <Tab>By requirement</Tab>
+          <Tab>By screen or service</Tab>
+          {failures.length > 0 ? <Tab>Unlinked failures ({failures.length})</Tab> : <></>}
+        </TabList>
+      </Tabs>
       <Toolbar>
         <Search size="sm" labelText="Search" placeholder="Search" value={params.get("text") ?? ""} onChange={(e) => set({ text: e.target.value })} />
-        <ModuleSelect modules={modules.data ?? []} value={params.get("module") ?? ""} onChange={(code) => set({ module: code })} />
-        {select("release", "Release", "Releases", [...(releases.data ?? []).map((r): [string, string] => [r.code, `${r.code} ${r.name}`]), ["none", "no release"]])}
-        {select("priority", "Priority", "Priorities", [...PRIORITIES.map((p): [string, string] => [p, p]), ["none", "no priority"]])}
-        <Menu label="More filters" kind="filters" count={status ? 1 : 0}>
-          {select("status", "Status", "All statuses", ORDER.map((s): [string, string] => [s, LABELS[s]]), true)}
-        </Menu>
-        <Menu label="View" kind="view">
-          <span className="panel-label">Show</span>
-          <ContentSwitcher size="sm" selectedIndex={bySuite ? 1 : 0} onChange={(e) => set({ view: e.name === "suite" ? "suite" : "", test: "" })}>
-            <Switch name="requirement" text="By requirement" />
-            <Switch name="suite" text="By screen or service" />
-          </ContentSwitcher>
-        </Menu>
-        {status && <Chip text={LABELS[status]} onClear={() => set({ status: "" })} />}
+        {!byFailure && (
+          <>
+            <ModuleSelect modules={modules.data ?? []} value={params.get("module") ?? ""} onChange={(code) => set({ module: code })} />
+            {select("release", "Release", "Releases", [...(releases.data ?? []).map((r): [string, string] => [r.code, `${r.code} ${r.name}`]), ["none", "no release"]])}
+            {select("priority", "Priority", "Priorities", [...PRIORITIES.map((p): [string, string] => [p, p]), ["none", "no priority"]])}
+            <Menu label="More filters" kind="filters" count={status ? 1 : 0}>
+              {select("status", "Status", "All statuses", ORDER.map((s): [string, string] => [s, LABELS[s]]), true)}
+            </Menu>
+            {status && <Chip text={LABELS[status]} onClear={() => set({ status: "" })} />}
+          </>
+        )}
         <span className="grow">
           <Info label="How tests are counted">
             Read only. A test counts for a requirement when it names its code (<code>proves</code>); only a pass on the version now running is a pass.
@@ -302,17 +319,38 @@ export function Quality({ selected, params, refresh }: Props) {
           </Info>
         </span>
       </Toolbar>
-      {ready && <Tiles data={narrowed} />}
-      {ready && <Spread counts={summarize(narrowed)} total={summarize(narrowed).criteria} />}
-      {failures.length > 0 && (
-        <p className="muted">
-          {failures.length} failing {failures.length === 1 ? "test names" : "tests name"} no requirement:{" "}
-          {failures.map((f) => `${subjectKind(f) === "screen" ? "screen " : ""}${f.service}: ${f.test}`).join("; ")}.
-        </p>
-      )}
       <div className="split tracker single">
         <div className="pane">
-          {!ready ? <Message error={error} /> : bySuite ? (
+          {!ready ? <Message error={error} /> : byFailure ? (
+            <>
+              <p className="muted">These tests failed, so no requirement is recorded for them. Module, release and priority do not apply.</p>
+              {failureGroups.length === 0 ? <Message empty="Nothing matches." /> : (
+                <Table size="sm" className="tree quality"><TableBody>
+                  {failureGroups.flatMap((group) => [
+                    <TableRow key={group.name} className="folder clickable" onClick={() => toggleGroup(group.name)}>
+                      <TableCell>
+                        <button className="twist" aria-label={`${groupOpen(group.name) ? "Close" : "Open"} ${group.name}`} aria-expanded={groupOpen(group.name)}
+                          onClick={(e) => { e.stopPropagation(); toggleGroup(group.name); }}>
+                          {groupOpen(group.name) ? "▾" : "▸"}
+                        </button>
+                        {group.name} <span className="rollup">{group.tests.length} failing</span>
+                      </TableCell>
+                    </TableRow>,
+                    ...(groupOpen(group.name) ? group.tests : []).map((suite) => (
+                      <TableRow key={testKey(suite)} className="clickable" isSelected={testKey(suite) === openTest} onClick={() => set({ test: testKey(suite) })}>
+                        <TableCell style={{ paddingLeft: "1.5rem" }}>
+                          <Mark status={resultStatus(suite)} />{" "}
+                          <button className="link" onClick={(e) => { e.stopPropagation(); set({ test: testKey(suite) }); }}>
+                            {subjectKind(suite) === "screen" ? `${suite.service}: ${suite.test}` : suite.test}
+                          </button>
+                        </TableCell>
+                      </TableRow>
+                    )),
+                  ])}
+                </TableBody></Table>
+              )}
+            </>
+          ) : bySuite ? (
             groups.length === 0 ? <Message empty={filtering ? "Nothing matches." : "No test has run yet."} /> : (
               <Table size="sm" className="tree quality"><TableBody>
                 {groups.flatMap((group) => [
@@ -336,9 +374,9 @@ export function Quality({ selected, params, refresh }: Props) {
             <Table size="sm" className="tree quality"><TableBody>{rows(tree, 0)}</TableBody></Table>
           )}
         </div>
-        <Drawer open={bySuite ? !!chosenTest : !!(chosen && narrowed)} label={bySuite ? "Test" : "Requirement"}
-          onClose={() => (bySuite ? set({ test: "" }) : closeDetail())}>
-          {bySuite
+        <Drawer open={view ? !!chosenTest : !!(chosen && narrowed)} label={view ? "Test" : "Requirement"}
+          onClose={() => (view ? set({ test: "" }) : closeDetail())}>
+          {view
             ? chosenTest && <SuitePane key={openTest} suite={chosenTest.suite} status={chosenTest.status} />
             : chosen && narrowed && <Pane key={chosen.id} node={chosen} data={narrowed} />}
         </Drawer>

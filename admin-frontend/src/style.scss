@@ -500,14 +500,10 @@ ul.attention {
   &__panel .cds--content-switcher { inline-size: 100%; }
 }
 
-// The test summary in one line; its tiles open on demand.
-.summary {
-  margin-block-end: $spacing-03;
-  summary { cursor: pointer; padding-block: $spacing-02; color: $text-secondary; }
-  summary b { color: $text-primary; font-weight: 600; }
-  .bad, .bad b { color: $support-error; }
-  .stats { margin-block-start: $spacing-03; }
-}
+.coverage-tabs { margin-block-end: $spacing-03; }
+// A test's name in a list, opening its details.
+.tree.quality button.link { padding: 0; border: 0; background: none; font: inherit; color: $link-primary; text-align: start; cursor: pointer; overflow-wrap: anywhere; }
+.tree.quality button.link:focus-visible { outline: 2px solid $focus; }
 
 // In a panel the switcher shares the panel's width (the page-wide rule gives each button a fixed one).
 #main-content .toolbar__panel .cds--content-switcher { inline-size: 100%; }
