@@ -297,11 +297,17 @@ impl Server {
                 let names = [
                     "appName", "description", "theme", "primaryColor", "linkColor",
                     "backgroundColor", "headerColor", "sideMenuColor", "signInColor", "font",
-                    "corners", "signInLayout", "signInHeading", "signInText", "signInNotice", "reason",
+                    "corners", "signInLayout", "signInHeading", "signInText", "signInNotice", "logo", "favicon",
+                    "signInImage", "customCss", "reason",
                 ];
                 let mut body = pick(a, &names);
                 body["changedBy"] = user.into();
                 api.post("/api/appearance", body).await
+            }
+            "appearance_image_save" => {
+                let mut body = pick(a, &["slot", "content", "svg", "reason"]);
+                body["changedBy"] = user.into();
+                api.post("/api/appearance/images", body).await
             }
             "appearance_reset" => {
                 let mut body = pick(a, &["version", "reason"]);

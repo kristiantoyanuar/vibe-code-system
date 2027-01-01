@@ -2571,12 +2571,70 @@
           "type": "string",
           "description": "Notice under the sign-in form, such as terms of use, up to 1000 characters, may have line breaks"
         },
+        "logo": {
+          "type": "string",
+          "description": "Logo in the header and on the sign-in page: an empty text removes it; or the id of a picture an earlier version had. Upload new ones with appearance_image_save"
+        },
+        "favicon": {
+          "type": "string",
+          "description": "Browser tab icon: an empty text removes it; or the id of a picture an earlier version had. Upload new ones with appearance_image_save"
+        },
+        "signInImage": {
+          "type": "string",
+          "description": "Picture behind the sign-in page (split layout: in its side panel): an empty text removes it; or the id of a picture an earlier version had. Upload new ones with appearance_image_save"
+        },
+        "customCss": {
+          "type": "string",
+          "description": "Style sheet added to the main app (not the admin app), up to 20000 characters, replacing the earlier one. No @import, url(), image-set(), src() or backslash. Rules written against the page's classes may stop working after an upgrade, so prefer the other settings"
+        },
         "reason": {
           "type": "string",
           "description": "Why it changes; kept in the history"
         }
       },
       "required": [
+        "reason"
+      ]
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "appearance_image_save",
+    "title": "appearance_image_save",
+    "description": "Store a picture and use it as the logo, favicon or sign-in picture. Give either svg (the drawing as text, without scripts or outside links) or content (a PNG, JPEG, WebP or ICO as base64). Largest sizes: logo 200000 bytes, favicon 100000, signInImage 1000000. Used at once; an open page shows it after a reload. Do this only as the user asks.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "slot": {
+          "type": "string",
+          "enum": [
+            "logo",
+            "favicon",
+            "signInImage"
+          ],
+          "description": "Where the picture is used"
+        },
+        "svg": {
+          "type": "string",
+          "description": "An SVG drawing as text"
+        },
+        "content": {
+          "type": "string",
+          "description": "A PNG, JPEG, WebP or ICO file as base64"
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why it changes; kept in the history"
+        }
+      },
+      "required": [
+        "slot",
         "reason"
       ]
     },

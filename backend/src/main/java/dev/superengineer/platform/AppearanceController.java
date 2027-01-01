@@ -11,9 +11,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -39,6 +41,14 @@ class AppearanceController {
     /** #rrggbb. */
     private record Colour() implements Rule {}
 
+    /** The name of a stored picture: set by uploading one, or to one an earlier version had. */
+    private record Image() implements Rule {}
+
+    /** Style sheet of the main app's own. */
+    private record Css(int max) implements Rule {}
+
+    record Upload(String slot, String content, String svg, String reason, String changedBy) {}
+
     private record Setting(String standard, Rule rule) {}
 
     /** Every setting, in the order it is answered. */
@@ -58,7 +68,17 @@ class AppearanceController {
         SETTINGS.put("signInHeading", new Setting("Sign in", new Line(60)));
         SETTINGS.put("signInText", new Setting("", new Lines(300)));
         SETTINGS.put("signInNotice", new Setting("", new Lines(1000)));
+        for (String slot : List.of("logo", "favicon", "signInImage")) {
+            SETTINGS.put(slot, new Setting("", new Image()));
+        }
+        SETTINGS.put("customCss", new Setting("", new Css(20_000)));
     }
+
+    /**
+     * What would let a style sheet load from elsewhere. A backslash is refused because it can spell any of the others
+     * so that this does not see it.
+     */
+    private static final Pattern OUTSIDE_CSS = Pattern.compile("@import|url\\(|image-set\\(|src\\(|\\\\");
 
     private static final Pattern HEX = Pattern.compile("#[0-9a-f]{6}");
 
@@ -92,7 +112,10 @@ class AppearanceController {
                 from adm_appearance_version order by version desc limit 20""", (row, n) -> {
             Map<String, Object> version = new LinkedHashMap<>();
             version.put("version", row.getInt("version"));
-            version.put("settings", read(row.getString("settings")));
+            Map<String, String> settings = read(row.getString("settings"));
+            // Long, and twenty of them would crowd out the rest.
+            settings.computeIfPresent("customCss", (name, css) -> "(" + css.length() + " characters)");
+            version.put("settings", settings);
             version.put("reason", row.getString("reason"));
             version.put("changedBy", row.getString("changed_by"));
             version.put("createdAt", row.getTimestamp("created_at").toInstant().toString());
@@ -128,8 +151,43 @@ class AppearanceController {
                 stored.put(name, value);
             }
         });
+        given.forEach((name, value) -> {
+            if (!value.isEmpty() && SETTINGS.get(name).rule() instanceof Image && jdbc
+                    .queryForList("select 1 from adm_appearance_image where id = ?", value).isEmpty()) {
+                throw bad("there is no picture " + value + "; upload one with appearance_image_save");
+            }
+        });
         requireReadable(complete(stored));
         return add(stored, (String) change.get("reason"), (String) change.get("changedBy"));
+    }
+
+    /** Stores a picture and puts it in its place, as a new version. */
+    @PostMapping(path = "/api/appearance/images", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @Transactional
+    Map<String, Object> upload(@RequestBody Upload upload) {
+        AppearanceImages.Picture picture = AppearanceImages.read(upload.slot(), upload.content(), upload.svg());
+        lock();
+        jdbc.update("insert into adm_appearance_image (id, type, content) values (?, ?, ?) on conflict (id) do nothing",
+                picture.id(), picture.type(), picture.content());
+        Map<String, String> stored = stored(null);
+        stored.put(upload.slot(), picture.id());
+        return add(stored, upload.reason(), upload.changedBy());
+    }
+
+    /**
+     * A picture, public because the sign-in page shows it. Opened on its own it is sandboxed and may load nothing, so
+     * that a script inside an SVG drawing could not act as the box.
+     */
+    @GetMapping("/api/appearance/images/{id}")
+    ResponseEntity<byte[]> image(@PathVariable String id) {
+        return jdbc.query("select type, content from adm_appearance_image where id = ?", (row, n) -> ResponseEntity.ok()
+                .header("Content-Type", row.getString("type"))
+                .header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+                .header("X-Content-Type-Options", "nosniff")
+                // The name changes with the content.
+                .header("Cache-Control", "public, max-age=31536000, immutable")
+                .body(row.getBytes("content")), id)
+                .stream().findFirst().orElseThrow(() -> notFound("no such picture"));
     }
 
     private static String checked(String name, Rule rule, String value) {
@@ -143,6 +201,17 @@ class AppearanceController {
             case Choice choice -> {
                 if (!List.of(choice.values()).contains(text)) {
                     throw bad(name + " is one of " + String.join(", ", choice.values()));
+                }
+            }
+            case Image image -> {
+            }
+            case Css css -> {
+                if (text.length() > css.max()) {
+                    throw bad(name + " is up to " + css.max() + " characters");
+                }
+                if (OUTSIDE_CSS.matcher(text.toLowerCase(Locale.ROOT)).find()) {
+                    throw bad(name + " may not use @import, url(), image-set(), src() or a backslash; "
+                            + "upload pictures with appearance_image_save");
                 }
             }
             case Colour colour -> {

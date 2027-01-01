@@ -15,7 +15,14 @@ export const appearance = {
   signInHeading: "Sign in",
   signInText: "",
   signInNotice: "",
+  logo: "",
+  favicon: "",
+  signInImage: "",
+  customCss: "",
 };
+
+/** The address of a stored picture. */
+export const imageUrl = (id: string) => `/api/appearance/images/${id}`;
 
 /** The Carbon theme whose text reads better on a colour: light text on a dark one, dark on a light one. */
 export function themeOn(colour: string): "white" | "g100" {
@@ -60,6 +67,20 @@ function apply() {
   const style = document.createElement("style");
   style.textContent = rules.join("\n");
   document.head.append(style);
+
+  // After the rules above, so that it has the last word.
+  if (appearance.customCss) {
+    const own = document.createElement("style");
+    own.textContent = appearance.customCss;
+    document.head.append(own);
+  }
+
+  if (appearance.favicon) {
+    const icon = document.createElement("link");
+    icon.rel = "icon";
+    icon.href = imageUrl(appearance.favicon);
+    document.head.append(icon);
+  }
 
   if (description) {
     const tag = document.createElement("meta");

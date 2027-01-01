@@ -73,12 +73,62 @@ final class AppearanceCheck {
         expect(get("/api/appearance"), 200, "\"appName\":\"Veridia\"");
         expect(change("theme", ""), 200, "\"theme\":\"white\"");
 
+        pictures();
+
         expect(get("/api/appearance/versions"), 200, "\"reason\":\"first\",\"changedBy\":\"ana\"");
         // The public answer says nothing about the history.
         checked++;
         if (get("/api/appearance").body().contains("reason")) {
             failed++;
             System.out.println("FAILED the public answer holds history");
+        }
+    }
+
+    private static void pictures() throws Exception {
+        String png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+        expect(upload("banner", "content", png), 400, "slot is");
+        expect(upload("logo", "content", "aGVsbG8="), 400, "not a PNG");
+        expect(upload("logo", "content", "***"), 400, "PNG");
+        for (String bad : new String[] {"<svg><script>1</script></svg>", "<svg onload='1'></svg>",
+                "<svg><a href='https://x.test'/></svg>", "<svg><style>a{fill:url(https://x.test)}</style></svg>",
+                "<html></html>"}) {
+            expect(upload("logo", "svg", bad), 400, "svg");
+        }
+        expect(upload("favicon", "svg", "<svg>" + "x".repeat(100_001) + "</svg>"), 400, "at most 100000");
+        expect(upload("logo", "content", png), 200, "\"logo\":\"");
+        String id = get("/api/appearance").body().split("\"logo\":\"")[1].substring(0, 64);
+        HttpResponse<String> image = get("/api/appearance/images/" + id);
+        expect(image, 200, "PNG");
+        check(image.headers().firstValue("Content-Type").orElse("").equals("image/png"), "a PNG is served as one");
+        check(image.headers().firstValue("Content-Security-Policy").orElse("").contains("sandbox"), "sandboxed");
+        // The same picture again, and in another place.
+        expect(upload("signInImage", "content", png), 200, id);
+        expect(upload("logo", "svg", "<svg xmlns='http://www.w3.org/2000/svg'><circle r='4'/></svg>"), 200, "logo");
+        expect(change("logo", id), 200, id);
+        expect(change("logo", "0".repeat(64)), 400, "no picture");
+        expect(change("logo", ""), 200, "\"logo\":\"\"");
+        expect(get("/api/appearance/images/" + "0".repeat(64)), 404, "no such picture");
+
+        for (String bad : new String[] {"@import 'x.css';", "a{background:url(//x.test/y)}",
+                "a{background:URL (1)}@IMPORT 'y';", "a{background:\\\\75rl(//x.test)}",
+                "a{background:image-set('//x.test/y' 1x)}"}) {
+            expect(change("customCss", bad), 400, "may not use");
+        }
+        expect(change("customCss", "a".repeat(20_001)), 400, "20000");
+        expect(change("customCss", ".cds--header { height: 4rem }"), 200, "height: 4rem");
+        expect(get("/api/appearance/versions"), 200, "(29 characters)");
+    }
+
+    private static HttpResponse<String> upload(String slot, String field, String value) throws Exception {
+        return post("/api/appearance/images",
+                "{\"slot\":\"" + slot + "\",\"" + field + "\":\"" + value + "\",\"reason\":\"check\"}");
+    }
+
+    private static void check(boolean ok, String what) {
+        checked++;
+        if (!ok) {
+            failed++;
+            System.out.println("FAILED " + what);
         }
     }
 

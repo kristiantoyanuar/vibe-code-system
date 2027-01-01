@@ -17,7 +17,7 @@ import {
   Theme,
 } from "@carbon/react";
 import { useEffect, useState, type ReactNode } from "react";
-import { appearance, themeOn } from "./appearance";
+import { appearance, imageUrl, themeOn } from "./appearance";
 import type { Me, MenuEntry } from "./api";
 import { HeaderScreen } from "./HeaderScreen";
 import { pages } from "./pages";
@@ -61,6 +61,7 @@ export function Shell({ user, hash, menu, headerScreens, onSignOut, children }: 
             aria-expanded={isSideNavExpanded}
           />
           <HeaderName href="#" prefix="">
+            {appearance.logo && <img className="header-logo" src={imageUrl(appearance.logo)} alt="" />}
             {appearance.appName}
           </HeaderName>
           <HeaderGlobalBar>

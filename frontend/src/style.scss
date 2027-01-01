@@ -25,6 +25,30 @@
   }
 }
 
+.centered--painted,
+.split__panel {
+  background-size: cover;
+  background-position: center;
+}
+
+.centered__logo {
+  max-width: 12rem;
+  max-height: 4rem;
+  margin-bottom: $spacing-05;
+  align-self: flex-start;
+}
+
+.cds--header__name span:has(.header-logo) {
+  display: flex;
+  align-items: center;
+}
+
+.header-logo {
+  max-height: 1.75rem;
+  max-width: 8rem;
+  margin-right: $spacing-03;
+}
+
 .centered__product {
   @include type-style("label-01");
   color: $text-secondary;
@@ -68,7 +92,7 @@
   flex-direction: column;
   justify-content: center;
   padding: $spacing-09;
-  background: $background;
+  background-color: $background;
   color: $text-primary;
 }
 
