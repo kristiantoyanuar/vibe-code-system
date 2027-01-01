@@ -35,6 +35,48 @@
   margin-bottom: $spacing-06;
 }
 
+.centered__text,
+.split__panel .centered__text {
+  @include type-style("body-02");
+  margin-bottom: $spacing-06;
+  white-space: pre-line;
+}
+
+.centered__notice {
+  @include type-style("helper-text-01");
+  margin-top: $spacing-06;
+  color: $text-secondary;
+  white-space: pre-line;
+}
+
+// The sign-in page's split layout: a panel beside the form, above it on a narrow screen.
+.split {
+  display: grid;
+  min-height: 100vh;
+
+  .centered {
+    min-height: 0;
+  }
+
+  @media (min-width: 66rem) {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.split__panel {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: $spacing-09;
+  background: $background;
+  color: $text-primary;
+}
+
+.split__name {
+  @include type-style("heading-06");
+  margin-bottom: $spacing-06;
+}
+
 .centered__note {
   margin-bottom: $spacing-06;
 }
@@ -63,7 +105,7 @@
   flex-direction: column;
   align-self: stretch;
   padding: $spacing-03 $spacing-05;
-  color: #f4f4f4; // the panel is in the dark header
+  color: $text-primary; // the panel takes the header's theme
 }
 
 .cds--header-panel .cds--switcher__item-link svg {
@@ -151,4 +193,27 @@
 
 .cds--data-table tr.clickable {
   cursor: pointer;
+}
+
+// Set through the appearance tools. Code keeps its own font.
+body[data-font="system"] :where(:not(code, pre, kbd, samp)),
+body[data-font="system"] {
+  font-family: system-ui, sans-serif;
+}
+
+body[data-font="serif"] :where(:not(code, pre, kbd, samp)),
+body[data-font="serif"] {
+  font-family: Georgia, "Times New Roman", serif;
+}
+
+body[data-corners="rounded"] {
+  .cds--btn,
+  .cds--text-input,
+  .cds--select-input,
+  .cds--text-area,
+  .cds--tile,
+  .cds--modal-container,
+  .cds--inline-notification {
+    border-radius: 0.5rem;
+  }
 }

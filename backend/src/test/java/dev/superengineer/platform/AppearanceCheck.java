@@ -39,7 +39,8 @@ final class AppearanceCheck {
     }
 
     private static void first() throws Exception {
-        expect(get("/api/appearance"), 200, "{\"appName\":\"Super Engineer\"}");
+        expect(get("/api/appearance"), 200, "\"appName\":\"Super Engineer\"");
+        expect(get("/api/appearance"), 200, "\"theme\":\"white\"");
 
         expect(post("/api/appearance", "{\"reason\":\"r\"}"), 400, "give a setting");
         expect(post("/api/appearance", "{\"appName\":\"Acme\"}"), 400, "reason");
@@ -48,13 +49,29 @@ final class AppearanceCheck {
 
         expect(post("/api/appearance", "{\"appName\":\" Acme \",\"reason\":\"first\",\"changedBy\":\"ana\"}"), 200,
                 "\"version\":1");
-        expect(get("/api/appearance"), 200, "{\"appName\":\"Acme\"}");
+        expect(get("/api/appearance"), 200, "\"appName\":\"Acme\"");
         expect(post("/api/appearance", "{\"appName\":\"Veridia\",\"reason\":\"second\"}"), 200, "\"version\":2");
         expect(post("/api/appearance", "{\"appName\":\"\",\"reason\":\"default\"}"), 200, "Super Engineer");
         expect(post("/api/appearance/reset", "{\"version\":1,\"reason\":\"back\"}"), 200, "Acme");
         expect(post("/api/appearance/reset", "{\"reason\":\"defaults\"}"), 200, "Super Engineer");
         expect(post("/api/appearance/reset", "{\"version\":99,\"reason\":\"r\"}"), 404, "no appearance version");
         expect(post("/api/appearance/reset", "{\"version\":2,\"reason\":\"keep\"}"), 200, "Veridia");
+
+        expect(change("theme", "pink"), 400, "one of white");
+        expect(change("primaryColor", "red"), 400, "#rrggbb");
+        expect(change("primaryColor", "#ffee00"), 400, "too light");
+        expect(change("backgroundColor", "#222222"), 400, "too close to the text");
+        expect(change("linkColor", "#eeeeee"), 400, "too close to the page");
+        expect(change("nonsense", "x"), 400, "no text setting");
+        expect(change("signInNotice", "x".repeat(1001)), 400, "1000");
+        expect(change("primaryColor", "#0F62FE"), 200, "\"primaryColor\":\"#0f62fe\"");
+        expect(change("signInNotice", "One\\nTwo"), 200, "One\\nTwo");
+        expect(change("theme", "g100"), 200, "\"theme\":\"g100\"");
+        // Each is fine alone; together the text would not be readable.
+        expect(change("linkColor", "#0043ce"), 400, "too close to the page");
+        // One change keeps the others, and an empty value goes back to the default.
+        expect(get("/api/appearance"), 200, "\"appName\":\"Veridia\"");
+        expect(change("theme", ""), 200, "\"theme\":\"white\"");
 
         expect(get("/api/appearance/versions"), 200, "\"reason\":\"first\",\"changedBy\":\"ana\"");
         // The public answer says nothing about the history.
@@ -63,6 +80,10 @@ final class AppearanceCheck {
             failed++;
             System.out.println("FAILED the public answer holds history");
         }
+    }
+
+    private static HttpResponse<String> change(String name, String value) throws Exception {
+        return post("/api/appearance", "{\"" + name + "\":\"" + value + "\",\"reason\":\"check\"}");
     }
 
     private static HttpResponse<String> get(String path) throws Exception {

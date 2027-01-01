@@ -2,6 +2,7 @@ import { ArrowRight } from "@carbon/icons-react";
 import { Button, Form, InlineNotification, PasswordInput, Stack, TextInput } from "@carbon/react";
 import { type FormEvent, useState } from "react";
 import { signIn } from "./api";
+import { appearance } from "./appearance";
 import { Centered } from "./Centered";
 
 export function SignIn({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
@@ -25,7 +26,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
   }
 
   return (
-    <Centered title="Sign in">
+    <Centered title={appearance.signInHeading} signIn>
       <Form onSubmit={submit}>
         <Stack gap={6}>
           {error && <InlineNotification kind="error" lowContrast hideCloseButton title={error} />}

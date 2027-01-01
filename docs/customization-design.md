@@ -1,7 +1,10 @@
 # Customizing the platform from an MCP client
 
-Design, 2027-01-01. **Build step 1 is built** (branch `customization`, awaits review): `V30`, `GET /api/appearance`
-(public), `appearance_get`, `appearance_save`, `appearance_reset`, the app name. Nothing else is built. Replaces the platform upgrade design of the same day: the user chose settings
+Design, 2027-01-01. **Build steps 1 and 2 are built** (branch `customization`, await review): `V30`,
+`GET /api/appearance` (public), `appearance_get`, `appearance_save`, `appearance_reset`; app name and description,
+theme, colours, font, corners and the sign-in page. Colours that would hide text are refused. The loading screen is a
+plain spinner with no setting: `index.html` is shown before the settings are read. Screenshots were taken against a
+stand-in server; the tools have not been called through a running MCP server. Steps 3 to 7 are not built. Replaces the platform upgrade design of the same day: the user chose settings
 that a client changes, so that the release mechanism stays as it is.
 
 ## Goal

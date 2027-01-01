@@ -17,7 +17,7 @@ import {
   Theme,
 } from "@carbon/react";
 import { useEffect, useState, type ReactNode } from "react";
-import { appearance } from "./appearance";
+import { appearance, themeOn } from "./appearance";
 import type { Me, MenuEntry } from "./api";
 import { HeaderScreen } from "./HeaderScreen";
 import { pages } from "./pages";
@@ -48,7 +48,7 @@ export function Shell({ user, hash, menu, headerScreens, onSignOut, children }: 
 
   return (
     <>
-      <Theme theme="g100">
+      <Theme theme={appearance.headerColor ? themeOn(appearance.headerColor) : "g100"}>
         <Header aria-label={appearance.appName}>
           {/* The address names the page, so the link moves the focus without changing it. */}
           <SkipToContent
@@ -99,6 +99,7 @@ export function Shell({ user, hash, menu, headerScreens, onSignOut, children }: 
       </Theme>
       <SideNav
         aria-label="Menu"
+        className={appearance.sideMenuColor ? `cds--${themeOn(appearance.sideMenuColor)}` : undefined}
         expanded={isSideNavExpanded}
         onSideNavBlur={onClickSideNavExpand}
         onOverlayClick={onClickSideNavExpand}

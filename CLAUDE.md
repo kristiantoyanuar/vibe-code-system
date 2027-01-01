@@ -45,8 +45,9 @@ three files are in `/etc/super-engineer/ssh`. Not yet run against the user's ser
 Tool changes (`docs/tool-changes-design.md`, branch `tool-changes`, 2026-12-31, awaits review): `screen_save` without
 `files` keeps them, `screen_file_save` takes `files`, `screen_get` has `path` and `files`; `menu_save` has `place`
 (`header` shows the screen in the top bar; `V26`).
-Customization (`docs/customization-design.md`, branch `customization`, 2027-01-01, awaits review): step 1 only, the app name
-as a setting with history (`V30`, `appearance_*` tools, public `GET /api/appearance`). Steps 2 to 7 are not built.
+Customization (`docs/customization-design.md`, branch `customization`, 2027-01-01, awaits review): steps 1 and 2: the app name,
+theme, colours, font, corners and sign-in page as settings with history (`V30`, `appearance_*` tools, public
+`GET /api/appearance`). Steps 3 to 7 are not built.
 Ahead of step 2: `docs/requirements-organisation-design.md` (change record, `depends_on`, priority and
 release and the admin tree with a Changes tab done 2026-11-27). The user has another agent working on GL content
 and the data model, so check recent changes before restarting the box.

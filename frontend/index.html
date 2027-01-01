@@ -4,9 +4,14 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Loading</title>
+    <style>
+      .starting { width: 2rem; height: 2rem; margin: 45vh auto; border: 3px solid #8d8d8d; border-top-color: transparent; border-radius: 50%; animation: starting 1s linear infinite; }
+      @keyframes starting { to { transform: rotate(360deg); } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Shown until the app has read its settings. -->
+    <div id="root"><div class="starting" role="status" aria-label="Loading"></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

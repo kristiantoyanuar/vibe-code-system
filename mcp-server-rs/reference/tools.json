@@ -2471,7 +2471,7 @@
   {
     "name": "appearance_get",
     "title": "appearance_get",
-    "description": "How the platform looks: the settings in use (appName, the name in the header, tab title and sign-in page) and the last 20 versions with who changed them and why.",
+    "description": "How the platform looks: every setting in use (name, theme, colours, font, corners, sign-in page) and the last 20 versions with who changed them and why.",
     "inputSchema": {
       "type": "object",
       "properties": {},
@@ -2488,13 +2488,88 @@
   {
     "name": "appearance_save",
     "title": "appearance_save",
-    "description": "Change how the platform looks. It is used at once; an open page shows it after a reload. A setting left out stays, an empty one goes back to the default. Do this only as the user asks.",
+    "description": "Change how the platform looks. It is used at once; an open page shows it after a reload. Give only the settings to change: one left out stays, an empty text goes back to the default. Colours that would make text unreadable are refused. Do this only as the user asks.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "appName": {
           "type": "string",
           "description": "Name in the header, tab title and sign-in page, up to 40 characters"
+        },
+        "description": {
+          "type": "string",
+          "description": "The page's description tag, up to 200 characters"
+        },
+        "theme": {
+          "type": "string",
+          "enum": [
+            "white",
+            "g10",
+            "g90",
+            "g100"
+          ],
+          "description": "Carbon theme of the pages: white and g10 are light, g90 and g100 dark"
+        },
+        "primaryColor": {
+          "type": "string",
+          "description": "Buttons and highlights; dark enough for white text, as #rrggbb"
+        },
+        "linkColor": {
+          "type": "string",
+          "description": "Links; must be readable on the page colour, as #rrggbb"
+        },
+        "backgroundColor": {
+          "type": "string",
+          "description": "Page background; must be readable with the theme's text, as #rrggbb"
+        },
+        "headerColor": {
+          "type": "string",
+          "description": "Top bar; its text turns light or dark to suit, as #rrggbb"
+        },
+        "sideMenuColor": {
+          "type": "string",
+          "description": "Side menu; its text turns light or dark to suit, as #rrggbb"
+        },
+        "signInColor": {
+          "type": "string",
+          "description": "Background of the sign-in page (split layout: of its side panel), as #rrggbb"
+        },
+        "font": {
+          "type": "string",
+          "enum": [
+            "plex",
+            "system",
+            "serif"
+          ],
+          "description": "plex (the default), the device's own font, or a serif font"
+        },
+        "corners": {
+          "type": "string",
+          "enum": [
+            "square",
+            "rounded"
+          ],
+          "description": "Corners of buttons, fields and tiles"
+        },
+        "signInLayout": {
+          "type": "string",
+          "enum": [
+            "centred",
+            "split"
+          ],
+          "description": "centred (one box) or split (a panel beside the form)"
+        },
+        "signInHeading": {
+          "type": "string",
+          "description": "Heading of the sign-in form, up to 60 characters"
+        },
+        "signInText": {
+          "type": "string",
+          "description": "Welcome text on the sign-in page, up to 300 characters, may have line breaks"
+        },
+        "signInNotice": {
+          "type": "string",
+          "description": "Notice under the sign-in form, such as terms of use, up to 1000 characters, may have line breaks"
         },
         "reason": {
           "type": "string",

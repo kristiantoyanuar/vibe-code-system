@@ -7,7 +7,9 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,12 +25,50 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class AppearanceController {
 
-    record Change(String appName, String reason, String changedBy) {}
-
     record Reset(Integer version, String reason, String changedBy) {}
 
-    /** What applies where nothing was set. */
-    private static final Map<String, String> DEFAULTS = Map.of("appName", "Super Engineer");
+    /** What a setting may hold. An empty value always means the default. */
+    private sealed interface Rule {}
+
+    private record Line(int max) implements Rule {}
+
+    private record Lines(int max) implements Rule {}
+
+    private record Choice(String... values) implements Rule {}
+
+    /** #rrggbb. */
+    private record Colour() implements Rule {}
+
+    private record Setting(String standard, Rule rule) {}
+
+    /** Every setting, in the order it is answered. */
+    private static final Map<String, Setting> SETTINGS = new LinkedHashMap<>();
+
+    static {
+        SETTINGS.put("appName", new Setting("Super Engineer", new Line(40)));
+        SETTINGS.put("description", new Setting("", new Line(200)));
+        SETTINGS.put("theme", new Setting("white", new Choice("white", "g10", "g90", "g100")));
+        for (String colour : List.of("primaryColor", "linkColor", "backgroundColor", "headerColor",
+                "sideMenuColor", "signInColor")) {
+            SETTINGS.put(colour, new Setting("", new Colour()));
+        }
+        SETTINGS.put("font", new Setting("plex", new Choice("plex", "system", "serif")));
+        SETTINGS.put("corners", new Setting("square", new Choice("square", "rounded")));
+        SETTINGS.put("signInLayout", new Setting("centred", new Choice("centred", "split")));
+        SETTINGS.put("signInHeading", new Setting("Sign in", new Line(60)));
+        SETTINGS.put("signInText", new Setting("", new Lines(300)));
+        SETTINGS.put("signInNotice", new Setting("", new Lines(1000)));
+    }
+
+    private static final Pattern HEX = Pattern.compile("#[0-9a-f]{6}");
+
+    /** The page and text colour of each Carbon theme. */
+    private static final Map<String, String[]> THEMES = Map.of("white", new String[] {"#ffffff", "#161616"},
+            "g10", new String[] {"#f4f4f4", "#161616"}, "g90", new String[] {"#262626", "#f4f4f4"},
+            "g100", new String[] {"#161616", "#f4f4f4"});
+
+    /** WCAG's least contrast for text. */
+    private static final double READABLE = 4.5;
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
@@ -41,10 +81,7 @@ class AppearanceController {
     /** The settings in use, every one of them. */
     @GetMapping("/api/appearance")
     Map<String, String> settings() {
-        Map<String, String> settings = new LinkedHashMap<>(DEFAULTS);
-        jdbc.queryForList("select settings::text from adm_appearance_version order by version desc limit 1",
-                String.class).forEach(stored -> settings.putAll(read(stored)));
-        return settings;
+        return complete(stored(null));
     }
 
     /** The settings in use and the versions they came from, newest first. */
@@ -67,22 +104,103 @@ class AppearanceController {
     /** What is left out stays; an empty value goes back to the default. */
     @PostMapping(path = "/api/appearance", consumes = MediaType.APPLICATION_JSON_VALUE)
     @Transactional
-    Map<String, Object> save(@RequestBody Change change) {
-        if (change.appName() == null) {
-            throw bad("give a setting to change: appName");
-        }
-        String name = change.appName().strip();
-        if (name.length() > 40 || name.chars().anyMatch(Character::isISOControl)) {
-            throw bad("appName is up to 40 characters, on one line");
+    Map<String, Object> save(@RequestBody Map<String, Object> change) {
+        Map<String, String> given = new LinkedHashMap<>();
+        change.forEach((name, value) -> {
+            if (name.equals("reason") || name.equals("changedBy") || value == null) {
+                return;
+            }
+            Setting setting = SETTINGS.get(name);
+            if (setting == null || !(value instanceof String text)) {
+                throw bad("there is no text setting '" + name + "'; the settings are " + SETTINGS.keySet());
+            }
+            given.put(name, checked(name, setting.rule(), text));
+        });
+        if (given.isEmpty()) {
+            throw bad("give a setting to change: " + SETTINGS.keySet());
         }
         lock();
         Map<String, String> stored = stored(null);
-        if (name.isEmpty()) {
-            stored.remove("appName");
-        } else {
-            stored.put("appName", name);
+        given.forEach((name, value) -> {
+            if (value.isEmpty()) {
+                stored.remove(name);
+            } else {
+                stored.put(name, value);
+            }
+        });
+        requireReadable(complete(stored));
+        return add(stored, (String) change.get("reason"), (String) change.get("changedBy"));
+    }
+
+    private static String checked(String name, Rule rule, String value) {
+        String text = value.replace("\r\n", "\n").strip();
+        if (text.isEmpty()) {
+            return "";
         }
-        return add(stored, change.reason(), change.changedBy());
+        switch (rule) {
+            case Line line -> require(text, name, line.max(), false);
+            case Lines lines -> require(text, name, lines.max(), true);
+            case Choice choice -> {
+                if (!List.of(choice.values()).contains(text)) {
+                    throw bad(name + " is one of " + String.join(", ", choice.values()));
+                }
+            }
+            case Colour colour -> {
+                text = text.toLowerCase(Locale.ROOT);
+                if (!HEX.matcher(text).matches()) {
+                    throw bad(name + " is a colour written as #rrggbb");
+                }
+            }
+        }
+        return text;
+    }
+
+    private static void require(String text, String name, int max, boolean lines) {
+        if (text.length() > max || text.chars().anyMatch(c -> Character.isISOControl(c) && !(lines && c == '\n'))) {
+            throw bad(name + " is up to " + max + " characters" + (lines ? "" : ", on one line"));
+        }
+    }
+
+    /**
+     * Refuses colours that would hide text. The header, side menu and sign-in colours need no check: the pages put
+     * light or dark text on them, whichever reads better.
+     */
+    private static void requireReadable(Map<String, String> settings) {
+        String[] theme = THEMES.get(settings.get("theme"));
+        String background = settings.get("backgroundColor").isEmpty() ? theme[0] : settings.get("backgroundColor");
+        if (contrast(background, theme[1]) < READABLE) {
+            throw bad("backgroundColor is too close to the text of the theme " + settings.get("theme")
+                    + "; choose another colour or theme");
+        }
+        String primary = settings.get("primaryColor");
+        if (!primary.isEmpty() && contrast(primary, "#ffffff") < READABLE) {
+            throw bad("primaryColor is too light for the white text of buttons");
+        }
+        String link = settings.get("linkColor");
+        if (!link.isEmpty() && contrast(link, background) < READABLE) {
+            throw bad("linkColor is too close to the page colour " + background);
+        }
+    }
+
+    private static double contrast(String one, String other) {
+        double a = luminance(one), b = luminance(other);
+        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    }
+
+    private static double luminance(String hex) {
+        double[] weights = {0.2126, 0.7152, 0.0722};
+        double sum = 0;
+        for (int n = 0; n < 3; n++) {
+            double part = Integer.parseInt(hex.substring(1 + 2 * n, 3 + 2 * n), 16) / 255.0;
+            sum += weights[n] * (part <= 0.04045 ? part / 12.92 : Math.pow((part + 0.055) / 1.055, 2.4));
+        }
+        return sum;
+    }
+
+    private static Map<String, String> complete(Map<String, String> stored) {
+        Map<String, String> settings = new LinkedHashMap<>();
+        SETTINGS.forEach((name, setting) -> settings.put(name, stored.getOrDefault(name, setting.standard())));
+        return settings;
     }
 
     /** Back to the settings of an earlier version, or to the defaults without one. Itself a new version. */

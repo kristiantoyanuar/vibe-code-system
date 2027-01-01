@@ -294,7 +294,12 @@ impl Server {
 
             "appearance_get" => api.get("/api/appearance/versions".into()).await,
             "appearance_save" => {
-                let mut body = pick(a, &["appName", "reason"]);
+                let names = [
+                    "appName", "description", "theme", "primaryColor", "linkColor",
+                    "backgroundColor", "headerColor", "sideMenuColor", "signInColor", "font",
+                    "corners", "signInLayout", "signInHeading", "signInText", "signInNotice", "reason",
+                ];
+                let mut body = pick(a, &names);
                 body["changedBy"] = user.into();
                 api.post("/api/appearance", body).await
             }
