@@ -49,7 +49,8 @@ Customization (`docs/customization-design.md`, branch `customization`, 2027-01-0
 theme, colours, font, corners and sign-in page as settings with history (`V30`, `appearance_*` tools, public
 `GET /api/appearance`). Step 3: logo, favicon, sign-in picture (`V31`, `appearance_image_save`) and custom CSS.
 Step 4: no-reply email (`V32`, user email address, `mail_*` tools, service API `Mail`,
-passwords encrypted with `SETTINGS_KEY` from `db.env`); no real mail server tried. Steps 5 to 7 are not built.
+passwords encrypted with `SETTINGS_KEY` from `db.env`); no real mail server tried.
+The admin app has an Email page (Settings; Gmail or any mail server, test message, log, history). Steps 5 to 7 are not built.
 Ahead of step 2: `docs/requirements-organisation-design.md` (change record, `depends_on`, priority and
 release and the admin tree with a Changes tab done 2026-11-27). The user has another agent working on GL content
 and the data model, so check recent changes before restarting the box.

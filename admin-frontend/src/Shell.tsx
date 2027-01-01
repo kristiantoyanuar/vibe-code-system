@@ -1,4 +1,4 @@
-import { Book, Catalog, Collaborate, Help, List, Password, TaskView, PlayOutline, Flag, Archive, Branch, Code, Dashboard, Screen, Checkmark, Home, DataBase, Flow, ListChecked, Locked, Logout, RecentlyViewed, Renew, UserMultiple } from "@carbon/icons-react";
+import { Email as Mail, Book, Catalog, Collaborate, Help, List, Password, TaskView, PlayOutline, Flag, Archive, Branch, Code, Dashboard, Screen, Checkmark, Home, DataBase, Flow, ListChecked, Locked, Logout, RecentlyViewed, Renew, UserMultiple } from "@carbon/icons-react";
 import {
   Content,
   Header,
@@ -36,6 +36,7 @@ export const TABS = {
   menus: { title: "Menus", icon: List },
   changes: { title: "Changes", icon: RecentlyViewed },
   git: { title: "Git", icon: Branch },
+  email: { title: "Email", icon: Mail },
   access: { title: "MCP access", icon: Password },
   box: { title: "Box", icon: Archive },
 };
@@ -56,7 +57,7 @@ export const GROUPS: { title: string; tabs: Tab[] }[] = [
   { title: "Test", tabs: ["quality", "cases", "suites", "runs"] },
   { title: "Docs", tabs: ["specification", "guide", "reference"] },
   { title: "Activity", tabs: ["changes", "git"] },
-  { title: "Settings", tabs: ["users", "access", "box"] },
+  { title: "Settings", tabs: ["users", "email", "access", "box"] },
 ];
 
 type Props = { current: Tab; user: Me; onRefresh: () => void; onSignOut: () => void; children: ReactNode };

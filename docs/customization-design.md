@@ -51,6 +51,14 @@ use from service code, and a test tool. Password reset by email comes after.
 
 Tools: `mail_settings_get`, `mail_settings_save`, `mail_test`, `mail_log_list`.
 
+Admin app, Settings, Email (ADMIN only): the same settings for Gmail (account and app password only) or any other mail
+server, a test message, recent messages and the record of changes. A change made there is recorded with the signed-in
+user's name. Templates are MCP only.
+
+The platform does not install a mail server of its own, and `install.sh` does not ask for these settings (user
+decisions 2027-01-01): they are set on the admin app's Email page, which keeps the password out of the chat, or
+through the MCP tools.
+
 ## 3. File storage over SFTP
 
 SFTP, not FTP (user decision): FTP sends the password and files unencrypted.

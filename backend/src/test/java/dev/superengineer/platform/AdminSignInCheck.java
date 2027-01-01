@@ -125,6 +125,10 @@ final class AdminSignInCheck {
         expect(get(admin, "/api/users", bossToken), 200, "\"username\":\"boss\"");
         expect(get(admin, "/api/auth/me", bossToken), 200, "\"roles\":[\"ADMIN\"]");
         expect(get(admin, "/api/requirements", bossToken), 200, "");
+        // The Email page: who saved comes from the sign-in, not from the request.
+        expect(post(admin, "/api/mail/settings", Map.of("host", "mail.test", "senderAddress", "a@b.test", "reason", "r",
+                "changedBy", "somebody-else"), bossToken), 200, "\"host\":\"mail.test\"");
+        expect(get(admin, "/api/mail/settings", bossToken), 200, "\"changedBy\":\"boss\"");
         expect(get(admin, "/api/users", null), 401, "");
         expect(send(request(admin, "/api/users", null).header("Cookie", "session=" + bossToken)), 200, "boss");
 

@@ -10,6 +10,7 @@ import { Menus } from "./Menus";
 import { Centered } from "./Centered";
 import { Changes } from "./Changes";
 import { Documents } from "./Documents";
+import { Email } from "./Email";
 import { DataModel } from "./DataModel";
 import { GitTab } from "./GitTab";
 import { PasswordForm } from "./PasswordForm";
@@ -78,6 +79,7 @@ function Tabs({ user, problem, onSignOut }: { user: Me; problem: string; onSignO
       {current === "screens" && <Screens selected={selected} params={params} refresh={refresh} />}
       {current === "services" && <Services selected={selected} params={params} refresh={refresh} />}
       {current === "menus" && <Menus refresh={refresh} />}
+      {current === "email" && <Email refresh={refresh} />}
       {current === "access" && <McpAccess refresh={refresh} />}
       {current === "changes" && <Changes params={params} refresh={refresh} />}
       {current === "box" && <Box refresh={refresh} />}

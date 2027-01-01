@@ -87,6 +87,18 @@ pre, code { font-family: "IBM Plex Mono", monospace; font-size: 0.92em; }
   .close { margin-inline-start: auto; }
 }
 
+// A short form, one field under another.
+.settings-form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: $spacing-05;
+  max-inline-size: 26rem;
+  margin-block-end: $spacing-07;
+
+  > .cds--form-item, > .cds--select, > .cds--number, > .cds--text-input-wrapper { inline-size: 100%; flex: none; }
+}
+
 // Equal buttons, wide enough for the longest word.
 #main-content .cds--content-switcher {
   inline-size: auto;

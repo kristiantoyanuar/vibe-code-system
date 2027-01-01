@@ -4,12 +4,14 @@ import static dev.superengineer.platform.ApiErrors.bad;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,7 +20,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
-/** The outgoing mail server. Platform API only. The password goes in and never comes out. */
+/**
+ * The outgoing mail server. For MCP (port 8080) and the admin app's Email page (the admin port, ADMIN only). The password
+ * goes in and never comes out.
+ */
 @RestController
 class MailSettingsController {
 
@@ -33,7 +38,13 @@ class MailSettingsController {
     private final ObjectMapper json;
     private final Secrets secrets;
 
-    MailSettingsController(JdbcTemplate jdbc, ObjectMapper json, Secrets secrets) {
+    private final Sessions sessions;
+    private final int adminPort;
+
+    MailSettingsController(JdbcTemplate jdbc, ObjectMapper json, Secrets secrets, Sessions sessions,
+            @Value("${admin.port:8082}") int adminPort) {
+        this.sessions = sessions;
+        this.adminPort = adminPort;
         this.jdbc = jdbc;
         this.json = json;
         this.secrets = secrets;
@@ -67,7 +78,11 @@ class MailSettingsController {
     /** What is left out stays. An empty host switches sending off; an empty password removes it. */
     @PostMapping(path = "/api/mail/settings", consumes = MediaType.APPLICATION_JSON_VALUE)
     @Transactional
-    Map<String, Object> save(@RequestBody Change change) {
+    Map<String, Object> save(@RequestBody Change change, HttpServletRequest request) {
+        // From the admin app the history names the signed-in user, whatever the page sends.
+        String changedBy = request.getLocalPort() == adminPort
+                ? sessions.find(request).map(Sessions.Session::username).orElse(null)
+                : change.changedBy();
         if (change.reason() == null || change.reason().isBlank()) {
             throw bad("a reason is needed; it is kept in the history");
         }
@@ -123,7 +138,7 @@ class MailSettingsController {
             jdbc.update("""
                     insert into adm_mail_settings_version (version, settings, reason, changed_by)
                     select coalesce(max(version), 0) + 1, ?::jsonb, ?, ? from adm_mail_settings_version""",
-                    json.writeValueAsString(next), change.reason().strip(), change.changedBy());
+                    json.writeValueAsString(next), change.reason().strip(), changedBy);
         } catch (JsonProcessingException e) {
             throw new IllegalStateException(e);
         }
