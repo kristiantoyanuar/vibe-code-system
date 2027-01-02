@@ -26,7 +26,7 @@ function PageView({ code, refresh }: { code: string; refresh: number }) {
         Version {data.version}, {when(data.updated_at)}. Explains <Links codes={Object.keys(data.requirements)} />.
       </p>
       {data.changed.length > 0 && <p className="message">Changed since this was written: <Links codes={data.changed} /></p>}
-      <Markdown text={data.body} />
+      <Markdown title={data.title} text={data.body} />
     </article>
   );
 }

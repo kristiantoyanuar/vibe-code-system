@@ -24,7 +24,7 @@ final class AppearanceImages {
      * What a drawing has no need of and could run or load something. The answer that serves it also forbids both
      * (AppearanceController), which is the guard that counts.
      */
-    private static final Pattern ACTIVE = Pattern.compile(
+    static final Pattern ACTIVE = Pattern.compile(
             "<script|<foreignobject|<!doctype|<!entity|\\son[a-z]+\\s*=|javascript:|@import"
                     + "|href\\s*=\\s*[\"'](?!#)|url\\(\\s*[\"']?(?!#)");
 

@@ -44,6 +44,13 @@ expect 404 GET /api/appearance/versions
 expect 200 GET /api/appearance/images/abc
 expect 403 POST /api/appearance/images/abc
 expect 404 POST /api/appearance/images
+token=$(printf '0%.0s' $(seq 64))
+expect 200 PUT "/api/document-images/upload/$token"
+expect 403 GET "/api/document-images/upload/$token"
+expect 403 POST "/api/document-images/upload/$token"
+expect 404 POST /api/document-images
+expect 404 GET "/api/document-images/$token"
+expect 404 PUT /api/document-images/upload/abc
 expect 200 GET /api/auth/me
 expect 200 GET /mcp-oauth/jwks
 expect 200 GET /mcp-oauth/login

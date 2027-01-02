@@ -287,6 +287,11 @@ impl Server {
             "document_list" => api.get(query("/api/documents".into(), a, &["parent"])).await,
             "document_get" => api.get(query(at("/api/documents/page/{}", &["code"])?, a, &["version"])).await,
             "document_search" => api.get(query("/api/documents/search".into(), a, &["text"])).await,
+            "document_image_save" => {
+                let mut body = pick(a, &["svg", "content"]);
+                body["caller"] = user.into();
+                api.post("/api/document-images", body).await
+            }
             "document_save" | "document_archive" => {
                 // Preserve omitted fields vs explicit null parent. Never take identity from tool arguments.
                 let mut body = a.clone();
@@ -445,7 +450,7 @@ mod tests {
     fn workspace_access_and_patches() {
         let tools: Vec<Tool> = serde_json::from_str(DEFINITIONS).unwrap();
         let workspace: Vec<_> = tools.iter().filter(|t| t.name.starts_with("document_")).collect();
-        assert_eq!(workspace.len(), 5);
+        assert_eq!(workspace.len(), 6);
         for tool in workspace {
             assert_eq!(allows(Level::Read, &tool.name),
                 matches!(tool.name.as_ref(), "document_get" | "document_list" | "document_search"));

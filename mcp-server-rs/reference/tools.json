@@ -2940,9 +2940,35 @@
     }
   },
   {
+    "name": "document_image_save",
+    "title": "document_image_save",
+    "description": "Store a picture for document pages and get the Markdown that shows it, ![description](image:<id>). For a file (a screenshot, a photo), give no arguments: the answer has an uploadPath. Send the file there within 10 minutes, once, with: curl -T FILE '<address><uploadPath>', where <address> is the scheme, host and port of this MCP server's URL (what comes before /mcp). No password is needed for that address. The upload's answer holds the Markdown. A drawing you write yourself can be given as svg. PNG, JPEG, GIF, WebP or SVG, at most 5000000 bytes. Pictures cannot be removed.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "svg": {
+          "type": "string",
+          "description": "An SVG drawing as text, without scripts or outside links"
+        },
+        "content": {
+          "type": "string",
+          "description": "A very small picture file as base64; use the upload address for anything else"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
     "name": "document_save",
     "title": "document_save",
-    "description": "Create with expectedVersion 0, title and body, or patch at the current version. Omitted fields stay unchanged. Null parent moves to root. Code is 2–60 lowercase letters, digits or hyphens starting with a letter. Link with [label](doc:code). Only maintainers can edit agent-instructions or its direct targets.",
+    "description": "Create with expectedVersion 0, title and body, or patch at the current version. Omitted fields stay unchanged. Null parent moves to root. Code is 2–60 lowercase letters, digits or hyphens starting with a letter. Link with [label](doc:code). Only maintainers can edit agent-instructions or its direct targets. Pictures: ![description](image:<id>) from document_image_save, or an https address. A mermaid code block is drawn as a diagram.",
     "inputSchema": {
       "type": "object",
       "properties": {

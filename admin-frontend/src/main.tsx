@@ -77,7 +77,7 @@ function Tabs({ user, problem, onSignOut }: { user: Me; problem: string; onSignO
       {current === "quality" && <Quality selected={selected} params={params} refresh={refresh} />}
       {current === "permissions" && <Permissions selected={selected} params={params} refresh={refresh} />}
       {current === "specification" && <Specification params={params} refresh={refresh} />}
-      {current === "documents" && <Workspace selected={selected} refresh={refresh} />}
+      {current === "documents" && <Workspace selected={selected} at={params.get("at")} refresh={refresh} />}
       {current === "guide" && <UserGuide selected={selected} params={params} refresh={refresh} />}
       {current === "reference" && <TechnicalReference refresh={refresh} />}
       {current === "cases" && <Cases selected={selected} params={params} refresh={refresh} />}

@@ -14,13 +14,24 @@ final class DocumentCheck {
     private static final HttpClient HTTP = HttpClient.newHttpClient();
     private static final ObjectMapper JSON = new ObjectMapper();
     private static String base;
+    private static String open;
     private static int checks;
 
     public static void main(String[] args) throws Exception {
-        try (var app = new SpringApplication(PlatformApplication.class).run("--server.port=0",
+        int port;
+        try (var free = new java.net.ServerSocket(0, 0, java.net.InetAddress.getLoopbackAddress())) {
+            port = free.getLocalPort();
+        }
+        open = "http://127.0.0.1:" + port;
+        try (var app = new SpringApplication(PlatformApplication.class).run("--server.port=0", "--public.port=" + port,
                 "--spring.datasource.url=" + args[1], "--DOCUMENT_MAINTAINERS=owner")) {
             base = "http://127.0.0.1:" + app.getEnvironment().getProperty("local.server.port") + "/api/";
-            if (args[0].equals("first")) first();
+            if (args[0].equals("first")) {
+                first();
+                pictures();
+            }
+            // Stored before the restart, and named by its content.
+            check(send("GET", base + "document-images/" + DocumentImages.id(PNG), null).statusCode() == 200);
             check(get("documents/page/ui").path("version").asInt() == 2);
             check(get("documents/page/ui?version=1").path("body").asText().equals("Original"));
             check(get("documents/page/ui/versions").size() == 2);
@@ -31,6 +42,40 @@ final class DocumentCheck {
             write("ui", 2, "writer", ",\"body\":\"blocked\"", 403);
             System.out.println(checks + " checks, 0 failed");
         }
+    }
+
+    private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 1, 2, 3};
+
+    private static HttpResponse<byte[]> send(String method, String url, byte[] body) throws Exception {
+        return HTTP.send(HttpRequest.newBuilder(URI.create(url)).header("Content-Type", "application/json")
+                .method(method, body == null ? HttpRequest.BodyPublishers.noBody()
+                        : HttpRequest.BodyPublishers.ofByteArray(body)).build(), HttpResponse.BodyHandlers.ofByteArray());
+    }
+
+    private static HttpResponse<byte[]> picture(String json) throws Exception {
+        return send("POST", base + "document-images", json.getBytes());
+    }
+
+    private static String address() throws Exception {
+        return open + JSON.readTree(picture("{\"caller\":\"writer\"}").body()).path("uploadPath").asText();
+    }
+
+    private static void pictures() throws Exception {
+        String once = address();
+        var stored = send("PUT", once, PNG);
+        check(stored.statusCode() == 200);
+        String id = JSON.readTree(stored.body()).path("id").asText();
+        check(id.equals(DocumentImages.id(PNG)));
+        var read = send("GET", base + "document-images/" + id, null);
+        check(java.util.Arrays.equals(read.body(), PNG));
+        check(read.headers().firstValue("content-type").orElse("").equals("image/png"));
+        check(read.headers().firstValue("content-security-policy").orElse("").contains("sandbox"));
+        check(send("PUT", once, PNG).statusCode() == 404);
+        check(send("PUT", address(), "plain text".getBytes()).statusCode() == 400);
+        check(send("PUT", address(), java.util.Arrays.copyOf(PNG, DocumentImageController.MAX_BYTES + 1)).statusCode() == 400);
+        check(picture("{\"svg\":\"<svg xmlns='http://www.w3.org/2000/svg'/>\"}").statusCode() == 200);
+        check(picture("{\"svg\":\"<svg onload='x()'/>\"}").statusCode() == 400);
+        check(picture("{\"content\":\"" + java.util.Base64.getEncoder().encodeToString(PNG) + "\"}").statusCode() == 200);
     }
 
     private static void first() throws Exception {

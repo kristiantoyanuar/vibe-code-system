@@ -1,85 +1,103 @@
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@carbon/react";
-import type { ReactNode } from "react";
+import { createContext, useContext, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { Diagram } from "./Diagram";
+import { findSection } from "./OnThisPage";
+import { diagramSource, headings, link, pictureAddress, pictureProblem } from "./markdownRules";
 
-// The little Markdown a service's README needs: headings, paragraphs, lists, tables and code. Everything becomes
-// React text, never HTML, because the text is written by whoever writes the service.
+// Written text, shown as Markdown. Raw HTML in it is not read as HTML, because the text is written by whoever writes
+// the document or the service.
 
-function renderInline(text: string, documents?: ReadonlySet<string>): ReactNode[] {
-  return text.split(/(\[[^\]]+\]\((?:doc:[a-z][a-z0-9-]{1,59}|https?:\/\/[^\s)]+)\)|`[^`]+`|\*\*[^*]+\*\*)/).map((part, i) => {
-    if (part.length > 2 && part.startsWith("`") && part.endsWith("`")) return <code key={i}>{part.slice(1, -1)}</code>;
-    if (part.length > 4 && part.startsWith("**") && part.endsWith("**")) return <strong key={i}>{part.slice(2, -2)}</strong>;
-    const link = documents && part.match(/^\[([^\]]+)\]\(doc:([a-z][a-z0-9-]{1,59})\)$/);
-    if (link && documents) return documents.has(link[2])
-      ? <a key={i} href={`#documents/${link[2]}`}>{link[1]}</a>
-      : <span key={i}>{link[1]} (unavailable)</span>;
-    const external = documents && part.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
-    if (external) return <a key={i} href={external[2]} target="_blank" rel="noopener noreferrer">{external[1]}</a>;
-    return part;
-  });
+const InLink = createContext(false);
+
+/** A picture, opened larger by clicking it. One that is a link only follows the link. */
+function Picture({ src, alt, title }: { src: string; alt: string; title?: string }) {
+  const [failed, setFailed] = useState(false);
+  const [large, setLarge] = useState(false);
+  const inLink = useContext(InLink);
+  const button = useRef<HTMLButtonElement>(null);
+  const problem = pictureProblem(src) || (failed ? "The picture could not be loaded" : "");
+  if (problem) return <span className="prose__missing">{problem}{alt && `: ${alt}`}</span>;
+  const from = pictureAddress(src);
+  // The other site is not told the address of this app.
+  const image = <img src={from} alt={alt} title={title} referrerPolicy="no-referrer" loading="lazy" onError={() => setFailed(true)} />;
+  if (inLink) return image;
+  return (
+    <>
+      <button ref={button} type="button" className="prose__picture" aria-label={`Enlarge picture: ${alt}`} onClick={() => setLarge(true)}>
+        {image}
+      </button>
+      {large && createPortal(
+        <dialog className="enlarged" aria-label={alt || "Picture"} ref={(d) => { if (d && !d.open) d.showModal(); }}
+          onClose={() => { setLarge(false); button.current?.focus(); }}>
+          <form method="dialog"><button>Close</button></form>
+          <img src={from} alt={alt} referrerPolicy="no-referrer" />
+        </dialog>,
+        document.body,
+      )}
+    </>
+  );
 }
 
-const cells = (line: string) => line.trim().replace(/^\||\|$/g, "").split("|").map((cell) => cell.trim());
-const ITEM = /^\s*(?:[-*]|\d+\.)\s+/;
-const starts = (line: string) => /^(#{1,6}\s|```|\|)/.test(line) || ITEM.test(line);
+/** Follows a link to a heading of the same text; `go` is the page's own way of doing it. */
+type Sections = { address: (slug: string) => string; go: (slug: string) => void };
 
-export function Markdown({ text, documents, title }: { text: string; documents?: ReadonlySet<string>; title?: string }) {
-  const inline = (value: string) => renderInline(value, documents);
-  const lines = text.split(/\r?\n/);
-  // A document can include its own title. Keep the stored source intact for revision comparisons.
-  const first = lines.findIndex(line => line.trim() !== "");
-  const repeated = title && lines[first]?.match(/^#\s+(.+)$/)?.[1].trim() === title.trim();
-  const sectionDepth = repeated || !lines.some(line => /^#\s/.test(line)) ? 2 : 1;
-  const blocks: ReactNode[] = [];
-  let i = repeated ? first + 1 : 0;
-  const take = (more: (line: string) => boolean) => {
-    const taken: string[] = [];
-    while (i < lines.length && more(lines[i])) taken.push(lines[i++]);
-    return taken;
-  };
-
-  while (i < lines.length) {
-    const line = lines[i];
-    const key = i;
-    const heading = /^(#{1,6})\s+(.*)/.exec(line);
-    if (!line.trim()) {
-      i++;
-    } else if (heading) {
-      i++;
-      const depth = heading[1].length;
-      const Level = documents
-        ? (["h3", "h4", "h5", "h6"] as const)[Math.min(3, Math.max(0, depth - sectionDepth))]
-        : depth === 1 ? "h3" : "h4";
-      blocks.push(<Level key={key}>{inline(heading[2])}</Level>);
-    } else if (line.startsWith("```")) {
-      i++;
-      const code = take((l) => !l.startsWith("```"));
-      i++;
-      blocks.push(<pre key={key}><code>{code.join("\n")}</code></pre>);
-    } else if (line.startsWith("|")) {
-      const rows = take((l) => l.startsWith("|")).filter((l) => !/^\|[\s:|-]+$/.test(l)).map(cells);
-      blocks.push(
-        <Table size="sm" key={key}>
-          <TableHead><TableRow>{rows[0]?.map((cell, c) => <TableHeader key={c}>{inline(cell)}</TableHeader>)}</TableRow></TableHead>
-          <TableBody>
-            {rows.slice(1).map((row, r) => (
-              <TableRow key={r}>{row.map((cell, c) => <TableCell key={c}>{inline(cell)}</TableCell>)}</TableRow>
-            ))}
-          </TableBody>
-        </Table>,
+const components = (documents?: ReadonlySet<string>, sections?: Sections): Components => ({
+  a({ node: _, href = "", children, ...rest }) {
+    const to = link(href, documents);
+    if (to.kind === "text") return <>{children}</>;
+    if (to.kind === "missing") return <span>{children} (unavailable)</span>;
+    const inside = <InLink.Provider value>{children}</InLink.Provider>;
+    if (to.kind === "section") {
+      return (
+        <a href={sections?.address(to.slug) ?? href} onClick={(e) => {
+          e.preventDefault();
+          if (sections) sections.go(to.slug);
+          else findSection(e.currentTarget.closest(".prose"), to.slug)?.scrollIntoView();
+        }}>
+          {inside}
+        </a>
       );
-    } else if (ITEM.test(line)) {
-      const List = /^\s*\d/.test(line) ? "ol" : "ul";
-      const items: string[] = [];
-      for (const l of take((l) => ITEM.test(l) || /^\s+\S/.test(l))) {
-        if (ITEM.test(l)) items.push(l.replace(ITEM, ""));
-        else items[items.length - 1] += " " + l.trim();
-      }
-      blocks.push(<List key={key}>{items.map((item, n) => <li key={n}>{inline(item)}</li>)}</List>);
-    } else {
-      i++;
-      const paragraph = [line, ...take((l) => !!l.trim() && !starts(l))];
-      blocks.push(<p key={key}>{inline(paragraph.join(" "))}</p>);
     }
-  }
-  return <div className="readme">{blocks}</div>;
+    if (to.kind === "document") return <a href={to.href}>{inside}</a>;
+    if (to.kind === "footnote") {
+      // Scrolls by itself: following the address would leave the page.
+      return (
+        <a {...rest} href={href} onClick={(e) => { e.preventDefault(); document.getElementById(to.id)?.scrollIntoView({ block: "center" }); }}>
+          {inside}
+        </a>
+      );
+    }
+    return <a href={to.href} target="_blank" rel="noopener noreferrer">{inside}</a>;
+  },
+  img: ({ src, alt = "", title }) => <Picture key={String(src)} src={String(src ?? "")} alt={alt} title={title} />,
+  pre({ node, ...rest }) {
+    const source = node ? diagramSource(node) : null;
+    return source === null ? <pre {...rest} /> : <Diagram source={source} documents={documents} />;
+  },
+  // A wide table scrolls inside its own frame, also with the keyboard.
+  table: ({ node: _, ...rest }) => (
+    <div className="prose__table" role="region" aria-label="Table" tabIndex={0}><table {...rest} /></div>
+  ),
+});
+
+// doc: and image: are this app's own; every other address is held to react-markdown's safe list.
+const address = (url: string) => (/^(doc|image):/.test(url) ? url : defaultUrlTransform(url));
+
+type Props = { text: string; documents?: ReadonlySet<string>; title?: string; sections?: Sections };
+
+export function Markdown({ text, documents, title, sections }: Props): ReactNode {
+  // Several texts can be on one page, so each has footnote ids of its own.
+  const clobber = `note${useId().replace(/[^a-z0-9]/gi, "")}-`;
+  const codes = documents && [...documents].join(" ");
+  const parts = useMemo(() => components(codes === undefined ? undefined : new Set(codes.split(" ")), sections), [codes, sections]);
+  return (
+    <div className="prose">
+      <ReactMarkdown remarkPlugins={[remarkGfm, [headings, title]]} remarkRehypeOptions={{ clobberPrefix: clobber }}
+        urlTransform={address} components={parts}>
+        {text}
+      </ReactMarkdown>
+    </div>
+  );
 }

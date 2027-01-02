@@ -1,0 +1,302 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Documents - mockup</title>
+<style>
+:root{--p:#161616;--s:#525252;--h:#6f6f6f;--line:#e0e0e0;--link:#0f62fe;--bg:#f4f4f4;--sel:#e8e8e8}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:400 14px/1.43 'IBM Plex Sans',system-ui,sans-serif;color:var(--p);background:var(--bg)}
+a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer;background:none;border:0}
+:focus-visible{outline:2px solid var(--link);outline-offset:-2px}
+svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5}
+
+/* App frame, as in the admin app */
+.top{position:fixed;inset:0 0 auto;height:48px;background:#161616;color:#f4f4f4;display:flex;align-items:center;z-index:5}
+.top button{width:48px;height:48px;display:grid;place-items:center}
+.top b{padding:0 16px;font-weight:600}
+.menu{position:fixed;top:48px;bottom:0;left:0;width:256px;background:#fff;border-right:1px solid var(--line);overflow:hidden auto;z-index:4}
+.menu div{font-size:12px;color:var(--s);text-transform:uppercase;padding:16px 16px 4px;white-space:nowrap}
+.menu a{display:flex;gap:16px;align-items:center;height:32px;padding:0 13px;border-left:3px solid transparent;color:var(--s);font-weight:600;white-space:nowrap}
+.menu a.on{background:var(--sel);border-left-color:var(--link);color:var(--p)}
+main{margin:48px 0 0 256px;padding:16px 24px 0;container:page/inline-size}
+.rail .menu{width:48px}.rail .menu div{visibility:hidden}.rail main{margin-left:48px}
+
+/* Reader: three columns, chosen by the room the reader has, not by the window */
+.reader{display:grid;grid-template-columns:15rem minmax(0,1fr) 13rem;gap:16px;align-items:start}
+.side{position:sticky;top:64px;max-height:calc(100vh - 80px);display:flex;flex-direction:column}
+.pages{background:#fff;border:1px solid var(--line)}
+.search{display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--line);color:var(--h)}
+.search input{border:0;height:40px;flex:1;min-width:0;background:none}
+.treehead{display:flex;align-items:center;justify-content:space-between;padding:4px 4px 4px 12px;font-size:12px;color:var(--h)}
+.treehead button{width:28px;height:28px;display:inline-grid;place-items:center;color:var(--s)}
+.treehead button:hover,.twist:hover{background:var(--sel)}
+.scroll{overflow:auto;padding:0 0 8px;overscroll-behavior:contain}
+.tree,.tree ul,.toc ul{list-style:none}
+.row{display:flex;align-items:flex-start;padding-right:8px;padding-left:calc(var(--d) * 16px + 4px);border-left:3px solid transparent}
+.row:hover{background:var(--bg)}
+.row.on{background:var(--sel);border-left-color:var(--link);font-weight:600}
+.row a{flex:1;color:var(--p);padding:6px 4px;min-width:0;overflow-wrap:break-word}
+.twist{width:24px;height:32px;display:grid;place-items:center;color:var(--s);flex:none}
+.twist svg{transition:transform .11s}.twist[aria-expanded=true] svg{transform:rotate(90deg)}
+.gap{width:24px;flex:none}
+.none{padding:8px 12px;color:var(--h)}
+
+.sheet{background:#fff;border:1px solid var(--line);min-width:0;padding:32px clamp(20px,4cqi,48px) 64px;margin-bottom:16px}
+.crumbs{font-size:12px;color:var(--h)}
+h1{font-size:28px;line-height:1.25;font-weight:400;margin:8px 0 12px}
+.meta{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;font-size:12px;color:var(--h);padding-bottom:16px;border-bottom:1px solid var(--line)}
+.meta button{color:var(--link);margin-left:auto}
+.history{display:none;padding:12px 0;border-bottom:1px solid var(--line)}
+.history select{height:32px;max-width:100%;border:0;border-bottom:1px solid #8d8d8d;background:var(--bg);padding:0 8px}
+.history.open{display:block}
+.toc-inline{display:none;margin-top:16px;border:1px solid var(--line);padding:8px 12px}
+.toc-inline summary{cursor:pointer;color:var(--s);font-weight:600}
+
+.toc{font-size:13px;overflow:auto}
+.toc p{font-size:12px;color:var(--h);padding:8px 12px}
+.toc a,.toc-inline a{display:block;color:var(--s);padding:4px 12px;border-left:2px solid var(--line)}
+.toc a.l3,.toc-inline a.l3{padding-left:24px}
+.toc a.on{border-left-color:var(--link);color:var(--p);font-weight:600}
+.toc-inline ul{list-style:none;margin-top:8px}
+
+/* Prose: one set of rules for all Markdown */
+.prose{font-size:16px;line-height:1.6;padding-top:20px;overflow-wrap:break-word}
+.prose>*{max-width:72ch}
+.prose>*+*{margin-top:16px}
+.prose h2,.prose h3,.prose h4{line-height:1.3;font-weight:600;scroll-margin-top:64px}
+.prose h2{font-size:22px;margin-top:40px}.prose h3{font-size:18px;margin-top:32px}.prose h4{font-size:16px;margin-top:24px}
+.prose :is(h2,h3,h4)+*{margin-top:12px}
+.prose :is(ul,ol){padding-left:24px}
+.prose li+li,.prose li>:is(ul,ol){margin-top:6px}
+.prose code{font:14px 'IBM Plex Mono',ui-monospace,monospace;background:var(--bg);padding:1px 4px}
+.prose pre{background:var(--bg);padding:16px;overflow:auto;line-height:1.5}.prose pre code{padding:0;background:none}
+.prose blockquote{border-left:3px solid var(--line);padding-left:16px;color:var(--s)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:32px 0}
+
+/* A table takes the sheet's whole width, then scrolls; shadows say there is more to one side */
+.prose>.table{max-width:100%;border:1px solid var(--line);overflow:auto;width:fit-content;font-size:14px;line-height:1.45;
+ background:linear-gradient(90deg,#fff 30%,#fff0) left/40px 100% no-repeat local,linear-gradient(270deg,#fff 30%,#fff0) right/40px 100% no-repeat local,
+ linear-gradient(90deg,#0003,#0000) left/12px 100% no-repeat scroll,linear-gradient(270deg,#0003,#0000) right/12px 100% no-repeat scroll}
+table{border-collapse:collapse}
+th,td{text-align:left;vertical-align:top;padding:8px 12px;border-bottom:1px solid var(--line);min-width:7rem;max-width:22rem}
+td:first-child,th:first-child{min-width:5rem}
+th{font-weight:600;border-bottom-color:#8d8d8d}
+tr:last-child td{border-bottom:0}
+td code{white-space:nowrap}
+
+/* Mermaid: fits the width, never below three quarters of its own size, then scrolls */
+.prose>.diagram{max-width:100%;border:1px solid var(--line)}
+.bar{display:flex;justify-content:flex-end;gap:4px;border-bottom:1px solid var(--line);padding:4px 8px;font-size:12px}
+.bar span{margin-right:auto;color:var(--h);align-self:center}.bar button{color:var(--link);padding:4px 8px}
+.canvas{overflow:auto;padding:16px;text-align:center}
+.canvas svg{width:100%;height:auto;stroke-width:1;fill:initial;stroke:initial}
+.prose .diagram pre{margin:0;display:none}.diagram.source pre{display:block}.diagram.source .canvas{display:none}
+.diagram .error{display:none;padding:8px 16px;background:#fff1f1;color:#a2191f;font-size:14px}.diagram.failed .error{display:block}
+dialog{margin:auto;width:95vw;height:90vh;border:1px solid var(--line);padding:0}
+dialog::backdrop{background:#0008}
+dialog .bar{position:sticky;top:0;left:0;background:#fff}
+dialog .canvas{overflow:visible}
+
+.show-pages{display:none}
+.nopages .reader{grid-template-columns:minmax(0,1fr) 13rem}.nopages .pages{display:none}
+.nopages .show-pages{display:inline-flex;gap:8px;align-items:center;margin-bottom:12px;color:var(--link)}
+
+/* Medium: contents move into the page */
+@container page (max-width:64rem){
+ .reader{grid-template-columns:14rem minmax(0,1fr)}
+ .nopages .reader{grid-template-columns:minmax(0,1fr)}
+ .toc{display:none}.toc-inline{display:block}
+}
+/* Narrow: the tree moves behind a button */
+@container page (max-width:44rem){
+ .reader,.nopages .reader{grid-template-columns:minmax(0,1fr)}
+ .pages{display:none}
+ .show-pages,.nopages .show-pages{display:inline-flex;gap:8px;align-items:center;margin-bottom:12px;color:var(--link)}
+ .overlay .pages{display:flex;position:fixed;top:48px;bottom:0;right:0;width:min(20rem,85vw);max-height:none;z-index:6;box-shadow:-4px 0 12px #0003}
+}
+@media (max-width:66rem){main,.rail main{margin-left:48px}.menu{width:48px}.menu div{visibility:hidden}body:not(.rail) .menu{width:256px}body:not(.rail) .menu div{visibility:visible}}
+</style></head><body>
+
+<header class="top">
+ <button id="menu" aria-label="Collapse or expand menu"><svg viewBox="0 0 16 16"><path d="M2 4h12M2 8h12M2 12h12"/></svg></button><b>Veridia HQ</b>
+</header>
+<nav class="menu" aria-label="Menu"></nav>
+
+<main>
+<div class="reader">
+ <aside class="side pages" aria-label="Pages">
+  <label class="search"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3.5 3.5"/></svg><input id="find" placeholder="Search documents" aria-label="Search documents"></label>
+  <div class="treehead"><span>Pages</span><span>
+   <button id="all" title="Expand all" aria-label="Expand all"><svg viewBox="0 0 16 16"><path d="m4 6 4-4 4 4M4 10l4 4 4-4"/></svg></button>
+   <button id="fold" title="Collapse all" aria-label="Collapse all"><svg viewBox="0 0 16 16"><path d="m4 2 4 4 4-4M4 14l4-4 4 4"/></svg></button>
+   <button id="hide" title="Hide pages" aria-label="Hide pages"><svg viewBox="0 0 16 16"><path d="m10 3-5 5 5 5"/></svg></button></span></div>
+  <div class="scroll" id="tree"></div>
+ </aside>
+
+ <div style="min-width:0">
+  <button class="show-pages" id="show"><svg viewBox="0 0 16 16"><path d="M2 3h12v10H2zM6 3v10"/></svg>Pages</button>
+  <article class="sheet">
+   <nav class="crumbs" id="crumbs" aria-label="Breadcrumb"></nav>
+   <h1 id="title"></h1>
+   <div class="meta"><span>Version 4</span><span>Updated 2 Jan 2027, 15:32</span><span>“Add table rules”</span><button id="hist" aria-expanded="false">Revision history</button></div>
+   <div class="history" id="history"><select aria-label="Compare with current"><option>Current · v4</option><option>v3 · 1 Jan 2027 · Reword lists</option></select></div>
+   <details class="toc-inline"><summary>On this page</summary><ul id="toc2"></ul></details>
+   <div class="prose" id="body">
+    <p>Read this before building or reviewing a screen. It links to <a href="#product">Product principles</a> for the reasons behind the rules.</p>
+    <h2>Layout</h2>
+    <p>Every page has one job. Put what the person came to do first, and what explains it after.</p>
+    <ul><li>One toolbar row for each view.</li><li>Open a chosen row in a drawer:<ul><li>close it with <code>Esc</code> or ✕;</li><li>keep the list where it was.</li></ul></li><li>Keep filters in the address.</li></ul>
+    <h3>Spacing</h3>
+    <p>Use the 8px scale. Related things sit close, and separate groups get room.</p>
+    <blockquote>If a screen needs a paragraph to explain it, change the screen first.</blockquote>
+    <h2>Tables</h2>
+    <p>A wide table scrolls inside its own frame. The page itself never scrolls sideways.</p>
+    <div class="table" tabindex="0"><table>
+     <thead><tr><th>Element</th><th>When to use</th><th>Do</th><th>Do not</th><th>Keyboard</th><th>Component</th><th>Owner</th></tr></thead>
+     <tbody>
+      <tr><td>Table</td><td>Many records compared by the same fields</td><td>Align numbers to the end</td><td>Nest a table inside a table</td><td>Arrow keys move between rows</td><td><code>DataTable size="sm"</code></td><td>Design</td></tr>
+      <tr><td>Drawer</td><td>Details of one record while the list stays</td><td>Keep the row marked</td><td>Open a second drawer on top</td><td><code>Esc</code> closes</td><td><code>Drawer.tsx</code></td><td>Design</td></tr>
+      <tr><td>Dialog</td><td>A choice that must be made before going on</td><td>Name the action on the button</td><td>Use for reading</td><td><code>Tab</code> stays inside</td><td><code>Modal</code></td><td>Design</td></tr>
+     </tbody></table></div>
+    <h2>Saving a page</h2>
+    <p>Diagrams are written as a <code>mermaid</code> code block.</p>
+    <div class="diagram"><pre><code>flowchart LR
+  A[Agent writes page] --> B{Version as expected?}
+  B -- yes --> C[Save new revision]
+  B -- no --> D[Return current version]
+  D --> E[Read and merge] --> A
+  C --> F[Record in change log] --> G[Shown in Admin]</code></pre></div>
+    <div class="diagram"><pre><code>sequenceDiagram
+  Agent->>MCP: document_save
+  MCP->>Backend: POST /api/documents
+  Backend-->>MCP: version 5
+  MCP-->>Agent: saved</code></pre></div>
+    <p>A diagram with a mistake shows the reason and its source, and the rest of the page still reads.</p>
+    <div class="diagram"><pre><code>flowchart LR
+  A[Unclosed --> B</code></pre></div>
+    <h2>Writing</h2>
+    <ol><li>Use the words the user uses.</li><li>Say what happens when a button is pressed.</li></ol>
+    <h3>Errors</h3>
+    <p>Say what went wrong and what to do next.</p>
+    <pre><code># comments in code stay code, not headings
+documents.save({ code: "ui-guidelines", expectedVersion: 3 })</code></pre>
+    <hr>
+    <h2>Checks before release</h2>
+    <p>Test every screen with keyboard navigation, at a narrow width, and with the menu both open and closed.</p>
+    <h3>Accessibility</h3>
+    <p>Colour never carries meaning on its own.</p>
+    <h3>Performance</h3>
+    <p>A list of a thousand rows must stay usable.</p>
+   </div>
+  </article>
+ </div>
+
+ <aside class="side toc" aria-label="On this page"><p>On this page</p><ul id="toc" class="scroll"></ul></aside>
+</div>
+</main>
+<dialog id="zoom" aria-label="Diagram"><div class="bar"><button id="shut">Close</button></div><div class="canvas"></div></dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const PAGES = [
+ ["agent","Agent instructions",null],["product","Product principles",null],["customers","Who the users are","product"],
+ ["engineering","Engineering principles",null],["data","Data model rules","engineering"],["migrations","Writing a migration","data"],["services","Service code","engineering"],
+ ["ui","UI guidelines",null],["layout","Page layout and navigation","ui"],["forms","Forms and validation","ui"],["dates","Dates, numbers and money","forms"],
+ ["runbooks","Runbooks",null],["upgrade","Upgrading a box","runbooks"]
+];
+const page = c => PAGES.find(p => p[0] === c), kids = c => PAGES.filter(p => p[2] === c);
+const path = c => page(c)[2] ? [...path(page(c)[2]), c] : [c];
+
+// Remembered in this browser
+const load = (k, d) => JSON.parse(localStorage.getItem("mock.documents." + k)) ?? d;
+const save = (k, v) => localStorage.setItem("mock.documents." + k, JSON.stringify(v));
+let open = new Set(load("open", ["ui"])), current = "ui";
+
+const chevron = '<svg viewBox="0 0 16 16"><path d="m6 4 4 4-4 4"/></svg>';
+function row([c, title], d, branch) {
+  return `<div class="row${c === current ? " on" : ""}" style="--d:${d}">` +
+    (branch ? `<button class="twist" data-c="${c}" aria-expanded="${open.has(c)}" aria-label="Expand ${title}">${chevron}</button>` : '<span class="gap"></span>') +
+    `<a href="#${c}"${c === current ? ' aria-current="page"' : ""}>${title}</a></div>`;
+}
+const list = (parent, d) => "<ul>" + kids(parent).map(p => {
+  const branch = kids(p[0]).length;
+  return "<li>" + row(p, d, branch) + (branch && open.has(p[0]) ? list(p[0], d + 1) : "") + "</li>";
+}).join("") + "</ul>";
+
+function tree() {
+  const q = $("find").value.trim().toLowerCase(), at = $("tree").scrollTop;
+  $("tree").innerHTML = !q ? `<div class="tree">${list(null, 0)}</div>` :
+    PAGES.filter(p => p[1].toLowerCase().includes(q)).map(p => row(p, 0, false)).join("") || '<p class="none">No matching documents.</p>';
+  $("tree").scrollTop = at;
+}
+function remember() { save("open", [...open]); tree(); }
+
+function show() {
+  current = page(location.hash.slice(1)) ? location.hash.slice(1) : "ui";
+  path(current).slice(0, -1).forEach(c => open.add(c));
+  $("title").textContent = page(current)[1];
+  $("crumbs").innerHTML = ["Documents", ...path(current).slice(0, -1).map(c => `<a href="#${c}">${page(c)[1]}</a>`)].join(" / ");
+  document.body.classList.remove("overlay"); remember(); scrollTo(0, 0);
+}
+
+$("tree").onclick = e => {
+  const b = e.target.closest(".twist"); if (!b) return;
+  open.delete(b.dataset.c) || open.add(b.dataset.c); remember();
+  document.querySelector(`.twist[data-c="${b.dataset.c}"]`).focus();
+};
+$("all").onclick = () => { open = new Set(PAGES.filter(p => kids(p[0]).length).map(p => p[0])); remember(); };
+$("fold").onclick = () => { open.clear(); remember(); };
+$("find").oninput = tree;
+$("hide").onclick = () => { if (document.body.classList.contains("overlay")) return document.body.classList.remove("overlay"); document.body.classList.add("nopages"); save("hidden", true); };
+$("show").onclick = () => { if (document.querySelector("main").clientWidth < 752) return document.body.classList.add("overlay"); document.body.classList.remove("nopages"); save("hidden", false); };
+$("menu").onclick = () => document.body.classList.toggle("rail");
+$("hist").onclick = () => $("hist").setAttribute("aria-expanded", $("history").classList.toggle("open"));
+document.body.classList.toggle("nopages", load("hidden", false));
+document.body.classList.toggle("rail", innerWidth < 1056);
+
+document.querySelector(".menu").innerHTML = [["Product",["Overview","Requirements"]],["Build",["Data model","Processes","Services"]],["Docs",["Documents","Specification","User guide"]],["Activity",["Changes"]]]
+ .map(([g, t]) => `<div>${g}</div>` + t.map(n => `<a href="#ui" class="${n === "Documents" ? "on" : ""}" title="${n}"><svg viewBox="0 0 16 16"><path d="M4 2h6l3 3v9H4zM10 2v3h3"/></svg>${n}</a>`).join("")).join("");
+
+// On this page
+const heads = [...document.querySelectorAll("#body h2, #body h3")];
+heads.forEach((h, i) => h.id = "s" + i);
+const links = heads.map((h, i) => `<li><a data-s="s${i}" href="#" class="${h.tagName === "H3" ? "l3" : ""}">${h.textContent}</a></li>`).join("");
+$("toc").innerHTML = $("toc2").innerHTML = links;
+addEventListener("click", e => { const s = e.target.dataset?.s; if (s) { e.preventDefault(); $(s).scrollIntoView({behavior: "smooth"}); } });
+function spy() {
+  const here = heads.filter(h => h.getBoundingClientRect().top < 120).pop() ?? heads[0];
+  document.querySelectorAll("#toc a").forEach(a => a.classList.toggle("on", a.dataset.s === here.id));
+}
+addEventListener("scroll", spy, {passive: true});
+addEventListener("hashchange", show);
+show(); spy();
+</script>
+<script type="module">
+// The app would bundle Mermaid itself and load it only for a page with a diagram.
+import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@13.0.0/dist/mermaid.esm.min.mjs";
+mermaid.initialize({startOnLoad: false, securityLevel: "strict", theme: "neutral", suppressErrorRendering: true,
+  flowchart: {useMaxWidth: false}, sequence: {useMaxWidth: false}});
+const zoom = document.getElementById("zoom");
+document.getElementById("shut").onclick = () => zoom.close();
+let n = 0;
+for (const box of document.querySelectorAll(".diagram")) {
+  const source = box.textContent.trim();
+  box.insertAdjacentHTML("afterbegin", '<div class="bar"><span>Diagram</span><button class="src">Show source</button><button class="big">Enlarge</button></div><div class="error"></div><div class="canvas"></div>');
+  const canvas = box.querySelector(".canvas"), src = box.querySelector(".src"), big = box.querySelector(".big");
+  src.onclick = () => src.textContent = box.classList.toggle("source") ? "Show diagram" : "Show source";
+  try {
+    canvas.innerHTML = (await mermaid.render("mermaid" + n++, source)).svg;
+    const svg = canvas.firstElementChild, width = svg.viewBox.baseVal.width;
+    svg.removeAttribute("height");
+    Object.assign(svg.style, {maxWidth: width + "px", minWidth: width * .75 + "px"});
+    big.onclick = () => {
+      const copy = canvas.innerHTML;
+      zoom.querySelector(".canvas").innerHTML = copy;
+      Object.assign(zoom.querySelector("svg").style, {width: width * 1.25 + "px", maxWidth: "none"});
+      zoom.showModal();
+    };
+  } catch (e) {
+    box.classList.add("failed", "source"); src.remove(); big.remove();
+    box.querySelector(".error").textContent = "This diagram could not be drawn: " + e.message.split("\n")[0];
+  }
+}
+</script>
+</body></html>

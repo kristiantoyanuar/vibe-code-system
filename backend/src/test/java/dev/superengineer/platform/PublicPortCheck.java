@@ -54,6 +54,9 @@ final class PublicPortCheck {
         expect(open, "GET", "/api/appearance/images/" + "0".repeat(64), 404);
         expect(open, "POST", "/api/appearance/images", 404);
         expect(open, "GET", "/api/appearance/images/../versions", 404);
+        expect(open, "POST", "/api/document-images", 404);
+        expect(open, "GET", "/api/document-images/" + "0".repeat(64), 404);
+        expect(open, "PUT", "/api/document-images/upload/" + "0".repeat(64), 404);
         expect(open, "GET", "/api/menu", 401);
         expect(open, "GET", "/api/auth/me", 401);
         expect(open, "POST", "/api/auth/login", 401);

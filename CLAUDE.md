@@ -56,6 +56,10 @@ change under day headings, entries grouped by object with titles and created/cha
 text; the same list (`ChangeList.tsx`) is in the requirement drawer and on a release; rules in `changeRules.ts`, checked by
 `checks/changes.check.ts`; `/api/changes` entries gained `title`. Every admin page now has the
 grey background with white tables, fields and sheets (`style.scss`).
+Documents reader (`docs/documents-reader-plan.md`, 2027-01-02, awaits review): Docs → Documents renders with
+`react-markdown` (also user guide, technical reference, service READMEs), draws Mermaid, shows pictures (`https`, or
+stored: `V34`, `document_image_save`, public `PUT /api/document-images/upload/<token>`, no install password), keeps the
+tree's open branches and has a floating, pinnable "On this page". A real `curl` upload to a running box is not tried.
 Ahead of step 2: `docs/requirements-organisation-design.md` (change record, `depends_on`, priority and
 release and the admin tree with a Changes tab done 2026-11-27). The user has another agent working on GL content
 and the data model, so check recent changes before restarting the box.

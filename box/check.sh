@@ -11,6 +11,10 @@ if command -v node >/dev/null; then
   node admin-frontend/checks/changes.check.ts 2>&1 | grep -E '^FAILED| checks, ' || { echo "changes.check.ts failed"; exit 1; }
   echo "== coverage.check.ts"
   node admin-frontend/checks/coverage.check.ts 2>&1 | grep -E '^FAILED| checks, ' || { echo "coverage.check.ts failed"; exit 1; }
+  echo "== markdown.check.ts"
+  node admin-frontend/checks/markdown.check.ts 2>&1 | grep -E '^FAILED| checks, ' || { echo "markdown.check.ts failed"; exit 1; }
+  echo "== tree.check.ts"
+  node admin-frontend/checks/tree.check.ts 2>&1 | grep -E '^FAILED| checks, ' || { echo "tree.check.ts failed"; exit 1; }
   echo "== lifecycle.check.ts"
   node admin-frontend/checks/lifecycle.check.ts 2>&1 | grep -E '^FAILED| checks, ' || { echo "lifecycle.check.ts failed"; exit 1; }
   echo "== screens.check.ts"
