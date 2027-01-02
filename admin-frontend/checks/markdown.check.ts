@@ -28,6 +28,7 @@ same(levels("Guide"), [], "no headings");
 
 const documents = new Set(["layout"]);
 same(link("doc:layout", documents), { kind: "document", href: "#documents/layout" }, "document link");
+same(link("doc:layout", documents, "#guide"), { kind: "document", href: "#guide/layout" }, "link between guide pages");
 same(link("doc:gone", documents), { kind: "missing" }, "missing document");
 same(link("doc:layout"), { kind: "text" }, "document link outside the workspace");
 same(link("https://example.com", documents), { kind: "external", href: "https://example.com" }, "web link");

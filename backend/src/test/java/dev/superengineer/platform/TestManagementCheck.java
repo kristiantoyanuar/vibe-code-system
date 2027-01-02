@@ -210,6 +210,9 @@ final class TestManagementCheck {
             post("/api/docs", Map.of("code", "counting", "title", "Counting", "body", "# Count\n\nPress count.", "reason", "x"), 400);
             post("/api/docs", Map.of("code", "counting", "title", "Counting", "body", "Press count.",
                     "requirements", List.of("FR-01"), "reason", "first"), 200);
+            check("search finds a page by its text, whatever the case",
+                    get("/api/docs?text=PRESS").get(0).get("code").asText().equals("counting"), "");
+            check("and finds nothing that is not there", get("/api/docs?text=zzz").size() == 0, "");
             JsonNode page = get("/api/docs/counting");
             check("a saved page is current", page.get("status").asText().equals("current") && page.get("body").asText().equals("Press count."), page);
             check("and nothing is missing", get("/api/docs").get("missing").size() == 0, "");
@@ -220,6 +223,50 @@ final class TestManagementCheck {
                     get("/api/docs").get("pages").get(0).get("status").asText().equals("out of date"), get("/api/docs"));
             post("/api/docs", Map.of("code", "counting", "expectedVersion", 1, "reason", "checked"), 200);
             check("saving it again records the new version", get("/api/docs/counting").get("status").asText().equals("current"), "");
+            JsonNode old = get("/api/docs/counting?version=1");
+            check("an old version is read as it was saved", old.get("version").asInt() == 1
+                    && old.get("body").asText().equals("Press count.") && !old.has("status"), old);
+            JsonNode saved = get("/api/docs/counting/versions");
+            check("the versions are listed, newest first, without their text", saved.size() == 2
+                    && saved.get(0).get("version").asInt() == 2 && !saved.get(0).has("body")
+                    && saved.get(0).get("reason").asText().equals("checked"), saved);
+            answer("no such version", send("/api/docs/counting?version=9", null), 404);
+            Map<String, Object> indonesian = new java.util.HashMap<>(Map.of("code", "counting", "language", "id",
+                    "title", "Menghitung", "body", "Tekan hitung.", "sourceVersion", 2, "reason", "translated"));
+            answer("no translation yet", send("/api/docs/counting?language=id", null), 404);
+            indonesian.put("requirements", List.of("FR-01"));
+            post("/api/docs", indonesian, 400);
+            indonesian.remove("requirements");
+            indonesian.put("sourceVersion", 3);
+            post("/api/docs", indonesian, 400);
+            indonesian.put("sourceVersion", 2);
+            indonesian.put("language", "fr");
+            post("/api/docs", indonesian, 400);
+            indonesian.put("language", "id");
+            post("/api/docs", indonesian, 200);
+            JsonNode translated = get("/api/docs/counting?language=id");
+            check("a translation is read in its language, with the page's requirements",
+                    translated.get("body").asText().equals("Tekan hitung.") && translated.get("version").asInt() == 1
+                            && translated.get("translation").asText().equals("current")
+                            && translated.get("requirements").has("FR-01"), translated);
+            check("the main text is untouched", get("/api/docs/counting").get("body").asText().equals("Press count.")
+                    && get("/api/docs/counting/versions").size() == 2, "");
+            check("search looks in one language", get("/api/docs?text=tekan&language=id").size() == 1
+                    && get("/api/docs?text=tekan").size() == 0, "");
+            post("/api/docs", Map.of("code", "counting", "expectedVersion", 2, "reason", "checked again"), 200);
+            check("checking the main page again leaves the translation current", get("/api/docs").get("pages").get(0)
+                    .get("translations").get("id").get("status").asText().equals("current"), get("/api/docs"));
+            post("/api/docs", Map.of("code", "counting", "expectedVersion", 3, "body", "Press count twice.",
+                    "reason", "x"), 200);
+            check("a change of the main text puts it behind",
+                    get("/api/docs/counting?language=id").get("translation").asText().equals("behind"), "");
+            post("/api/docs", Map.of("code", "counting", "language", "id", "sourceVersion", 4, "reason", "x"), 409);
+            post("/api/docs", Map.of("code", "counting", "language", "id", "expectedVersion", 1, "sourceVersion", 4,
+                    "body", "Tekan hitung dua kali.", "reason", "x"), 200);
+            check("and translating it again makes it current", get("/api/docs/counting?language=id").get("translation")
+                    .asText().equals("current") && get("/api/docs/counting/versions?language=id").size() == 2, "");
+            check("the change record has the translation",
+                    get("/api/changes?kind=guide").toString().contains("page.id.md"), "");
             post("/api/docs", Map.of("code", "gone", "title", "Gone", "body", "x", "requirements", List.of("FR-01"), "reason", "x"), 200);
             post("/api/docs/gone/remove", Map.of("reason", "not needed"), 200);
             check("the change record has the page", get("/api/changes?kind=guide").toString().contains("page.md"), "");

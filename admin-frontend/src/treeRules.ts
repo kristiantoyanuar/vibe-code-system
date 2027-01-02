@@ -1,4 +1,4 @@
-// The page tree of the documents (docs/documents-reader-plan.md): which branches are open. Pure functions, checked by
+// The page tree of the documents and the user guide (docs/documents-reader-plan.md): which branches are open. Pure functions, checked by
 // admin-frontend/checks/tree.check.ts.
 
 export type Branch = { code: string; parent: string | null };
@@ -22,4 +22,24 @@ export function kept(text: string | null): string[] {
   } catch {
     return [];
   }
+}
+
+/** A line of the tree: a page, or a group of pages when it has no address. */
+export type TreeNode = { key: string; title: string; href?: string; note?: string; children: TreeNode[] };
+
+/** The lines that have lines under them. */
+export const branchesOf = (nodes: TreeNode[]): string[] =>
+  nodes.flatMap((n) => (n.children.length ? [n.key, ...branchesOf(n.children)] : []));
+
+/** The keys of the lines above one, outermost first; none when it is not in the tree. */
+export function wayTo(nodes: TreeNode[], key: string): string[] {
+  const search = (items: TreeNode[]): string[] | null => {
+    for (const n of items) {
+      if (n.key === key) return [];
+      const below = search(n.children);
+      if (below) return [n.key, ...below];
+    }
+    return null;
+  };
+  return search(nodes) ?? [];
 }

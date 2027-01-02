@@ -2347,7 +2347,7 @@
   {
     "name": "doc_list",
     "title": "doc_list",
-    "description": "The user guide's pages (without their text) with status current or out of date, and missing: agreed functional requirements that no page names.",
+    "description": "The user guide's pages (without their text) with status current or out of date, each with its translations (status current or behind); the languages, one of them main; and missing: agreed functional requirements that no page names.",
     "inputSchema": {
       "type": "object",
       "properties": {},
@@ -2364,13 +2364,22 @@
   {
     "name": "doc_get",
     "title": "doc_get",
-    "description": "One guide page: its Markdown, the requirement versions it was written against, and which of them have changed since.",
+    "description": "One guide page: its Markdown, the requirement versions it was written against, and which of them have changed since. With version, the page as that version saved it, with the reason; versions count from 1 to the current one. With language, that translation, with translation current or behind.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "code": {
           "type": "string",
           "description": "Page code"
+        },
+        "version": {
+          "type": "integer",
+          "format": "int32",
+          "description": "An older version; omit for the current one"
+        },
+        "language": {
+          "type": "string",
+          "description": "Language code from doc_list; omit for the main one"
         }
       },
       "required": [
@@ -2388,7 +2397,7 @@
   {
     "name": "doc_save",
     "title": "doc_save",
-    "description": "Create a user guide page or save its next version. The guide tells the people who use the application how to do each task: write it in their words, after checking what the application really does. requirements are the codes the page explains; their current versions are recorded, so saving again says the page was checked against them. For an existing page give expectedVersion; what is left out stays. Show the user the text before saving.",
+    "description": "Create a user guide page or save its next version. The guide tells the people who use the application how to do each task: write it in their words, after checking what the application really does. requirements are the codes the page explains; their current versions are recorded, so saving again says the page was checked against them. For an existing page give expectedVersion; what is left out stays. Show the user the text before saving. Without language the main language is saved. A translation (language) needs an existing page, takes only title and body, and needs sourceVersion; expectedVersion is then the translation's own version. After changing the main text, offer to update the translations.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -2411,7 +2420,7 @@
         },
         "body": {
           "type": "string",
-          "description": "Markdown: headings, paragraphs, lists, tables, code"
+          "description": "Markdown, as the admin app shows it: headings, lists, tables, code, ```mermaid blocks for diagrams and charts (flowchart, sequence, pie, xychart-beta), pictures as https addresses or stored with document_image_save, links to another guide page as [text](doc:page-code) and to a heading of this page as [text](#heading-name)"
         },
         "requirements": {
           "type": "array",
@@ -2428,6 +2437,15 @@
         "reason": {
           "type": "string",
           "description": "What changed and why"
+        },
+        "language": {
+          "type": "string",
+          "description": "Language code from doc_list; omit for the main one"
+        },
+        "sourceVersion": {
+          "type": "integer",
+          "format": "int32",
+          "description": "For a translation: the main language version it was translated from or checked against"
         }
       },
       "required": [
@@ -2942,7 +2960,7 @@
   {
     "name": "document_image_save",
     "title": "document_image_save",
-    "description": "Store a picture for document pages and get the Markdown that shows it, ![description](image:<id>). For a file (a screenshot, a photo), give no arguments: the answer has an uploadPath. Send the file there within 10 minutes, once, with: curl -T FILE '<address><uploadPath>', where <address> is the scheme, host and port of this MCP server's URL (what comes before /mcp). No password is needed for that address. The upload's answer holds the Markdown. A drawing you write yourself can be given as svg. PNG, JPEG, GIF, WebP or SVG, at most 5000000 bytes. Pictures cannot be removed.",
+    "description": "Store a picture for document and user guide pages and get the Markdown that shows it, ![description](image:<id>). For a file (a screenshot, a photo), give no arguments: the answer has an uploadPath. Send the file there within 10 minutes, once, with: curl -T FILE '<address><uploadPath>', where <address> is the scheme, host and port of this MCP server's URL (what comes before /mcp). No password is needed for that address. The upload's answer holds the Markdown. A drawing you write yourself can be given as svg. PNG, JPEG, GIF, WebP or SVG, at most 5000000 bytes. Pictures cannot be removed.",
     "inputSchema": {
       "type": "object",
       "properties": {

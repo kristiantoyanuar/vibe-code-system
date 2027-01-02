@@ -8,14 +8,14 @@ import { link } from "./markdownRules";
 
 let drawn = 0;
 
-async function draw(source: string, documents?: ReadonlySet<string>): Promise<{ svg: string; width: number }> {
+async function draw(source: string, documents?: ReadonlySet<string>, base?: string): Promise<{ svg: string; width: number }> {
   const mermaid = (await import("mermaid")).default;
   mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: "neutral", suppressErrorRendering: true });
   const { svg } = await mermaid.render(`diagram${++drawn}`, source);
   const picture = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
   // A link in a diagram is held to the same rules as a link in the text.
   for (const a of picture.querySelectorAll("a")) {
-    const to = link(a.getAttribute("href") ?? a.getAttribute("xlink:href") ?? "", documents);
+    const to = link(a.getAttribute("href") ?? a.getAttribute("xlink:href") ?? "", documents, base);
     a.removeAttribute("href");
     a.removeAttribute("xlink:href");
     if (to.kind === "document" || to.kind === "external") a.setAttribute("href", to.href);
@@ -28,7 +28,7 @@ async function draw(source: string, documents?: ReadonlySet<string>): Promise<{ 
   return { svg: new XMLSerializer().serializeToString(picture), width };
 }
 
-export function Diagram({ source, documents }: { source: string; documents?: ReadonlySet<string> }) {
+export function Diagram({ source, documents, base }: { source: string; documents?: ReadonlySet<string>; base?: string }) {
   const [result, setResult] = useState<{ source: string; svg?: string; width?: number; error?: string }>();
   const [asText, setAsText] = useState(false);
   const [large, setLarge] = useState(false);
@@ -38,11 +38,11 @@ export function Diagram({ source, documents }: { source: string; documents?: Rea
 
   useEffect(() => {
     let current = true;
-    draw(source, codes === undefined ? undefined : new Set(codes.split(" ")))
+    draw(source, codes === undefined ? undefined : new Set(codes.split(" ")), base)
       .then((done) => current && setResult({ source, ...done }))
       .catch((error: Error) => current && setResult({ source, error: error.message.split("\n")[0] }));
     return () => { current = false; };
-  }, [source, codes]);
+  }, [source, codes, base]);
 
   const shown = result?.source === source ? result : undefined;
   const size = { "--width": `${shown?.width}px` } as CSSProperties;

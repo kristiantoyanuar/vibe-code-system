@@ -301,9 +301,9 @@ impl Server {
             }
 
             "doc_list" => api.get("/api/docs".into()).await,
-            "doc_get" => api.get(at("/api/docs/{}", &["code"])?).await,
+            "doc_get" => api.get(query(at("/api/docs/{}", &["code"])?, a, &["version", "language"])).await,
             "doc_save" => {
-                let names = ["code", "title", "module", "position", "body", "requirements", "expectedVersion", "reason"];
+                let names = ["code", "title", "module", "position", "body", "requirements", "expectedVersion", "reason", "language", "sourceVersion"];
                 api.post("/api/docs", pick(a, &names)).await
             }
             "doc_remove" => api.post(at("/api/docs/{}/remove", &["code"])?, pick(a, &["reason"])).await,

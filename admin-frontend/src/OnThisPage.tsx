@@ -1,5 +1,5 @@
 import { ListBulleted, Pin, PinFilled } from "@carbon/icons-react";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 
 // The sections of the page being read. The list floats at the right and shows while the page scrolls or the pointer
 // is on it; pinned, it stays beside the text; where the reader is narrow it is folded into the top of the page
@@ -30,6 +30,46 @@ export function useSections(root: RefObject<HTMLElement | null>, drawn: string |
   }, [drawn]);
 
   return { sections, current };
+}
+
+/**
+ * Links to the sections of the page at `href`, and the going to the one the address names (`at`). `drawn` is the
+ * page's text once it is there.
+ */
+export function useSectionLinks(root: RefObject<HTMLElement | null>, href: string, at: string | null, loaded: boolean) {
+  const links = useMemo(() => {
+    const address = (slug: string) => `${href}${href.includes("?") ? "&" : "?"}at=${encodeURIComponent(slug)}`;
+    return {
+      address,
+      go: (slug: string) => {
+        const heading = findSection(root.current, slug);
+        if (!heading) return;
+        // The address can be copied, without making a step for the Back button.
+        window.history.replaceState(null, "", address(slug));
+        heading.scrollIntoView();
+        heading.focus({ preventScroll: true });
+      },
+    };
+  }, [root, href]);
+  // An address naming a section goes there. Pictures and diagrams above it may still be growing, so it is held
+  // there for a moment, until the person does something.
+  useEffect(() => {
+    const article = root.current;
+    if (!at || !article) return;
+    const go = () => findSection(article, at)?.scrollIntoView();
+    const sizes = new ResizeObserver(go);
+    sizes.observe(article);
+    const done = () => sizes.disconnect();
+    const events = ["wheel", "touchstart", "keydown", "pointerdown"];
+    events.forEach(e => addEventListener(e, done, { once: true, passive: true }));
+    const timer = setTimeout(done, 3000);
+    return () => {
+      done();
+      clearTimeout(timer);
+      events.forEach(e => removeEventListener(e, done));
+    };
+  }, [at, loaded]);
+  return links;
 }
 
 type Props = { sections: Section[]; current: string; address: (slug: string) => string; choose: (slug: string) => void };

@@ -43,9 +43,9 @@ function Picture({ src, alt, title }: { src: string; alt: string; title?: string
 /** Follows a link to a heading of the same text; `go` is the page's own way of doing it. */
 type Sections = { address: (slug: string) => string; go: (slug: string) => void };
 
-const components = (documents?: ReadonlySet<string>, sections?: Sections): Components => ({
+const components = (documents?: ReadonlySet<string>, sections?: Sections, base?: string): Components => ({
   a({ node: _, href = "", children, ...rest }) {
-    const to = link(href, documents);
+    const to = link(href, documents, base);
     if (to.kind === "text") return <>{children}</>;
     if (to.kind === "missing") return <span>{children} (unavailable)</span>;
     const inside = <InLink.Provider value>{children}</InLink.Provider>;
@@ -74,7 +74,7 @@ const components = (documents?: ReadonlySet<string>, sections?: Sections): Compo
   img: ({ src, alt = "", title }) => <Picture key={String(src)} src={String(src ?? "")} alt={alt} title={title} />,
   pre({ node, ...rest }) {
     const source = node ? diagramSource(node) : null;
-    return source === null ? <pre {...rest} /> : <Diagram source={source} documents={documents} />;
+    return source === null ? <pre {...rest} /> : <Diagram source={source} documents={documents} base={base} />;
   },
   // A wide table scrolls inside its own frame, also with the keyboard.
   table: ({ node: _, ...rest }) => (
@@ -85,13 +85,13 @@ const components = (documents?: ReadonlySet<string>, sections?: Sections): Compo
 // doc: and image: are this app's own; every other address is held to react-markdown's safe list.
 const address = (url: string) => (/^(doc|image):/.test(url) ? url : defaultUrlTransform(url));
 
-type Props = { text: string; documents?: ReadonlySet<string>; title?: string; sections?: Sections };
+type Props = { text: string; documents?: ReadonlySet<string>; title?: string; sections?: Sections; base?: string };
 
-export function Markdown({ text, documents, title, sections }: Props): ReactNode {
+export function Markdown({ text, documents, title, sections, base }: Props): ReactNode {
   // Several texts can be on one page, so each has footnote ids of its own.
   const clobber = `note${useId().replace(/[^a-z0-9]/gi, "")}-`;
   const codes = documents && [...documents].join(" ");
-  const parts = useMemo(() => components(codes === undefined ? undefined : new Set(codes.split(" ")), sections), [codes, sections]);
+  const parts = useMemo(() => components(codes === undefined ? undefined : new Set(codes.split(" ")), sections, base), [codes, sections, base]);
   return (
     <div className="prose">
       <ReactMarkdown remarkPlugins={[remarkGfm, [headings, title]]} remarkRehypeOptions={{ clobberPrefix: clobber }}

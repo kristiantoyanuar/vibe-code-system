@@ -141,6 +141,16 @@ each at the time it was saved.
 | Out of date | A named requirement has a newer version or was dropped |
 | Missing | A functional requirement in use that no page names |
 
+The admin app reads the guide as it reads the [documents](documents-reader-plan.md): a tree with the modules as its
+branches, search (`GET /api/docs?text=`), "On this page", links between pages (`[text](doc:page-code)`), and revision
+history with a comparison against the current version (`?version=`, `/versions`; `doc_get` reads an old one too).
+
+Languages (`V35`): English is the main language, Indonesian the translation (`adm_doc_language`; no tool edits the
+list). The main language holds the module, order and requirements. A translation has its own title, text and versions
+and records the main version it was made from (`sourceVersion`); it is behind when the main title or text differs from
+that version's. Status, missing pages and release warnings follow the main language. In the Git copy a translation is
+`guide/<page>.<language>.md`; after a removed page is brought back, its translations return there when next saved.
+
 A change to the screens or services behind a page does not mark it out of date in the first version.
 
 Needed: platform tables for pages and their versions (the next free Flyway file, `V25` when this was written), change

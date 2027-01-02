@@ -58,13 +58,14 @@ export type Link =
 
 /**
  * Where a link leads. The address after # names a tab of this app, so an anchor is followed by scrolling to that
- * heading, and a relative link, which would lead away from the page, stays text. `documents` is the codes that exist, given only by the document workspace.
+ * heading, and a relative link, which would lead away from the page, stays text. `documents` is the codes of the
+ * pages that exist and `base` their tab, given by the two readers: documents and the user guide.
  */
-export function link(href: string, documents?: ReadonlySet<string>): Link {
+export function link(href: string, documents?: ReadonlySet<string>, base = "#documents"): Link {
   const code = /^doc:([a-z][a-z0-9-]{1,59})$/.exec(href)?.[1];
   if (code) {
     if (!documents) return { kind: "text" };
-    return documents.has(code) ? { kind: "document", href: `#documents/${code}` } : { kind: "missing" };
+    return documents.has(code) ? { kind: "document", href: `${base}/${code}` } : { kind: "missing" };
   }
   if (/^(https?:\/\/|mailto:)/i.test(href)) return { kind: "external", href };
   // The footnotes of remark-gfm; `clobber` in Markdown.tsx makes these begin with "note".

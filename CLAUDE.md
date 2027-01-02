@@ -60,6 +60,10 @@ Documents reader (`docs/documents-reader-plan.md`, 2027-01-02, awaits review): D
 `react-markdown` (also user guide, technical reference, service READMEs), draws Mermaid, shows pictures (`https`, or
 stored: `V34`, `document_image_save`, public `PUT /api/document-images/upload/<token>`, no install password), keeps the
 tree's open branches and has a floating, pinnable "On this page". A real `curl` upload to a running box is not tried.
+User guide (branch `user-guide-reader`, 2027-01-02, awaits review): read like Documents (`PageTree.tsx`,
+`Revisions.tsx` shared): module tree, search, "On this page", `doc:` links, revision history and compare; `doc_get`
+takes `version` and `language`. Languages (`V35`): English main, Indonesian translation with its own versions, "behind"
+when the main text changes; `doc_save` takes `language` and `sourceVersion`. The main app still does not show the guide.
 Ahead of step 2: `docs/requirements-organisation-design.md` (change record, `depends_on`, priority and
 release and the admin tree with a Changes tab done 2026-11-27). The user has another agent working on GL content
 and the data model, so check recent changes before restarting the box.

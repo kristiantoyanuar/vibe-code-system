@@ -312,29 +312,43 @@ class GitCopy {
                     row.getTimestamp("created_at").toInstant(), "screen " + name + " removed", row.getString("reason"),
                     List.of(), "screens/" + name, Map.of()));
         });
-        // The user guide: each saved version of a page, and a page that was removed.
+        // The user guide: each saved version of a page, and a page that was removed. The main language is <code>.md,
+        // a translation <code>.<language>.md.
         jdbc.query("""
-                select page, version, title, body, reason, requirements::text as requirements, created_at
-                from adm_doc_page_version order by page, version""", row -> {
+                select v.page, v.version, v.title, v.body, v.reason, v.requirements::text as requirements, v.created_at,
+                       case when not l.main then l.code end as language
+                from adm_doc_page_version v join adm_doc_language l on l.code = v.language
+                order by v.page, l.position, v.version""", row -> {
             String name = row.getString("page");
             int version = row.getInt("version");
-            publishes.add(new Publish("guide " + name + " " + version, row.getTimestamp("created_at").toInstant(),
-                    "guide " + name + " v" + version, row.getString("reason"),
+            String language = row.getString("language");
+            String key = language == null ? name : name + " " + language;
+            publishes.add(new Publish("guide " + key + " " + version, row.getTimestamp("created_at").toInstant(),
+                    "guide " + key + " v" + version, row.getString("reason"),
                     List.copyOf(Screens.tree(row.getString("requirements")).properties().stream()
                             .map(Map.Entry::getKey).sorted().toList()),
-                    null, Map.of("guide/" + name + ".md", "# " + row.getString("title") + "\n\n" + row.getString("body"))));
+                    null, Map.of(guideFile(name, language), "# " + row.getString("title") + "\n\n" + row.getString("body"))));
         });
         jdbc.query("""
-                select e.id, e.doc, c.reason, c.created_at
+                select e.id, e.doc, c.reason, c.created_at, case when not l.main then l.code end as language
                 from req_change_entry e join req_change c on c.id = e.change_id
+                join adm_doc_language l on exists (select 1 from adm_doc_page_version v
+                        where v.page = e.doc and v.language = l.code and v.created_at <= c.created_at)
                 where e.entity = 'doc' and e.field = 'page' and e.new_value = 'removed'
-                order by e.id""", row -> {
+                order by e.id, l.position""", row -> {
             String name = row.getString("doc");
-            publishes.add(new Publish("guide-removal " + name + " " + row.getLong("id"),
-                    row.getTimestamp("created_at").toInstant(), "guide " + name + " removed", row.getString("reason"),
-                    List.of(), "guide/" + name + ".md", Map.of()));
+            String language = row.getString("language");
+            String key = language == null ? name : name + " " + language;
+            publishes.add(new Publish("guide-removal " + key + " " + row.getLong("id"),
+                    row.getTimestamp("created_at").toInstant(), "guide " + key + " removed", row.getString("reason"),
+                    List.of(), guideFile(name, language), Map.of()));
         });
         return publishes;
+    }
+
+    /** Where a guide page is kept; {@code language} is null for the main one. */
+    private static String guideFile(String name, String language) {
+        return "guide/" + name + (language == null ? "" : "." + language) + ".md";
     }
 
     /**
