@@ -677,7 +677,9 @@ class BoxImport {
                 for (int attempt = 0; attempt < 10; attempt++) {
                     try (PreparedStatement terminate = admin.prepareStatement("""
                             select pg_terminate_backend(pid) from pg_stat_activity
-                            where datname = ? and pid <> pg_backend_pid()""")) {
+                            where datname = ? and pid <> pg_backend_pid()
+                              and backend_type = 'client backend'
+                              and usename in (current_user, 'app_runtime', 'app_builder')""")) {
                         terminate.setString(1, databases.live());
                         terminate.execute();
                     }
