@@ -5,13 +5,15 @@ import type { ReactNode } from "react";
 // React text, never HTML, because the text is written by whoever writes the service.
 
 function renderInline(text: string, documents?: ReadonlySet<string>): ReactNode[] {
-  return text.split(/(\[[^\]]+\]\(doc:[a-z][a-z0-9-]{1,59}\)|`[^`]+`|\*\*[^*]+\*\*)/).map((part, i) => {
+  return text.split(/(\[[^\]]+\]\((?:doc:[a-z][a-z0-9-]{1,59}|https?:\/\/[^\s)]+)\)|`[^`]+`|\*\*[^*]+\*\*)/).map((part, i) => {
     if (part.length > 2 && part.startsWith("`") && part.endsWith("`")) return <code key={i}>{part.slice(1, -1)}</code>;
     if (part.length > 4 && part.startsWith("**") && part.endsWith("**")) return <strong key={i}>{part.slice(2, -2)}</strong>;
     const link = documents && part.match(/^\[([^\]]+)\]\(doc:([a-z][a-z0-9-]{1,59})\)$/);
     if (link && documents) return documents.has(link[2])
       ? <a key={i} href={`#documents/${link[2]}`}>{link[1]}</a>
       : <span key={i}>{link[1]} (unavailable)</span>;
+    const external = documents && part.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
+    if (external) return <a key={i} href={external[2]} target="_blank" rel="noopener noreferrer">{external[1]}</a>;
     return part;
   });
 }
@@ -20,11 +22,15 @@ const cells = (line: string) => line.trim().replace(/^\||\|$/g, "").split("|").m
 const ITEM = /^\s*(?:[-*]|\d+\.)\s+/;
 const starts = (line: string) => /^(#{1,6}\s|```|\|)/.test(line) || ITEM.test(line);
 
-export function Markdown({ text, documents }: { text: string; documents?: ReadonlySet<string> }) {
+export function Markdown({ text, documents, title }: { text: string; documents?: ReadonlySet<string>; title?: string }) {
   const inline = (value: string) => renderInline(value, documents);
   const lines = text.split(/\r?\n/);
+  // A document can include its own title. Keep the stored source intact for revision comparisons.
+  const first = lines.findIndex(line => line.trim() !== "");
+  const repeated = title && lines[first]?.match(/^#\s+(.+)$/)?.[1].trim() === title.trim();
+  const sectionDepth = repeated || !lines.some(line => /^#\s/.test(line)) ? 2 : 1;
   const blocks: ReactNode[] = [];
-  let i = 0;
+  let i = repeated ? first + 1 : 0;
   const take = (more: (line: string) => boolean) => {
     const taken: string[] = [];
     while (i < lines.length && more(lines[i])) taken.push(lines[i++]);
@@ -39,8 +45,10 @@ export function Markdown({ text, documents }: { text: string; documents?: Readon
       i++;
     } else if (heading) {
       i++;
-      // The page already has a heading with the service's name.
-      const Level = heading[1].length === 1 ? "h3" : "h4";
+      const depth = heading[1].length;
+      const Level = documents
+        ? (["h3", "h4", "h5", "h6"] as const)[Math.min(3, Math.max(0, depth - sectionDepth))]
+        : depth === 1 ? "h3" : "h4";
       blocks.push(<Level key={key}>{inline(heading[2])}</Level>);
     } else if (line.startsWith("```")) {
       i++;

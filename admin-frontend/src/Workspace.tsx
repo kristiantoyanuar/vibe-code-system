@@ -31,22 +31,33 @@ function Reader({ code, pages, refresh }: { code: string; pages: Map<string, Pag
   for (let p = page.parent; p && pages.has(p); p = pages.get(p)!.parent) ancestors.unshift(pages.get(p)!);
   const shown = version ? previous.data : page;
   return <article>
-    <nav aria-label="Breadcrumb">{ancestors.map(p => <span key={p.code}><a href={href(p.code)}>{p.title}</a> / </span>)}{code}</nav>
-    <h2>{page.title} {page.archived && <Tag>Archived</Tag>}</h2>
-    {history.error && <Message error={history.error} />}
-    <Select id="document-version" labelText="Revision history" size="sm" value={version} onChange={e => select(Number(e.target.value))}>
-      <SelectItem value={0} text={`Current · v${page.version}`} />
-      {history.data?.filter(p => p.version < page.version).map(p =>
-        <SelectItem key={p.version} value={p.version} text={`v${p.version} · ${when(p.created_at)} · ${p.reason}`} />)}
-    </Select>
+    <header>
+      <nav aria-label="Breadcrumb">
+        <a href="#documents">Documents</a>
+        {ancestors.map(p => <span key={p.code}> / <a href={href(p.code)}>{p.title}</a></span>)}
+      </nav>
+      <h2>{page.title} {page.archived && <Tag>Archived</Tag>}</h2>
+      <div className="workspace__meta">
+        <span>v{page.version} · Updated {when(page.created_at)}</span>
+        <details>
+          <summary>Revision history</summary>
+          <Select id="document-version" labelText="Compare with current" size="sm" value={version} onChange={e => select(Number(e.target.value))}>
+            <SelectItem value={0} text={`Current · v${page.version}`} />
+            {history.data?.filter(p => p.version < page.version).map(p =>
+              <SelectItem key={p.version} value={p.version} text={`v${p.version} · ${when(p.created_at)} · ${p.reason}`} />)}
+          </Select>
+          {shown && <p>v{shown.version} · {shown.reason}</p>}
+          {history.error && <Message error={history.error} />}
+        </details>
+      </div>
+    </header>
     {!shown ? <Message error={previous.error} /> : <>
-      <p className="muted">v{shown.version} · {when(shown.created_at)} · {shown.reason}</p>
       {version > 0 && <>
         <h3>Changes from v{version} to v{page.version}</h3>
         <DiffLines before={snapshot(shown)} after={snapshot(page)} />
         <h3>{shown.title} · v{version}</h3>
       </>}
-      <Markdown text={shown.body} documents={new Set(pages.keys())} />
+      <Markdown title={shown.title} text={shown.body} documents={new Set(pages.keys())} />
     </>}
   </article>;
 }
@@ -71,7 +82,7 @@ export function Workspace({ selected, refresh }: { selected?: string; refresh: n
   const expanded = new Set<string>();
   for (let p = code && pages.get(code)?.parent; p; p = pages.get(p)?.parent) expanded.add(p);
   function tree(parent: string | null): React.ReactNode {
-    return <ul>{children.get(parent)?.map(p => {
+    return <ul className="workspace__tree">{children.get(parent)?.map(p => {
       const link = <a href={href(p.code)} aria-current={code === p.code ? "page" : undefined}>{p.title}</a>;
       return <li key={p.code}>{children.has(p.code)
         ? <details open={expanded.has(p.code)}><summary>{link}</summary>{tree(p.code)}</details>
@@ -84,7 +95,7 @@ export function Workspace({ selected, refresh }: { selected?: string; refresh: n
         onChange={e => setQuery(e.target.value)} onClear={() => setQuery("")} />
       {!term ? tree(null) : !results.data ? <Message error={results.error} /> :
         !results.data.length ? <Message empty="No matching documents." /> :
-        <ul>{results.data.map(m => <li key={m.code}>
+        <ul className="workspace__matches">{results.data.map(m => <li key={m.code}>
           <a href={href(m.code)} onClick={() => setQuery("")}>{m.path} · v{m.version}</a>
           <p className="muted">{m.excerpt}</p>
         </li>)}</ul>}

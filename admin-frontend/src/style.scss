@@ -733,7 +733,7 @@ details.scenario summary { cursor: pointer; }
 
 .workspace {
   display: grid;
-  grid-template-columns: minmax(15rem, 22rem) minmax(0, 1fr);
+  grid-template-columns: clamp(14rem, 19vw, 17rem) minmax(0, 1fr);
   gap: 2rem;
   overflow-wrap: anywhere;
   > nav {
@@ -743,7 +743,47 @@ details.scenario summary { cursor: pointer; }
     summary { cursor: pointer; }
     a[aria-current] { font-weight: 600; text-decoration: underline; }
   }
-  article { max-width: 52rem; }
-  article > * + * { margin-top: 1rem; }
+  align-items: start;
+  article {
+    min-width: 0;
+    max-width: 52rem;
+    background: $background;
+    padding: clamp(1rem, 3vw, 2rem);
+    header { border-bottom: 1px solid var(--line); padding-bottom: 1rem; margin-bottom: 1.5rem; }
+    header nav, .workspace__meta { color: $text-secondary; font-size: .8125rem; line-height: 1.25rem; }
+    h2 { font-size: clamp(1.5rem, 2.3vw, 1.75rem); line-height: 1.25; margin-block: .75rem; }
+  }
+  &__meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem 1rem;
+    justify-content: space-between;
+    details { max-width: 100%; }
+    details[open] { width: 100%; }
+    summary { cursor: pointer; color: $link-primary; }
+    details[open] summary { margin-bottom: .75rem; }
+    select { max-width: 100%; text-overflow: ellipsis; }
+    p { margin: .5rem 0 0; font: inherit; }
+  }
+  .readme {
+    h3, h4, h5, h6 { font-weight: 600; line-height: 1.35; margin: 1.75rem 0 .625rem; }
+    h3 { font-size: 1.3125rem; }
+    h4 { font-size: 1.125rem; }
+    h5, h6 { font-size: 1rem; }
+    h6 { color: $text-secondary; }
+    p, li, ul, ol { font-size: 1rem; line-height: 1.5625rem; letter-spacing: normal; }
+    li + li { margin-top: .5rem; }
+    > :first-child { margin-top: 0; }
+    pre, .cds--data-table-content { overflow-x: auto; }
+    .cds--data-table { inline-size: 100%; }
+    th, td {
+      vertical-align: top;
+      min-inline-size: 8rem;
+      overflow-wrap: break-word;
+      padding: .625rem .75rem;
+      line-height: 1.3125rem;
+    }
+    td a, td code { overflow-wrap: anywhere; }
+  }
   @media (max-width: 48rem) { grid-template-columns: minmax(0, 1fr); }
 }
