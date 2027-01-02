@@ -9,6 +9,7 @@ import { McpAccess } from "./McpAccess";
 import { Menus } from "./Menus";
 import { Centered } from "./Centered";
 import { Changes } from "./Changes";
+import { Info } from "./Toolbar";
 import { Documents } from "./Documents";
 import { Email } from "./Email";
 import { DataModel } from "./DataModel";
@@ -60,7 +61,15 @@ function Tabs({ user, problem, onSignOut }: { user: Me; problem: string; onSignO
   return (
     <Shell current={current} user={user} onRefresh={() => setRefresh((n) => n + 1)} onSignOut={onSignOut}>
       {problem && <InlineNotification kind="error" lowContrast hideCloseButton title={problem} />}
-      <h1 className="page-title">{viewed ? "Requirements" : TABS[current].title}</h1>
+      <h1 className="page-title">
+        {viewed ? "Requirements" : TABS[current].title}
+        {current === "changes" && (
+          <Info label="About this page">
+            Every change to requirements, links, modules, releases, services, menu entries and guide pages, newest first.
+            When filtered, a change lists only the matching entries. Who made it is not recorded.
+          </Info>
+        )}
+      </h1>
             {current === "overview" && <Overview params={params} refresh={refresh} />}
       {current === "requirements" && <Requirements selected={selected} params={params} refresh={refresh} lead={lead} />}
       {current === "tracker" && <Tracker selected={selected} params={params} refresh={refresh} lead={lead} />}

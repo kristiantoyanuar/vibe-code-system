@@ -1,4 +1,5 @@
 import { InlineLoading, InlineNotification, Tag } from "@carbon/react";
+import { at } from "./changeRules";
 
 export const TYPES: Record<string, string> = {
   business_requirement: "Business requirement",
@@ -10,7 +11,7 @@ export const TYPES: Record<string, string> = {
   role: "Role",
 };
 
-export const when = (value: string) => new Date(value.replace(" ", "T").replace(/\+00$/, "Z")).toLocaleString();
+export const when = (value: string) => at(value).toLocaleString();
 
 /** The tag colour of a requirement's status or of how far it is built. */
 const COLOURS = {

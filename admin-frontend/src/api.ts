@@ -34,6 +34,8 @@ export type Change = {
   entries: {
     entity: string;
     code: string;
+    /** A requirement's title as it is now; null for everything else. */
+    title: string | null;
     field: string;
     old_value: string | null;
     new_value: string | null;

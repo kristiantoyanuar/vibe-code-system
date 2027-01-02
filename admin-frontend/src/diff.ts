@@ -6,16 +6,14 @@ const lines = (text: string | null) => (text === null ? [] : text.replace(/\r\n/
 const MAX_CELLS = 4_000_000;
 const CONTEXT = 3;
 
-/** What changed between two texts, line by line, with a few unchanged lines around each change. */
-export function diff(before: string | null, after: string | null): Line[] {
-  const a = lines(before);
-  const b = lines(after);
+/** Every item of both, in order, marked as kept, removed or added. Items are the same when `key` says so. */
+export function compare(a: string[], b: string[], key: (item: string) => string = (item) => item): Line[] {
   let start = 0;
-  while (start < a.length && start < b.length && a[start] === b[start]) start++;
+  while (start < a.length && start < b.length && key(a[start]) === key(b[start])) start++;
   let end = 0;
-  while (end < a.length - start && end < b.length - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
+  while (end < a.length - start && end < b.length - start && key(a[a.length - 1 - end]) === key(b[b.length - 1 - end])) end++;
 
-  const all: Line[] = a.slice(0, start).map((text) => ({ kind: "same", text }));
+  const all: Line[] = b.slice(0, start).map((text) => ({ kind: "same", text }));
   const x = a.slice(start, a.length - end);
   const y = b.slice(start, b.length - end);
   if (x.length * y.length > MAX_CELLS) {
@@ -26,15 +24,15 @@ export function diff(before: string | null, after: string | null): Line[] {
     const common = new Int32Array((x.length + 1) * width);
     for (let i = x.length - 1; i >= 0; i--)
       for (let j = y.length - 1; j >= 0; j--)
-        common[i * width + j] = x[i] === y[j]
+        common[i * width + j] = key(x[i]) === key(y[j])
           ? common[(i + 1) * width + j + 1] + 1
           : Math.max(common[(i + 1) * width + j], common[i * width + j + 1]);
     let i = 0;
     let j = 0;
     while (i < x.length || j < y.length) {
-      if (i < x.length && j < y.length && x[i] === y[j]) {
-        all.push({ kind: "same", text: x[i++] });
-        j++;
+      if (i < x.length && j < y.length && key(x[i]) === key(y[j])) {
+        all.push({ kind: "same", text: y[j++] });
+        i++;
       } else if (i < x.length && (j === y.length || common[(i + 1) * width + j] >= common[i * width + j + 1])) {
         all.push({ kind: "del", text: x[i++] });
       } else {
@@ -42,7 +40,16 @@ export function diff(before: string | null, after: string | null): Line[] {
       }
     }
   }
-  all.push(...a.slice(a.length - end).map((text): Line => ({ kind: "same", text })));
+
+  all.push(...b.slice(b.length - end).map((text): Line => ({ kind: "same", text })));
+  return all;
+}
+
+/** What changed between two texts, line by line, with a few unchanged lines around each change. */
+export function diff(before: string | null, after: string | null): Line[] {
+  const a = lines(before);
+  const b = lines(after);
+  const all = compare(a, b);
 
   const near = all.map(() => false);
   all.forEach((line, n) => {

@@ -130,6 +130,7 @@ final class MenuCheck {
         check(!get("/api/changes?kind=requirements", null).body().contains("\"entity\":\"menu\""),
                 "requirements leave out menus");
         expect(get("/api/changes?code=FR-01", null), 200, "\"entity\":\"menu\"");
+        expect(get("/api/changes?code=FR-01", null), 200, "\"code\":\"FR-01\",\"title\":\"");
         expect(get("/api/changes?module=FIN&kind=menus", null), 200, "All journals");
         check(!get("/api/changes?module=FIN&kind=menus", null).body().contains("\"code\":\"other\""),
                 "another module's entry is left out");

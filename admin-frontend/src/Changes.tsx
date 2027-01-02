@@ -29,7 +29,7 @@ export function Changes({ params, refresh }: { params: URLSearchParams; refresh:
 
   return (
     <>
-      <div className="filters">
+      <div className="filters changes-page">
         <Select id="kind" size="sm" labelText="What changed" hideLabel value={kind}
           onChange={(e) => set({ kind: e.target.value, before: "" })}>
           <SelectItem value="" text="All changes" />
@@ -41,22 +41,22 @@ export function Changes({ params, refresh }: { params: URLSearchParams; refresh:
         <ModuleSelect modules={modules} value={module} onChange={(value) => set({ module: value, before: "" })} shared={false} />
         <Search size="sm" labelText="Item code" placeholder="Item code, such as FR-08" value={code}
           onChange={(e) => set({ code: e.target.value.trim().toUpperCase(), before: "" })} />
-        {before && <Button kind="ghost" size="sm" onClick={() => set({ before: "" })}>Newest</Button>}
-        {data?.length === PAGE && (
-          <Button kind="tertiary" size="sm" onClick={() => set({ before: String(data[data.length - 1].change) })}>Older</Button>
-        )}
       </div>
-      <p className="muted">
-        Every change to requirements, links, modules, releases, services, menu entries and guide pages, newest first. When
-        filtered, a change lists only the matching entries. Who made it is not recorded.
-      </p>
       {!data || data.length === 0 ? (
         // A code that is still being typed is simply not found yet.
         <Message error={code && error === "HTTP 404" ? undefined : error}
                  empty={data ? "No changes." : code && error ? "No such item." : undefined} />
       ) : (
-        <div className="pane changes-pane">
+        <div className="changes-page">
           <ChangeList changes={data} href={(item) => `#requirements/${item}`} />
+        </div>
+      )}
+      {(before || data?.length === PAGE) && (
+        <div className="changes-pager changes-page">
+          {before && <Button kind="ghost" size="sm" onClick={() => set({ before: "" })}>Newest changes</Button>}
+          {data?.length === PAGE && (
+            <Button kind="tertiary" size="sm" onClick={() => set({ before: String(data[data.length - 1].change) })}>Older changes</Button>
+          )}
         </div>
       )}
     </>

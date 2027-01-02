@@ -227,9 +227,54 @@ ul.api { margin-block-end: $spacing-04; }
 
 // Changes
 
-ul.changes { padding: 0; }
-ul.changes > li { margin-block-end: $spacing-03; }
-ul.changes del { color: $text-helper; }
+// A day's heading, then a card for each change. The same list is in the requirement drawer and on a release.
+.changes del { color: $text-helper; background: #fff1f1; }
+.changes ins { background: #defbe6; text-decoration: none; }
+.change__value { min-inline-size: 0; max-inline-size: 46rem; }
+.change__value .cds--tag { margin: 0; }
+.change__arrow { color: $text-helper; margin-inline: $spacing-03; }
+.change__clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.change__flag { display: flex; gap: $spacing-03; align-items: center; background: #fcf4d6; border-inline-start: 3px solid #f1c21b; padding: $spacing-02 $spacing-04; }
+.change__flag svg { flex: none; fill: #b28600; }
+.changes h3.changes__day { @include type-style("label-01"); color: $text-secondary; font-weight: 600; text-transform: uppercase; letter-spacing: 0.32px; margin-block: $spacing-06 $spacing-03; }
+.changes section:first-child h3.changes__day { margin-block-start: 0; }
+.change { background: $background; border: 1px solid var(--line); margin-block-end: $spacing-04; container-type: inline-size; }
+.change summary { display: flex; flex-wrap: wrap; align-items: center; column-gap: $spacing-03; margin: 0; padding: $spacing-04 $spacing-05; list-style: none; }
+.change summary::-webkit-details-marker { display: none; }
+.change summary:hover { background: $layer-hover-01; }
+.change[open] summary { border-block-end: 1px solid var(--line); }
+.change__chevron { flex: none; color: $text-secondary; transform: rotate(-90deg); }
+.change[open] .change__chevron { transform: none; }
+.change__reason { @include type-style("heading-compact-01"); flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
+.change__meta { @include type-style("label-01"); display: flex; gap: $spacing-05; color: $text-helper; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.change__touched { flex-basis: 100%; padding: $spacing-02 0 0 $spacing-06; color: $text-secondary; }
+.change[open] .change__touched { display: none; }
+.change__body { padding: 0 $spacing-05 0 $spacing-07; }
+.change__object { padding-block: $spacing-04; }
+.change__object + .change__object { border-block-start: 1px solid var(--line); }
+.change__heading { display: flex; flex-wrap: wrap; align-items: center; gap: $spacing-03; }
+.change__heading .cds--tag { margin: 0; }
+.change__what { color: $text-secondary; }
+.change__what a, .change__title { font-weight: 600; }
+.change__field { display: grid; grid-template-columns: 10rem minmax(0, 1fr); column-gap: $spacing-05; align-items: baseline; margin-block-start: $spacing-03; }
+.change__name { @include type-style("label-01"); color: $text-helper; overflow-wrap: anywhere; }
+.change__name--file { font-family: "IBM Plex Mono", monospace; color: $text-secondary; }
+.change__more { margin-block-start: $spacing-03; font-size: 12px; }
+@container (max-width: 34rem) {
+  .change__meta { flex-basis: 100%; padding-inline-start: $spacing-06; }
+  .change__field { grid-template-columns: minmax(0, 1fr); }
+}
+
+// The Changes page: a bar of filters that stays in reach, and a width that can be read.
+.changes-page { max-inline-size: 72rem; }
+.filters.changes-page { position: sticky; inset-block-start: 3rem; z-index: 2; gap: 0; align-items: stretch; background: $background; border: 1px solid var(--line); margin-block-end: $spacing-05; }
+.filters.changes-page > * { border-inline-end: 1px solid var(--line); margin: 0; flex: none; }
+.filters.changes-page > .cds--search { flex: 1; min-inline-size: 14rem; border-inline-end: 0; }
+.filters.changes-page .cds--select { inline-size: 12rem; }
+.filters.changes-page .cds--select-input__wrapper { inline-size: 100%; }
+.filters.changes-page .cds--select-input, .filters.changes-page .cds--search-input { block-size: 2.5rem; background: $background; border-block-end: 0; }
+.changes-pager { display: flex; justify-content: center; gap: $spacing-03; margin-block-start: $spacing-06; }
+.page-title .cds--toggletip { margin-inline-start: $spacing-03; vertical-align: text-bottom; }
 button.link { background: none; border: 0; padding: 0; color: $link-primary; font: inherit; text-decoration: underline; cursor: pointer; }
 pre.diff { margin: $spacing-02 0; font-size: 12px; white-space: pre; overflow: auto; max-block-size: 24rem; border: 1px solid var(--line); background: $background; padding: $spacing-02 0; }
 pre.diff span { display: block; padding: 0 $spacing-03; }

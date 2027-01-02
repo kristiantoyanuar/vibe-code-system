@@ -7,6 +7,8 @@ cd "$(dirname "$0")/.."
 log=$(mktemp)
 # The admin app's status rules need only Node (22.18 or later), no image. Skipped, and said so, where Node is missing.
 if command -v node >/dev/null; then
+  echo "== changes.check.ts"
+  node admin-frontend/checks/changes.check.ts 2>&1 | grep -E '^FAILED| checks, ' || { echo "changes.check.ts failed"; exit 1; }
   echo "== coverage.check.ts"
   node admin-frontend/checks/coverage.check.ts 2>&1 | grep -E '^FAILED| checks, ' || { echo "coverage.check.ts failed"; exit 1; }
   echo "== lifecycle.check.ts"

@@ -29,7 +29,10 @@ class ChangeLog {
                    case when e.entity in ('service', 'screen', 'doc') and e.field like '%.%' and e.new_value is not null
                         then (length(rtrim(e.new_value, E'\\n')) - length(replace(rtrim(e.new_value, E'\\n'), E'\\n', ''))
                               + 1) || ' lines' else e.new_value end as new_value,
-                   coalesce(i.code, f.code || ' ' || l.relation || ' ' || t.code, m.code, r.code, e.service, e.menu, e.screen, e.doc) as code
+                   coalesce(i.code, f.code || ' ' || l.relation || ' ' || t.code, m.code, r.code, e.service, e.menu, e.screen, e.doc) as code,
+                   -- A requirement's title as it is now, to say which one the code means.
+                   (select v.title from req_item_version v where v.item_id = e.item_id
+                    order by v.version desc limit 1) as title
             from req_change c
             join req_change_entry e on e.change_id = c.id
             left join req_item i on i.id = e.item_id
@@ -180,7 +183,7 @@ class ChangeLog {
                 return created;
             });
             Map<String, Object> entry = new LinkedHashMap<>();
-            for (String key : List.of("entity", "code", "field", "old_value", "new_value", "entry")) {
+            for (String key : List.of("entity", "code", "title", "field", "old_value", "new_value", "entry")) {
                 entry.put(key, row.get(key));
             }
             @SuppressWarnings("unchecked")
