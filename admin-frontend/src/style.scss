@@ -30,6 +30,24 @@
   }
 }
 
+// Grey behind every page, so that what is on it (tables, fields, cards) is white. A drawer is white itself, and keeps
+// Carbon's grey tables and fields. The sign-in pages have no #main-content and keep their own look.
+body:has(#main-content) { background: $layer-01; }
+#main-content { --cds-layer: #{$background}; --cds-field: #{$background}; --cds-field-02: #{$background}; }
+#main-content .drawer { --cds-layer: #{$layer-01}; --cds-field: #{$layer-01}; --cds-field-02: #{$background}; }
+
+// What is not a table, field or card of its own gets a white sheet, so that it does not lie bare on the grey.
+#main-content {
+  table.overview, ul.attention, .doc__body, .pane > ul.objects, .diagram { background: $background; border: 1px solid var(--line); }
+  .pane > ul.objects { padding: $spacing-03; }
+  .doc__body { padding: $spacing-05 $spacing-06; }
+  .board .column { background: $layer-hover-01; }
+}
+@media print {
+  body:has(#main-content) { background: $background; }
+  #main-content .doc__body { border: 0; padding: 0; }
+}
+
 // Side menu sections: a small heading over each group, only a rule between groups when the menu is the narrow rail.
 .menu-group {
   list-style: none;

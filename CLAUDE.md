@@ -51,6 +51,11 @@ theme, colours, font, corners and sign-in page as settings with history (`V30`, 
 Step 4: no-reply email (`V32`, user email address, `mail_*` tools, service API `Mail`,
 passwords encrypted with `SETTINGS_KEY` from `db.env`); no real mail server tried.
 The admin app has an Email page (Settings; Gmail or any mail server, test message, log, history). Steps 5 to 7 are not built.
+Changes page (branch `changes-redesign`, 2027-01-01, awaits review; mockup `docs/changes-page-mockup.html`): a card per
+change under day headings, entries grouped by object with titles and created/changed/removed, changed words marked in long
+text; the same list (`ChangeList.tsx`) is in the requirement drawer and on a release; rules in `changeRules.ts`, checked by
+`checks/changes.check.ts`; `/api/changes` entries gained `title`. Every admin page now has the
+grey background with white tables, fields and sheets (`style.scss`).
 Ahead of step 2: `docs/requirements-organisation-design.md` (change record, `depends_on`, priority and
 release and the admin tree with a Changes tab done 2026-11-27). The user has another agent working on GL content
 and the data model, so check recent changes before restarting the box.
