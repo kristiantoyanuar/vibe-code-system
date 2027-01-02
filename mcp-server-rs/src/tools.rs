@@ -26,7 +26,7 @@ const READ: &[&str] = &[
     "process_list", "process_get", "process_versions", "db_schema", "migration_list", "service_list",
     "service_get", "service_logs", "screen_list", "screen_get", "test_case_list", "test_case_get",
     "test_run_list", "test_run_get", "test_status", "test_suite_list", "test_suite_get", "doc_list", "doc_get",
-    "appearance_get",
+    "appearance_get", "document_list", "document_get", "document_search",
 ];
 
 /// The level the guard attached to the HTTP request. Without one nothing is allowed.
@@ -284,6 +284,17 @@ impl Server {
                 api.post("/api/test-runs", body).await
             }
 
+            "document_list" => api.get(query("/api/documents".into(), a, &["parent"])).await,
+            "document_get" => api.get(query(at("/api/documents/page/{}", &["code"])?, a, &["version"])).await,
+            "document_search" => api.get(query("/api/documents/search".into(), a, &["text"])).await,
+            "document_save" | "document_archive" => {
+                // Preserve omitted fields vs explicit null parent. Never take identity from tool arguments.
+                let mut body = a.clone();
+                body.insert("caller".into(), json!(user));
+                let action = if name == "document_save" { "save" } else { "archive" };
+                api.post(&format!("/api/documents/{action}"), Value::Object(body)).await
+            }
+
             "doc_list" => api.get("/api/docs".into()).await,
             "doc_get" => api.get(at("/api/docs/{}", &["code"])?).await,
             "doc_save" => {
@@ -378,6 +389,17 @@ impl Server {
     }
 }
 
+// Document patches distinguish an omitted parent (keep it) from null (move to root).
+fn prepare_call(tool: &Tool, arguments: Map<String, Value>) -> Result<Map<String, Value>, String> {
+    if tool.name != "document_save" {
+        return args::prepare(&tool.input_schema, arguments);
+    }
+    let supplied: Vec<_> = arguments.keys().cloned().collect();
+    let mut patch = args::prepare(&tool.input_schema, arguments)?;
+    patch.retain(|key, _| supplied.contains(key));
+    Ok(patch)
+}
+
 impl ServerHandler for Server {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
@@ -407,7 +429,7 @@ impl ServerHandler for Server {
             let refusal = format!("This sign-in has read-only access: {} needs full access.", tool.name);
             return Ok(CallToolResult::error(vec![ContentBlock::text(refusal)]).into());
         }
-        let result = match args::prepare(&tool.input_schema, request.arguments.unwrap_or_default()) {
+        let result = match prepare_call(tool, request.arguments.unwrap_or_default()) {
             Ok(prepared) => self.run(&tool.name, &prepared, &caller(&context)).await,
             Err(message) => Err(message),
         };
@@ -420,9 +442,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn workspace_access_and_patches() {
+        let tools: Vec<Tool> = serde_json::from_str(DEFINITIONS).unwrap();
+        let workspace: Vec<_> = tools.iter().filter(|t| t.name.starts_with("document_")).collect();
+        assert_eq!(workspace.len(), 5);
+        for tool in workspace {
+            assert_eq!(allows(Level::Read, &tool.name),
+                matches!(tool.name.as_ref(), "document_get" | "document_list" | "document_search"));
+        }
+        let save = tools.iter().find(|t| t.name == "document_save").unwrap();
+        let mut change = json!({"code":"ui","reason":"move","expectedVersion":1,"caller":"spoof"});
+        let prepare = |v: &Value| prepare_call(save, v.as_object().unwrap().clone()).unwrap();
+        let patch = prepare(&change);
+        assert!(!patch.contains_key("caller"));
+        assert!(!patch.contains_key("parent"));
+        assert!(!patch.contains_key("body"));
+        change["parent"] = Value::Null;
+        assert_eq!(prepare(&change).get("parent"), Some(&Value::Null));
+    }
+
+    #[test]
     fn every_read_tool_exists_once() {
         let tools: Vec<Tool> = serde_json::from_str(DEFINITIONS).unwrap();
-        assert_eq!(READ.len(), 32);
+        assert_eq!(READ.len(), 35);
         for name in READ {
             assert_eq!(tools.iter().filter(|t| t.name == *name).count(), 1, "{name}");
         }

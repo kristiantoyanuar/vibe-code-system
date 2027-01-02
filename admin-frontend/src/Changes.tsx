@@ -36,6 +36,7 @@ export function Changes({ params, refresh }: { params: URLSearchParams; refresh:
           <SelectItem value="requirements" text="Requirements" />
           <SelectItem value="services" text="Services" />
           <SelectItem value="menus" text="Menus" />
+          <SelectItem value="documents" text="Documents" />
           <SelectItem value="guide" text="User guide" />
         </Select>
         <ModuleSelect modules={modules} value={module} onChange={(value) => set({ module: value, before: "" })} shared={false} />

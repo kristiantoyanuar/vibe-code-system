@@ -2,7 +2,7 @@
   {
     "name": "change_list",
     "title": "change_list",
-    "description": "Changes to requirements, links, modules, services and menu entries, newest first: reason, time and each old and new value (for a service's file only its number of lines). When filtered, a change lists only the matching entries.",
+    "description": "Changes to requirements, links, modules, services, menu entries, guide pages and documents, newest first: reason, time and each old and new value (for a service's file only its number of lines). When filtered, a change lists only the matching entries.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -20,7 +20,7 @@
         },
         "kind": {
           "type": "string",
-          "description": "'requirements', 'services', 'menus', 'screens' or 'guide' to list only those"
+          "description": "'requirements', 'services', 'menus', 'screens', 'documents' or 'guide' to list only those"
         },
         "since": {
           "type": "string",
@@ -2862,6 +2862,158 @@
       "title": "",
       "readOnlyHint": false,
       "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "document_list",
+    "title": "document_list",
+    "description": "Workspace tree metadata without bodies. Optional parent code limits to direct children.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "parent": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "document_get",
+    "title": "document_get",
+    "description": "Read workspace Markdown by stable code, optionally at a historical version. Check archived before use.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "version": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "document_search",
+    "title": "document_search",
+    "description": "Search active workspace titles and Markdown for literal text. Up to 50 results with paths and excerpts.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "document_save",
+    "title": "document_save",
+    "description": "Create with expectedVersion 0, title and body, or patch at the current version. Omitted fields stay unchanged. Null parent moves to root. Code is 2–60 lowercase letters, digits or hyphens starting with a letter. Link with [label](doc:code). Only maintainers can edit agent-instructions or its direct targets.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "expectedVersion": {
+          "type": "integer"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "parent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "position": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "code",
+        "expectedVersion",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "document_archive",
+    "title": "document_archive",
+    "description": "Archive an active leaf at its current version. Code remains reserved.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "expectedVersion": {
+          "type": "integer"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "expectedVersion",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "title": "",
+      "readOnlyHint": false,
+      "destructiveHint": true,
       "idempotentHint": false,
       "openWorldHint": false
     }

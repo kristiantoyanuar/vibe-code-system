@@ -13,6 +13,8 @@ const same = (actual: unknown, expected: unknown, what: string) => {
   }
 };
 
+same(at("2027-01-02 14:43:22.232069+07").toISOString(), "2027-01-02T07:43:22.232Z", "PostgreSQL hour offset");
+
 // Local times, so the check gives the same answer in every time zone.
 const time = (month: number, day: number, hour: number, minute: number, year = 2027) => new Date(year, month - 1, day, hour, minute);
 const now = time(1, 1, 14, 35);

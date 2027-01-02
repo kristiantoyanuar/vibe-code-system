@@ -3,7 +3,7 @@
 import { compare, type Line } from "./diff.ts";
 
 /** The time the database gave, such as "2027-01-01 14:32:00.12+00". */
-export const at = (value: string) => new Date(value.replace(" ", "T").replace(/\+00$/, "Z"));
+export const at = (value: string) => new Date(value.replace(" ", "T").replace(/([+-]\d{2})$/, "$1:00"));
 
 const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
 const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"} ago`;
@@ -47,7 +47,7 @@ export type Action = "created" | "changed" | "removed";
 export type Touched<E extends Entry> = { first: E; action: Action; title: string | null; status: string | null; fields: E[] };
 
 /** The field that is recorded only, or from nothing, when a thing of this kind is new. */
-const NEW_WITH: Record<string, string> = { item: "type", link: "status", module: "name", release: "name", doc: "title" };
+const NEW_WITH: Record<string, string> = { item: "type", link: "status", module: "name", release: "name", doc: "title", document: "title" };
 
 /** Services, screens and menu entries say it themselves, in a field named as they are. */
 const marker = (e: Entry) => e.field === e.entity && ["service", "screen", "menu"].includes(e.entity);

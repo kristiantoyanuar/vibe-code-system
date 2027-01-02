@@ -1,4 +1,4 @@
-import { Email as Mail, Book, Catalog, Collaborate, Help, List, Password, TaskView, PlayOutline, Flag, Archive, Branch, Code, Dashboard, Screen, Checkmark, Home, DataBase, Flow, ListChecked, Locked, Logout, RecentlyViewed, Renew, UserMultiple } from "@carbon/icons-react";
+import { Document, Email as Mail, Book, Catalog, Collaborate, Help, List, Password, TaskView, PlayOutline, Flag, Archive, Branch, Code, Dashboard, Screen, Checkmark, Home, DataBase, Flow, ListChecked, Locked, Logout, RecentlyViewed, Renew, UserMultiple } from "@carbon/icons-react";
 import {
   Content,
   Header,
@@ -22,6 +22,7 @@ export const TABS = {
   quality: { title: "Coverage", icon: Checkmark },
   permissions: { title: "Roles & permissions", icon: Locked },
   specification: { title: "Specification", icon: Book },
+  documents: { title: "Documents", icon: Document },
   guide: { title: "User guide", icon: Help },
   reference: { title: "Technical reference", icon: Catalog },
   cases: { title: "Test cases", icon: TaskView },
@@ -55,7 +56,7 @@ export const GROUPS: { title: string; tabs: Tab[] }[] = [
   { title: "Product", tabs: ["overview", "requirements", "permissions", "releases"] },
   { title: "Build", tabs: ["datamodel", "processes", "services", "screens", "menus"] },
   { title: "Test", tabs: ["quality", "cases", "suites", "runs"] },
-  { title: "Docs", tabs: ["specification", "guide", "reference"] },
+  { title: "Docs", tabs: ["documents", "specification", "guide", "reference"] },
   { title: "Activity", tabs: ["changes", "git"] },
   { title: "Settings", tabs: ["users", "email", "access", "box"] },
 ];

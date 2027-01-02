@@ -22,14 +22,14 @@ class ChangeLog {
             select c.id, c.reason, c.created_at::text as created_at,
                    e.entity, e.field,
                    -- A service's file can be long: only its size is listed. The whole of it is read by entry number.
-                   case when e.entity in ('service', 'screen', 'doc') and e.field like '%.%' then e.id end as entry,
-                   case when e.entity in ('service', 'screen', 'doc') and e.field like '%.%' and e.old_value is not null
+                   case when e.entity in ('service', 'screen', 'doc', 'document') and e.field like '%.%' then e.id end as entry,
+                   case when e.entity in ('service', 'screen', 'doc', 'document') and e.field like '%.%' and e.old_value is not null
                         then (length(rtrim(e.old_value, E'\\n')) - length(replace(rtrim(e.old_value, E'\\n'), E'\\n', ''))
                               + 1) || ' lines' else e.old_value end as old_value,
-                   case when e.entity in ('service', 'screen', 'doc') and e.field like '%.%' and e.new_value is not null
+                   case when e.entity in ('service', 'screen', 'doc', 'document') and e.field like '%.%' and e.new_value is not null
                         then (length(rtrim(e.new_value, E'\\n')) - length(replace(rtrim(e.new_value, E'\\n'), E'\\n', ''))
                               + 1) || ' lines' else e.new_value end as new_value,
-                   coalesce(i.code, f.code || ' ' || l.relation || ' ' || t.code, m.code, r.code, e.service, e.menu, e.screen, e.doc) as code,
+                   coalesce(i.code, f.code || ' ' || l.relation || ' ' || t.code, m.code, r.code, e.service, e.menu, e.screen, e.doc, e.document) as code,
                    -- A requirement's title as it is now, to say which one the code means.
                    (select v.title from req_item_version v where v.item_id = e.item_id
                     order by v.version desc limit 1) as title
@@ -84,7 +84,7 @@ class ChangeLog {
     /** One entry with its whole old and new value. */
     Map<String, Object> entry(long id) {
         return jdbc.queryForList("""
-                select e.entity, coalesce(e.service, e.screen, e.doc, '') as service, e.field, e.old_value, e.new_value
+                select e.entity, coalesce(e.service, e.screen, e.doc, e.document, '') as service, e.field, e.old_value, e.new_value
                 from req_change_entry e where e.id = ?""", id)
                 .stream().findFirst().orElseThrow(() -> notFound("no such entry"));
     }
@@ -101,11 +101,12 @@ class ChangeLog {
         if (kind != null && !kind.isBlank()) {
             where.append(switch (kind) {
                 case "services" -> " and e.entity = 'service'";
-                case "requirements" -> " and e.entity not in ('service', 'menu', 'screen', 'doc')";
+                case "requirements" -> " and e.entity not in ('service', 'menu', 'screen', 'doc', 'document')";
                 case "menus" -> " and e.entity = 'menu'";
                 case "screens" -> " and e.entity = 'screen'";
+                case "documents" -> " and e.entity = 'document'";
                 case "guide" -> " and e.entity = 'doc'";
-                default -> throw bad("kind is requirements, services, menus, screens or guide");
+                default -> throw bad("kind is requirements, services, menus, screens, documents or guide");
             });
         }
         if (code != null && !code.isBlank()) {

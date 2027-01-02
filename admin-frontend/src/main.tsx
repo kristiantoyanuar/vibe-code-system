@@ -20,6 +20,7 @@ import { Permissions } from "./Permissions";
 import { Quality } from "./Quality";
 import { Releases } from "./Releases";
 import { TechnicalReference } from "./Reference";
+import { Workspace } from "./Workspace";
 import { UserGuide } from "./UserGuide";
 import { Specification } from "./Specification";
 import { Screens } from "./Screens";
@@ -65,7 +66,7 @@ function Tabs({ user, problem, onSignOut }: { user: Me; problem: string; onSignO
         {viewed ? "Requirements" : TABS[current].title}
         {current === "changes" && (
           <Info label="About this page">
-            Every change to requirements, links, modules, releases, services, menu entries and guide pages, newest first.
+            Every change to requirements, links, modules, releases, services, menu entries, guide pages and documents, newest first.
             When filtered, a change lists only the matching entries. Who made it is not recorded.
           </Info>
         )}
@@ -76,6 +77,7 @@ function Tabs({ user, problem, onSignOut }: { user: Me; problem: string; onSignO
       {current === "quality" && <Quality selected={selected} params={params} refresh={refresh} />}
       {current === "permissions" && <Permissions selected={selected} params={params} refresh={refresh} />}
       {current === "specification" && <Specification params={params} refresh={refresh} />}
+      {current === "documents" && <Workspace selected={selected} refresh={refresh} />}
       {current === "guide" && <UserGuide selected={selected} params={params} refresh={refresh} />}
       {current === "reference" && <TechnicalReference refresh={refresh} />}
       {current === "cases" && <Cases selected={selected} params={params} refresh={refresh} />}

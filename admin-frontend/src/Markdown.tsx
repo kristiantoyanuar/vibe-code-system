@@ -4,10 +4,14 @@ import type { ReactNode } from "react";
 // The little Markdown a service's README needs: headings, paragraphs, lists, tables and code. Everything becomes
 // React text, never HTML, because the text is written by whoever writes the service.
 
-function inline(text: string): ReactNode[] {
-  return text.split(/(`[^`]+`|\*\*[^*]+\*\*)/).map((part, i) => {
+function renderInline(text: string, documents?: ReadonlySet<string>): ReactNode[] {
+  return text.split(/(\[[^\]]+\]\(doc:[a-z][a-z0-9-]{1,59}\)|`[^`]+`|\*\*[^*]+\*\*)/).map((part, i) => {
     if (part.length > 2 && part.startsWith("`") && part.endsWith("`")) return <code key={i}>{part.slice(1, -1)}</code>;
     if (part.length > 4 && part.startsWith("**") && part.endsWith("**")) return <strong key={i}>{part.slice(2, -2)}</strong>;
+    const link = documents && part.match(/^\[([^\]]+)\]\(doc:([a-z][a-z0-9-]{1,59})\)$/);
+    if (link && documents) return documents.has(link[2])
+      ? <a key={i} href={`#documents/${link[2]}`}>{link[1]}</a>
+      : <span key={i}>{link[1]} (unavailable)</span>;
     return part;
   });
 }
@@ -16,7 +20,8 @@ const cells = (line: string) => line.trim().replace(/^\||\|$/g, "").split("|").m
 const ITEM = /^\s*(?:[-*]|\d+\.)\s+/;
 const starts = (line: string) => /^(#{1,6}\s|```|\|)/.test(line) || ITEM.test(line);
 
-export function Markdown({ text }: { text: string }) {
+export function Markdown({ text, documents }: { text: string; documents?: ReadonlySet<string> }) {
+  const inline = (value: string) => renderInline(value, documents);
   const lines = text.split(/\r?\n/);
   const blocks: ReactNode[] = [];
   let i = 0;

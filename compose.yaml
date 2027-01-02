@@ -16,6 +16,7 @@ services:
     environment:
       # Empty means no password. install.sh sets it in .env (docs/install-password.md).
       INSTALL_PASSWORD_HASH: ${INSTALL_PASSWORD_HASH:-}
+      DOCUMENT_MAINTAINERS: ${DOCUMENT_MAINTAINERS:-}
       MCP_BOX_OAUTH_ISSUER: ${MCP_BOX_OAUTH_ISSUER:-}
       MCP_OAUTH_ISSUER: ${MCP_OAUTH_ISSUER:-}
       MCP_OAUTH_RESOURCE: ${MCP_OAUTH_RESOURCE:-}
@@ -47,6 +48,7 @@ services:
       - ${SSH_TOOL_HOST_DIR:-./ssh}:/etc/super-engineer/ssh:ro
     environment:
       INSTALL_PASSWORD_HASH: ${INSTALL_PASSWORD_HASH:-}
+      DOCUMENT_MAINTAINERS: ${DOCUMENT_MAINTAINERS:-}
       MCP_BOX_OAUTH_ISSUER: ${MCP_BOX_OAUTH_ISSUER:-}
       MCP_OAUTH_ISSUER: ${MCP_OAUTH_ISSUER:-}
       MCP_OAUTH_RESOURCE: ${MCP_OAUTH_RESOURCE:-}
