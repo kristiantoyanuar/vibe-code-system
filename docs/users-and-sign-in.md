@@ -10,22 +10,24 @@ Three kinds of address (user decisions 2026-11-27 and 2026-12-10):
 | --- | --- |
 | The application's services, `/api/s/...` | A signed-in user; the service checks the roles. |
 | The admin app's API, `/admin-api/...` | A signed-in user with the role **`ADMIN`** (see "The admin API" below). |
-| `/mcp`, `/git/` | Nothing of their own on a developer's machine; the install password on an installed box. |
+| `/mcp` | An access token or OAuth, everywhere (`mcp-access-design.md`). |
+| `/git/` | Nothing of its own on a developer's machine; the install password on an installed box. |
 
 Since 10 December 2026 this is also what a visitor from the internet reaches (Caddy passes the main app and the
 admin app on the public address): see "Public reach" below.
 
-Through nginx a browser reaches only `/api/s/`, `/api/auth/`, `/api/menu`, `/api/roles`, `/api/health`, `/api/screens/live/` and
-`/admin-api/`; every other `/api/...` answers `404`. The platform API (user management, migrations, deploys) is
+Through nginx a browser reaches only `/api/s/`, `/api/auth/`, `/api/menu`, `/api/roles`, `/api/health`, `GET` on
+`/api/screens/live/`, `/api/screens/draft/`, `/api/appearance` and its images, `PUT` on a one-time picture upload
+address (`/api/document-images/upload/<token>`) and `/admin-api/`; every other `/api/...` answers `404`. The platform API (user management, migrations, deploys) is
 reached by the programs on the box on `127.0.0.1:8080`, which only they can reach: the MCP server, and `install.sh`
-for the first user. They send no sign-in. Without more, anyone who can run a program on the box, or reach `/mcp`,
-can create a user or reset a password. **Sign-in separates the application's users from each other and keeps the
-admin app to its ADMINs; it does not protect `/mcp` from whoever can reach it.**
+for the first user. They send no sign-in to it. Without more, anyone who can run a program on the box can create a user
+or reset a password, and so can an MCP client with `full` access. **Sign-in separates the application's users from each
+other and keeps the admin app to its ADMINs. MCP has its own sign-in: an access token or OAuth, checked on every request
+(`mcp-access-design.md`).**
 
 Since 9 December 2026 a box installed with `install.sh` has an **install password** (user `install`, checked by
-nginx) on the admin app, `/admin-api/`, `/mcp` and `/git/`; see `install-password.md`. It is one shared password,
-not a user: MCP still has no sign-in of its own and does not know who calls. Without it (plain `docker compose up`)
-nothing changes.
+nginx) on the admin app, `/admin-api/` and `/git/`; see `install-password.md`. It is one shared password, not a user.
+It does not guard `/mcp`. Without it (plain `docker compose up`) the other three are open to whoever reaches them.
 
 Service code can read and change the user tables, like any other platform table (see `services.md`, Security).
 
@@ -109,7 +111,8 @@ is there with two gates. What that means, honestly:
 
 `frontend/` (at `/`) has the sign-in page. It uses the cookie and never keeps the token. A user with a temporary
 password can only replace it or sign out. It asks `/api/auth/me` again when the page or the window changes, so an
-ended session or changed roles show. It shows role titles from `/api/roles`, which needs no sign-in today.
+ended session or changed roles show. A refused sign-in says to check the details; if the sign-in is accepted but the
+session cannot be confirmed, the page says to refresh before trying again. It shows role titles from `/api/roles`, which needs no sign-in today.
 
 ## The admin API and its sign-in
 

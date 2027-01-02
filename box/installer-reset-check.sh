@@ -115,12 +115,10 @@ check "old password no longer matches" test "$(cat "$T/nginx/install.htpasswd")"
 check "mode kept" test "$(ls -l "$T/nginx/install.htpasswd" | cut -d' ' -f1)" = "$mode_before"
 check "nginx -t then reload (systemctl)" test "$(cat "$CALLS")" = "$(printf 'nginx -t\nsystemctl reload nginx')"
 check "the password is not on any command line or in the stub log" test "$(grep -c "$pw" "$CALLS")" = 0
-b64=$(printf 'install:%s' "$pw" | base64 | tr -d '\n')
-check "claude mcp add line has the base64 of install:<password>" grep -q "Authorization: Basic $b64" "$T/out"
-check "warns that clients stop working" grep -q "MCP clients get 401" "$T/out"
+check "says MCP clients are not affected" grep -q "MCP clients use access tokens and are not affected" "$T/out"
 check "shown-once warning" grep -q "shown once" "$T/out"
 check "no backup files left" test "$(ls "$T/nginx" | wc -l | tr -d ' ')" = 3
-check "the plain password is on exactly one output line (once; the other line has it only as base64)" test "$(grep -c "$pw" "$T/out")" = 1
+check "the plain password is on exactly one output line" test "$(grep -c "$pw" "$T/out")" = 1
 
 echo "== RESET=install on Alpine (OpenRC)"
 fresh_box; run RESET=install FAMILY=alpine

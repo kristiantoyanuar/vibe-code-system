@@ -11,7 +11,7 @@ Caddy (configured by `caddy/Caddyfile`, installed by `box/native-install.sh` as 
 
 | Address | Guarded by |
 | --- | --- |
-| `/mcp` | The install password by default, or [OAuth when configured](mcp-oauth.md). A request with an `Origin` header is refused. |
+| `/mcp` | An access token from the admin app, or [OAuth when configured](mcp-oauth.md); not the install password. A request with an `Origin` header is refused. |
 | `/admin/`, `/admin-api/` | **Two gates:** the install password (nginx), then the sign-in of an application user with the role `ADMIN`. |
 | `/` (the main app's pages) and `/api/...` | **The application's own sign-in only.** nginx has `auth_basic off` there on purpose: there is no install password on the main app. Services under `/api/s/` need a signed-in user; `/api/screens/live/` and `/api/screens/draft/` allow `GET` only; a path with `;` is refused; `/api/auth/`, `/api/menu`, `/api/roles`, `/api/screens/live/` (a screen's page, needs a signed-in user) and `/api/health` are open. |
 
@@ -49,7 +49,7 @@ the native install (no Docker) sees the real address.
   ```
   cat /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt > box-root.crt
   NODE_EXTRA_CA_CERTS=box-root.crt claude mcp add --transport http box https://IP/mcp \
-    --header "Authorization: Basic $(printf 'install:PASSWORD' | base64)"
+    --header "Authorization: Bearer <token>"
   ```
   **A domain name avoids this**, and is the better choice now that people use the main app in a browser. The
   fallback was tested here (with `127.0.0.1`). Issuing from Let's Encrypt for a real public IP was **not**: it
@@ -62,7 +62,8 @@ the native install (no Docker) sees the real address.
 
 ## Limits and risks
 
-- Anyone who has the install password has full control: the MCP tools can deploy code and change the database.
+- Anyone who has a token or OAuth sign-in with `full` access has full control: the MCP tools can deploy code and change
+  the database.
 - **The main app is on the internet with no install password in front of it.** Its only protection is the
   application's own sign-in (and the services' own role checks). Anyone can reach the sign-in page and the open
   paths, and can try passwords. Mitigations: nginx lets one visitor try to sign in once every 12 seconds (429 for a
@@ -75,7 +76,7 @@ the native install (no Docker) sees the real address.
   network stand in front). Export and import (`box-migration.md`) sit behind both gates.
 - A client that is given `http://` sends its password in clear before Caddy's redirect to HTTPS. Always use `https://`.
 - For clients that require OAuth, configure the box using the [MCP OAuth setup](mcp-oauth.md). Claude Code and clients
-  that accept a fixed header can also use the install password when the box uses Basic auth.
+  that accept a fixed header can use an access token instead (`mcp-access-design.md`).
 - The visitor's address comes from `X-Real-IP`, which Caddy sets. Anyone who can reach nginx without Caddy (the
   tunnel, a program on the box) could set it to anything; those are already inside.
 - Ports 80 and 443 on the VM must be free.

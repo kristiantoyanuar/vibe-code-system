@@ -4,10 +4,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 name="se-nginx-check-$$"
+# The /mcp rules are the ones a box without OAuth really gets.
+mcp_auth=$(env -u MCP_BOX_OAUTH_ISSUER -u MCP_OAUTH_ISSUER bash box/mcp-nginx.sh)
 trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
-docker run -d --name "$name" -v "$PWD/box/nginx.conf:/conf/box.conf:ro" nginx:alpine sh -c '
+docker run -d --name "$name" -e MCP_AUTH_RULES="$mcp_auth" -v "$PWD/box/nginx.conf:/conf/box.conf:ro" nginx:alpine sh -c '
   echo "auth_basic off;" > /etc/nginx/install-auth.conf
-  echo "auth_basic off;" > /etc/nginx/mcp-auth.conf
+  printf "%s\n" "$MCP_AUTH_RULES" > /etc/nginx/mcp-auth.conf
+  # The MCP server as a stand-in: it sees the token only if nginx passes the header on.
+  echo "server { listen 127.0.0.1:8081; if (\$http_authorization != \"Bearer token\") { return 401; } return 200; }" > /etc/nginx/conf.d/mcp.conf
   cp /conf/box.conf /etc/nginx/conf.d/default.conf
   echo "server { listen 127.0.0.1:8082; listen 127.0.0.1:8083; return 200; }" > /etc/nginx/conf.d/stub.conf
   # The main port checks nobody: a public location that reaches it shows as 418.
@@ -78,6 +82,13 @@ done
 checks=$((checks + 1))
 docker exec "$name" grep -q 'user "install": password mismatch, client: 203.0.113.9, server:' /var/log/nginx/error.log \
   || { echo "FAILED the wrong try is not logged as the filter expects:"; docker exec "$name" tail -3 /var/log/nginx/error.log; failed=$((failed + 1)); }
+
+# An access token reaches the MCP server, also while the install password is on: nginx must not ask for that here.
+for try in "token 200" "other 401"; do
+  checks=$((checks + 1))
+  got=$(docker exec "$name" curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer ${try% *}" http://127.0.0.1/mcp)
+  [ "$got" = "${try#* }" ] || { echo "FAILED /mcp with ${try% *}: expected ${try#* }, got $got"; failed=$((failed + 1)); }
+done
 
 echo "$checks checks, $failed failed"
 [ "$failed" = 0 ]

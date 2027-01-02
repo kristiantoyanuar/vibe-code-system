@@ -1,7 +1,7 @@
 import { ArrowRight } from "@carbon/icons-react";
 import { Button, Form, InlineNotification, PasswordInput, Stack, TextInput } from "@carbon/react";
 import { type FormEvent, useState } from "react";
-import { signIn } from "./api";
+import { ApiError, signIn } from "./api";
 import { appearance } from "./appearance";
 import { Centered } from "./Centered";
 
@@ -13,13 +13,20 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (busy || !username.trim() || !password) return;
     setBusy(true);
+    let accepted = false;
     setError("");
     try {
       await signIn(username.trim(), password);
+      accepted = true;
       await onSignedIn();
     } catch (e) {
-      setError((e as Error).message);
+      const refused = !accepted && e instanceof ApiError && [401, 403].includes(e.status);
+      setError(refused
+        ? "Sign-in was refused. Check your details and try again."
+        : "We could not confirm your session. Refresh the page to check before trying again.");
+      requestAnimationFrame(() => document.getElementById("password")?.focus());
       setPassword("");
       setBusy(false);
     }
@@ -47,7 +54,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
-          <Button type="submit" renderIcon={ArrowRight} disabled={busy}>
+          <Button type="submit" renderIcon={ArrowRight} disabled={busy || !username.trim() || !password}>
             {busy ? "Signing in..." : "Sign in"}
           </Button>
         </Stack>

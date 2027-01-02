@@ -6,3 +6,6 @@ dist/
 backups
 # The SSH tools' private key (docs/ssh-tools-design.md).
 /ssh/
+# Editor settings
+.idea/
+.vscode/

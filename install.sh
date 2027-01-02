@@ -76,6 +76,7 @@ choose_mcp_auth() {
   fi
   if [ -z "${MCP_AUTH:-}" ]; then
     if have_tty; then
+      echo "MCP clients can always use an access token from the admin app. oauth adds OAuth sign-in; basic means tokens only."
       ask MCP_AUTH "How should MCP clients sign in? [$choices]" "$default"
     else
       MCP_AUTH=keep
@@ -134,14 +135,7 @@ set_user_password() { # set_user_password user temporary new: on failure sets SE
 show_reset_passwords() {
   if [ -n "$NEW_INSTALL_PASSWORD" ]; then
     echo "New install password (user 'install'): $NEW_INSTALL_PASSWORD"
-    if grep -qs 'X-Mcp-OAuth on;' "$NGINX_DIR/mcp-auth.conf"; then
-      echo "Use the new install password for the admin app."
-    else
-      echo "The old one no longer works: MCP clients get 401 until they are updated. Claude Code:"
-      echo "  claude mcp add --transport http box $BOX_URL/mcp \\"
-      echo "    --header \"Authorization: Basic $(printf 'install:%s' "$NEW_INSTALL_PASSWORD" | base64 | tr -d '\n')\""
-      echo "  (a public box: use https://<its address>/mcp instead of $BOX_URL/mcp)"
-    fi
+    echo "It is for the admin app and the Git copy. MCP clients use access tokens and are not affected."
   fi
   if [ -n "$NEW_ADMIN_PASSWORD" ]; then echo "New password of $ADMIN_USER: $NEW_ADMIN_PASSWORD"; fi
   if [ -n "$NEW_INSTALL_PASSWORD$NEW_ADMIN_PASSWORD" ]; then
@@ -338,7 +332,7 @@ else
   case "${SITE_ADDRESS:-none}" in
     none) SITE_ADDRESS="" ;;
   esac
-  ask_secret INSTALL_PASSWORD "Install password (guards the admin app and MCP clients using Basic auth)" 12
+  ask_secret INSTALL_PASSWORD "Install password (guards the admin app and the Git copy)" 12
   ask ADMIN_USER "First application user, with the ADMIN role" "admin"
   [[ "$ADMIN_USER" =~ ^[a-z][a-z0-9._-]{1,49}$ ]] || die "The user name is 2 to 50 lower case letters, digits, dots, hyphens, underscores, starting with a letter."
   ask_secret ADMIN_PASSWORD "Password for $ADMIN_USER" 10
@@ -413,8 +407,8 @@ if [ -n "${SITE_ADDRESS:-}" ] && ! (exec 3<>/dev/tcp/127.0.0.1/443) 2>/dev/null;
   echo "WARNING: nothing listens on port 443 here, so the public https://$SITE_ADDRESS/mcp does NOT work yet."
   echo "See the Caddy lines above. The rest of the box works through the ssh tunnel."
 elif [ -n "${SITE_ADDRESS:-}" ]; then
-  mcp_auth="install password"
-  if grep -q 'X-Mcp-OAuth on;' "$NGINX_DIR/mcp-auth.conf"; then mcp_auth="OAuth"; fi
+  mcp_auth="access token"
+  if grep -q 'X-Mcp-OAuth on;' "$NGINX_DIR/mcp-auth.conf"; then mcp_auth="OAuth or access token"; fi
   echo
   echo "Public (HTTPS):"
   echo "  https://$SITE_ADDRESS/mcp     MCP ($mcp_auth)"
@@ -423,12 +417,9 @@ elif [ -n "${SITE_ADDRESS:-}" ]; then
   echo "Not public: /git/ (a clone needs the ssh tunnel). The tunnel still works for everything: ssh -L 8400:127.0.0.1:8400 <this machine>."
   echo
   echo "MCP, public:  https://$SITE_ADDRESS/mcp"
-  if [ "$mcp_auth" = "OAuth" ]; then
-    echo "OAuth client setup: docs/mcp-oauth.md"
-  else
-    echo "Claude Code:  claude mcp add --transport http box https://$SITE_ADDRESS/mcp \\"
-    echo "                --header \"Authorization: Basic \$(printf 'install:<install password>' | base64 | tr -d '\\n')\""
-  fi
+  echo "Create a token in the admin app (Settings > MCP access), then in Claude Code:"
+  echo "  claude mcp add --transport http box https://$SITE_ADDRESS/mcp --header \"Authorization: Bearer <token>\""
+  if [ "$mcp_auth" != "access token" ]; then echo "OAuth client setup: docs/mcp-oauth.md"; fi
   if [ "$TLS_MODE" = ip ]; then
     echo
     echo "An IP address gets a short-lived Let's Encrypt certificate if ports 80 and 443 are open to the internet."

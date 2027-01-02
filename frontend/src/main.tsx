@@ -72,6 +72,22 @@ function App() {
     document.title = `${user ? title : "Sign in"} - ${appearance.appName}`;
   }, [user, title]);
 
+  async function confirmSession() {
+    const found = await me();
+    if (!found) throw new Error("Session unavailable");
+    const allowed = found.mustChangePassword ? undefined : await menu();
+    setProblem("");
+    setEntries(allowed);
+    setUser(found);
+    requestAnimationFrame(() => {
+      const heading = document.querySelector<HTMLElement>("h1");
+      if (heading) {
+        heading.tabIndex = -1;
+        heading.focus();
+      }
+    });
+  }
+
   async function leave() {
     try {
       await signOut();
@@ -97,7 +113,7 @@ function App() {
     );
   }
 
-  if (user === null) return <SignIn onSignedIn={load} />;
+  if (user === null) return <SignIn onSignedIn={confirmSession} />;
 
   if (user.mustChangePassword) {
     return (

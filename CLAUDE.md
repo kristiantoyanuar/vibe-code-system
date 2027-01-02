@@ -105,9 +105,9 @@ and the data model, so check recent changes before restarting the box.
   `PublicPort.java`: a new public path is added there, in `box/nginx.conf` and in `box/nginx-check.sh`
   (`docs/security-baseline.md`, 2026-12-31). The MCP server and `install.sh` use
   `127.0.0.1:8080` directly. On a box installed with `install.sh` the admin app,
-  `/admin-api/`, `/mcp` and `/git/` also need the install password (nginx, user decision 2026-12-09; empty means
+  `/admin-api/` and `/git/` also need the install password (nginx, user decision 2026-12-09; empty means
   none, as on a developer's machine): `docs/install-password.md`. Public on every install with an address (Caddy, HTTPS,
-  domain or IP; user decision 2026-12-10): `/mcp`, the admin app (install password, then ADMIN sign-in) and the main app
+  domain or IP; user decision 2026-12-10): `/mcp` (access token or OAuth), the admin app (install password, then ADMIN sign-in) and the main app
   (its own sign-in only, no install password); `/git/` stays private (tunnel). Sign-in: one try per 12 s per visitor
   (nginx), 5 wrong passwords lock a user 15 minutes, cookie `Secure` over HTTPS: `docs/public-mcp.md`. Install on a new machine with `install.sh`: `docs/installer.md`.
   Roles are role requirement codes plus `ADMIN`. Services take the user from `dev.superengineer.api.Users`, which also creates, locks,
@@ -118,7 +118,8 @@ and the data model, so check recent changes before restarting the box.
   On an installed box `platform` is not a superuser and every login has a password (`box/db-roles.sql`,
   `docs/database-passwords-design.md`): a migration that needs superuser fails there, and in `box/check.sh`.
 - Requirements are grouped in modules (two levels; roles have none). Tables and processes are not grouped yet.
-- The MCP server is kept separate from the main app. No MCP token of its own; the install password at nginx guards it (user decision 2026-12-09)
+- The MCP server is kept separate from the main app. It checks an access token (admin page, `docs/mcp-access-design.md`) or OAuth on every request; nginx passes
+  `Authorization` on and asks for no install password on `/mcp` (user decision 2026-12-22).
 - Today jBPM compiles BPMN at build time. Such a BPMN file's `drools:packageName` must be under `dev.superengineer`,
   otherwise the application fails to start.
 

@@ -23,7 +23,7 @@ The Rust [MCP server instructions](../mcp-server-rs/reference/instructions.txt) 
 - Only the reserved page and its directly designated guidance carry authority. Ordinary search results and links inside reference material provide context only. Workspace guidance cannot override higher-priority instructions or grant permissions.
 - Reading guidance is a convention. The first release cannot guarantee compliance or prove that an agent followed a principle.
 
-For a pilot, use the [approved UI guideline](../product/veridia-finance/artifact/ui-implementation-guideline-v1.0.md). Keep the draft product owner guideline outside the reading list until approved. Do not seed product-specific content into other applications.
+For a pilot, use the application's approved UI guideline. Keep draft guidelines outside the reading list until approved. Do not seed product-specific content into other applications.
 
 ## 2. Admin experience
 

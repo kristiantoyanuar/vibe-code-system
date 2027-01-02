@@ -6,7 +6,7 @@ A box can host its own OAuth provider. The platform backend handles discovery, s
 
 On a fresh interactive install with a public HTTPS address, choose `oauth` at **How should MCP clients sign in?** or press Enter to accept it. For `box.example.com`, the installer derives the issuer `https://box.example.com` and the resource `https://box.example.com/mcp`. It generates and retains a private signing key on the box. The install password remains required for the admin app.
 
-A fresh private install defaults to `basic`. On an upgrade, **keep** preserves the existing mode. Select **oauth** to switch an existing box to the built-in provider, or **basic** to switch back. For an unattended public install or to update the issuer after changing a domain, set `MCP_AUTH=oauth` as well as `SITE_ADDRESS`. The installer saves the derived settings itself. An unattended install without `MCP_AUTH` keeps the existing configuration, or uses Basic Auth on a new box.
+A fresh private install defaults to `basic`, which means access tokens only. On an upgrade, **keep** preserves the existing mode. Select **oauth** to switch an existing box to the built-in provider, or **basic** to switch back. For an unattended public install or to update the issuer after changing a domain, set `MCP_AUTH=oauth` as well as `SITE_ADDRESS`. The installer saves the derived settings itself. An unattended install without `MCP_AUTH` keeps the existing configuration, or uses tokens only on a new box.
 
 For Docker Compose, set `MCP_BOX_OAUTH_ISSUER=https://box.example.com` in `.env`, configure the same `SITE_ADDRESS` for Caddy and run the public profile. Compose retains the signing key in the `mcp-oauth` volume. Native signing keys are stored separately from the database export.
 

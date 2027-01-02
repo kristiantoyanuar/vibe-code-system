@@ -68,12 +68,12 @@ systemctl status super-engineer-platform super-engineer-mcp nginx     # Alpine: 
 
 ## 3. Connect your MCP client
 
-The MCP address is `https://<domain or IP>/mcp`. Every request needs the install password, sent as HTTP Basic
-authentication for the user `install`:
+The MCP address is `https://<domain or IP>/mcp`. Every request needs an access token. Sign in to the admin app,
+create one under **Settings › MCP access**, then:
 
 ```sh
 claude mcp add --transport http box https://<domain or IP>/mcp \
-  --header "Authorization: Basic $(printf 'install:<install password>' | base64 | tr -d '\n')"
+  --header "Authorization: Bearer <token>"
 ```
 
 - **Not public**: open a tunnel from your own computer, `ssh -L 8400:127.0.0.1:8400 <user>@<machine>`, and use
@@ -195,14 +195,14 @@ password itself cannot be recovered from it.
 
 | What | Who can reach it | Guarded by |
 | --- | --- | --- |
-| `/mcp` | The internet, if you gave a domain or IP | HTTPS (Caddy) and the install password |
+| `/mcp` | The internet, if you gave a domain or IP | HTTPS (Caddy) and an access token or OAuth |
 | Admin app, platform API (including user management and deploys), Git copy | This machine only (SSH tunnel) | The install password |
 | Main app's services (`/api/s/...`) | This machine only (SSH tunnel) | The application's own sign-in, with roles |
 | Database | This machine only (127.0.0.1) | Trust login from the machine itself: use a machine that holds only the box |
 
-- **The install password gives full control of the box.** The MCP tools can change the database and deploy code.
-  Use a long one, and share it with nobody who should not have that.
-- The install password is one shared password, not a user. The platform and MCP do not record who made a change.
+- **An MCP token with full access gives control of the box.** The MCP tools can change the database and deploy code.
+  Give a client `read` access unless it needs more, and revoke tokens that are no longer used.
+- The install password is one shared password, not a user.
 - Never give a client an `http://` address for a public box: the password would travel in the clear before the
   redirect to HTTPS.
 - Details: [`docs/install-password.md`](docs/install-password.md), [`docs/users-and-sign-in.md`](docs/users-and-sign-in.md).
@@ -215,7 +215,7 @@ password itself cannot be recovered from it.
 | Installer says it needs root | Not run as root | Run as root, or put `sudo` in front of `bash` |
 | Installer says the system is not supported | Not Ubuntu, Debian 13 or Alpine 3.21+ | Use one of those (Debian 12 and older Alpine lack Java 21 or PostgreSQL 17) |
 | Build fails or the box keeps restarting | Less than 2 GB of memory during the build | Give the machine more memory or swap; `journalctl -u super-engineer-platform -n 50` |
-| `401` from `/mcp` | Missing or wrong install password | Check the header is `Basic` and the user is `install` |
+| `401` from `/mcp` | Missing, expired or revoked token | Check the header is `Bearer <token>`; create a new token in the admin app |
 | TLS error from the client | A bare IP got no public certificate | `journalctl -u caddy` (Alpine: `/var/log/super-engineer/caddy.log`); check ports 80 and 443 are open, or trust the box's authority (step 3) |
 | `404` from the public address | Only `/mcp` is public | Use the tunnel for everything else |
 | `403` | The request had an `Origin` header, or a host name that is not local | MCP clients send neither; a browser page cannot call `/mcp` |

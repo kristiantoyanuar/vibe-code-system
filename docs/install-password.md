@@ -6,12 +6,12 @@
 
 One password, kept by nginx in the box, user name `install`. It guards everything that gives control of the box:
 `/admin/`, `/admin-api/` (the admin app's API, which also needs a signed-in `ADMIN`: two gates, the box and then the
-user), `/mcp` and `/git/`. The rest of the platform API (user management, migrations, deploys) is no longer reached
+user) and `/git/`. The rest of the platform API (user management, migrations, deploys) is no longer reached
 through nginx at all: `/api/...` other than the open paths below answers `404` (since 10 December 2026; before, it was
 behind this password). The programs on the box call it on `127.0.0.1:8080`.
 
 It stays open, because the main app and the container's health check need it: `/` (the main app's files),
-`/api/s/...` (services, with the application's own sign-in), `/api/auth/...`, `/api/menu`, `/api/roles` and
+`/mcp` (it checks an access token or OAuth itself, see `mcp-access-design.md`), `/api/s/...` (services, with the application's own sign-in), `/api/auth/...`, `/api/menu`, `/api/roles` and
 `/api/health`. This reverses the earlier decisions "no MCP token" and "sign-in protects only `/api/s/...`" for a box
 that has the password set.
 
@@ -19,7 +19,7 @@ that has the password set.
 `public-mcp.md`). So: the **main app is public with its own sign-in only**, with no install password in front of it
 (by decision, and nginx says `auth_basic off` there; do not add the password to those locations, the main app's users
 would have to know it). The **admin app has two gates**: this password first, then the sign-in of an `ADMIN` user.
-`/mcp` has this password only. `/git/` is not public.
+`/mcp` does not take this password. `/git/` is not public.
 
 ## How it is set
 
@@ -42,8 +42,7 @@ In `.env` write it in single quotes, because it contains `$`: `INSTALL_PASSWORD_
 It cannot be read back (the file holds a hash). Run the installer again with `RESET=install` (or answer `install` to
 "Reset a password?" on a terminal): it makes a random password, writes `/etc/nginx/install.htpasswd`, runs `nginx -t`
 and reloads nginx (if the test fails the old file is put back and nothing changes), and shows the new password once.
-The old one stops working at once, so every MCP client must be given the new `Authorization: Basic` header (the
-installer prints the `claude mcp add` line). The Java apps and Caddy are not touched.
+The old one stops working at once. MCP clients are not affected. The Java apps and Caddy are not touched.
 
 By hand, as root, on the box:
 
@@ -57,13 +56,13 @@ nginx -t && systemctl reload nginx               # Alpine: rc-service nginx relo
 
 ```
 curl -u install:PASSWORD http://127.0.0.1:8400/admin/
-claude mcp add --transport http box http://127.0.0.1:8400/mcp --header "Authorization: Basic $(printf 'install:PASSWORD' | base64)"
+git clone http://install:PASSWORD@127.0.0.1:8400/git/app.git
 ```
 
 A browser asks once for `/admin/`.
 
-nginx removes the `Authorization` header before it passes a request on to `/mcp` and `/admin-api/`, so the app and
-the MCP server never see the password. (On `/admin-api/` the admin app signs in with the cookie, so nothing is lost;
+nginx removes the `Authorization` header before it passes a request on to `/admin-api/`, so the app never sees the
+password. (On `/admin-api/` the admin app signs in with the cookie, so nothing is lost;
 see `users-and-sign-in.md`.) Not yet seen in a real browser: that it sends the password to `/admin-api/` by itself
 after it has asked for it once for `/admin/` (the old `/api/` calls of the admin app relied on the same thing). If a
 browser asks again, that is the first thing to look at.
@@ -72,11 +71,10 @@ browser asks again, that is the first thing to look at.
 
 - Basic authentication over plain HTTP can be read on the wire. Keep the port on `127.0.0.1` or put TLS in front
   (Caddy, `public-mcp.md`). Over the public address only `https://` is safe.
-- Now that `/admin/` and `/mcp` are on the internet, this password is what stands between the internet and the admin
-  app's page and the MCP tools. On a native install fail2ban blocks an address for 15
+- Now that `/admin/` is on the internet, this password is what stands between the internet and the admin app's page. On a native install fail2ban blocks an address for 15
   minutes after 10 wrong tries in 10 minutes (`box/fail2ban`; `fail2ban-client status se-password`,
   `fail2ban-client unban ADDRESS`); Docker has no such limit. It sees the address Caddy sees, so behind another proxy
   (Cloudflare with its orange cloud) it would block the proxy. Use a long one (the installer asks for 12 or more
   characters).
-- The password gives full control: the MCP tools can deploy code and change the database.
+- With an `ADMIN` user's sign-in it gives full control of the box through the admin app.
 - `/api/menu` and `/api/roles` stay open: they list menu entries and role titles only.

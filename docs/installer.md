@@ -83,8 +83,8 @@ new service or port is opened); a box installed before that date gets it when th
 Set `SITE_ADDRESS` (`none` for not public), `INSTALL_PASSWORD`, `ADMIN_USER` and `ADMIN_PASSWORD` first. Also:
 `INSTALL_DIR`, `REPO`, `BRANCH` (default `main`), `BOX_URL` (default `http://127.0.0.1:8400`). `RESET` is for a
 machine that already has an install (see below). Set `MCP_AUTH=oauth` to enable the box's OAuth provider or
-`MCP_AUTH=basic` to use the install password for MCP. An unattended install defaults to keeping the current mode,
-or Basic Auth on a new box. An interactive public install defaults to OAuth and derives its settings from the
+`MCP_AUTH=basic` for access tokens only (the name is from when MCP took the install password). An unattended install
+defaults to keeping the current mode, or tokens only on a new box. An interactive public install defaults to OAuth and derives its settings from the
 site address. See [MCP OAuth](mcp-oauth.md).
 
 ## Building on your own computer
@@ -120,8 +120,7 @@ RESET=install,admin ADMIN_USER=admin bash install.sh
 - `admin`: `ADMIN_USER` (asked, default `admin`) must exist and have `ADMIN`, or the installer stops and lists who
   does. Then the main app on `127.0.0.1:8080` resets it and the installer sets a random password, as in the first install.
   The box must be running (it is, after the update step). If a step fails after the reset, the temporary password is printed.
-- The new password(s) are shown once at the end, with the new `claude mcp add` line for the install password (existing
-  MCP clients get 401 until updated). They are never written to disk in plain text and not put on a command line, apart
+- The new password(s) are shown once at the end. MCP clients are not affected. The passwords are never written to disk in plain text and not put on a command line, apart
   from the sign-in token that `curl` sends as a header. On a first install `RESET` is ignored.
 - The update itself still runs first (pull, rebuild, restart).
 
